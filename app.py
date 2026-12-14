@@ -46,6 +46,7 @@ WALLET_ADDRESS = os.getenv(
 )
 # Exchange ticker endpoint (adjust the symbol if needed)
 PAPRIKA_URL = os.getenv("KERYX_PAPRIKA_URL", "https://api.coinpaprika.com/v1/tickers/krx-keryx")  # Hauptquelle
+PROVIDERS_URL = os.getenv("KERYX_PROVIDERS_URL", "https://keryx-labs.com/api/v1/ai/providers")  # public, read-only
 PRICE_URL = os.getenv("KERYX_PRICE_URL", "https://api.nonkyc.io/api/v2/ticker/KRX_USDT")  # Reserve
 FX_URL = os.getenv("KERYX_FX_URL", "https://api.frankfurter.dev/v1/latest?base=USD&symbols={code}")
 # Explorer REST API for the wallet. {address} is substituted (URL-encoded).
@@ -142,6 +143,25 @@ def _fetch_nonkyc():
             except (KeyError, TypeError, ValueError):
                 continue
     return None, False
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_providers():
+    """AI providers currently online per tier (public endpoint, read-only). Returns dict or None."""
+    d = api_call(PROVIDERS_URL, timeout=5)
+    try:
+        cohort = d["cohort"]
+        tiers = {}
+        for e in cohort:
+            t = tiers.setdefault(int(e["tier"]), {"model": str(e.get("model", "")), "slots": 0, "ids": []})
+            t["slots"] += 1
+            if e["identity"] not in t["ids"]:
+                t["ids"].append(e["identity"])
+        return {"daa": d.get("virtual_daa_score"), "window_daa": d.get("window_daa"),
+                "slots": len(cohort), "miners": len({e["identity"] for e in cohort}),
+                "tiers": {k: {"model": v["model"], "slots": v["slots"], "miners": len(v["ids"])} for k, v in tiers.items()}}
+    except (TypeError, KeyError, ValueError):
+        return None
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -1621,6 +1641,24 @@ def dashboard():
         st.caption("Source: keryx-labs.com (as of integration). New identities get only the "
                    "tier 0 rate (45 %) for about 14 h.")
 
+        prov = fetch_providers()
+        st.markdown('<div class="sec">// AI PROVIDERS ONLINE (LIVE)</div>', unsafe_allow_html=True)
+        if prov:
+            st.markdown(cards(
+                card("MINERS SERVING AI", str(prov["miners"]), "", "chip", "Unique miner identities in the current provider cohort"),
+                card("PROVIDER SLOTS", str(prov["slots"]), "", "cube", "One miner can serve several tiers/models"),
+                card("YOUR TIER", (f"{prov['tiers'].get(int(my_tier[0][1:]), {}).get('miners', 0)} miners" if my_tier else "–"), "", "target",
+                     "Miners currently serving the model of your tier (by VRAM)")), unsafe_allow_html=True)
+            st.markdown(html_table(
+                ["Tier", "Model", "Miners", "Provider slots"],
+                [[f"T{k}", v["model"], v["miners"], v["slots"]] for k, v in sorted(prov["tiers"].items())],
+                highlight=next((i for i, k in enumerate(sorted(prov["tiers"])) if my_tier and f"T{k}" == my_tier[0]), None)),
+                unsafe_allow_html=True)
+            st.caption("Source: keryx-labs.com/api/v1/ai/providers (public, read-only). Refreshed every 60 s. "
+                       "Only counts are shown – no identities or keys.")
+        else:
+            st.info("Provider list not available right now (keryx-labs.com/api/v1/ai/providers did not answer).")
+
         st.markdown('<div class="sec">// PRICE DRAFT PER REQUEST (FIXED USD PRICE)</div>', unsafe_allow_html=True)
         st.caption("Draft from the Keryx Discord (2026-12-13), not an official tariff. "
                    "The mapping of T0–T7 to the website tiers is assumed. "
@@ -1663,8 +1701,11 @@ def dashboard():
     with tab_ask:
         st.markdown('<div class="sec">// ASK KERYX AI</div>', unsafe_allow_html=True)
         if not ai_url:
-            st.info("The Keryx query API is not published yet, so there is no gateway to ask. "
-                    "Once it is live, enter its URL in the sidebar (🧠 AI gateway) – the prices below already work.")
+            st.info("Sending a Keryx AI request means signing a transaction with your wallet key. "
+                    "Sentinel never handles private keys, so it cannot send one for you. Use the official "
+                    "keryx-agent (github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine. "
+                    "If you run or know a plain HTTP gateway, enter its URL in the sidebar (🧠 AI gateway). "
+                    "Live providers and prices are in the “AI & INFERENCE” tab.")
         with st.form("ask_form", clear_on_submit=False):
             c = st.columns(2)
             ask_tier = c[0].selectbox("Tier", list(INFERENCE_USD), key="ask_tier",
@@ -1749,6 +1790,8 @@ def dashboard():
                    + (" → update available" if r["newer"] else "")) for r in radar],
             srow("ok", f'Info: original miner <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
                        f' · Fork releases <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
+            srow(state(prov is not None, True), f"AI providers: {prov['miners']} miners / {prov['slots']} slots (keryx-labs.com)"
+                 if prov else "AI providers: keryx-labs.com/api/v1/ai/providers did not answer"),
             srow("ok", 'Price data: <a href="https://coinpaprika.com/coin/krx-keryx" target="_blank" rel="noopener">Powered by CoinPaprika</a>', raw=True),
             srow(state(not recorder.error, True), f"History: {DB_FILE}" if not recorder.error else f"History database error: {recorder.error}"),
             *([srow(state(pool is not None, True), f"Pool API: {pool_info}")] if pool_mode else []),
