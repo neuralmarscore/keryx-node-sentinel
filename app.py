@@ -514,16 +514,24 @@ def local_version(log_path, kind: str, override: str):
     return None
 
 
+APP_VERSION = "0.9.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
 
 def radar_entries(miner_ver: str = ""):
     out = []
     for name, repo, log, env in (("Node", NODE_REPO, node_log_file, "KERYX_NODE_VERSION"),
-                                 ("Miner", MINER_REPO, None, "KERYX_MINER_VERSION")):
+                                 ("Miner", MINER_REPO, None, "KERYX_MINER_VERSION"),
+                                 ("Sentinel", SENTINEL_REPO, None, "")):
         rel = latest_release(repo)
         # Miner: the log often names the original's base version (e.g. 0.16.9) -> only the manual entry counts.
-        loc = (miner_ver or os.getenv(env, "") or None) if name == "Miner" else local_version(log, name.lower(), os.getenv(env, ""))
+        if name == "Sentinel":
+            loc = APP_VERSION
+        elif name == "Miner":
+            loc = miner_ver or os.getenv(env, "") or None
+        else:
+            loc = local_version(log, name.lower(), os.getenv(env, ""))
         rv, lv = parse_ver(rel["tag"]) if rel else None, parse_ver(loc)
         out.append({"name": name, "repo": repo, "rel": rel, "local": loc,
                     "newer": bool(rv and lv and rv > lv)})  # only report if GitHub is REALLY newer
@@ -1276,7 +1284,6 @@ recorder = start_recorder()
 
 
 # --- 8b. SUPPORT EXPORT (anonymized, created locally only) ---
-APP_VERSION = "0.9"
 RE_ADDR = re.compile(r"keryx(?:test|dev)?:[a-z0-9]{20,}", re.I)
 RE_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 RE_IPV6 = re.compile(r"\[?(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{0,4}\]?")

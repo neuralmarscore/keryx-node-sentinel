@@ -3,8 +3,9 @@
 A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tiers, price and history in one interface.
 *Unofficial community tool, still in development – feedback welcome.*
 
- ![Keryx Node Sentinel](docs/screenshot.png)
-
+<!-- Add your own screenshot as docs/screenshot.png (hide the wallet address!) and remove this comment markers:
+![Keryx Node Sentinel](docs/screenshot.png)
+-->
 
 ## Features
 
@@ -15,7 +16,7 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 - **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the sidebar
 - **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
 - **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to a plain HTTP gateway if you enter one. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
-- **Update radar:** reports new GitHub releases for node and miner
+- **Update radar:** reports new GitHub releases for node, miner and Sentinel itself
 - **Warnings:** miner or node not running, GPU too hot
 - **Support export:** anonymized ZIP, created locally only
 
@@ -75,3 +76,12 @@ Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run ap
 - Price data: Powered by [CoinPaprika](https://coinpaprika.com/coin/krx-keryx).
 - The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the sidebar) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
 - Warnings and history only work while Streamlit is running.
+
+## Releasing an update (maintainers)
+
+The dashboard checks GitHub for newer releases of itself. To announce an update to everyone:
+
+1. Raise `APP_VERSION` in `app.py` (e.g. `0.9.1`) and upload the changed files.
+2. On GitHub create a **Release** with a higher tag (e.g. `v0.9.1`). Users then see an "UPDATE AVAILABLE" banner within about an hour.
+
+Plain commits without a release do not trigger the banner.
