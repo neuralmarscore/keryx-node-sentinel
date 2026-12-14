@@ -10,8 +10,8 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 - **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
 - **Wallet:** balance straight from the node or an API, value in your chosen currency
 - **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the sidebar
-- **AI & Inference:** the website's tier table, tier by VRAM, price calculator
-- **Ask Keryx AI (beta):** question box with tier/context choice, price estimate and clickable sources. Needs a gateway URL – the official Keryx query API is not published yet, so this tab stays inactive until you enter one. **Full AI gateway support will follow as an update once the official Keryx query API is published.**
+- **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
+- **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to a plain HTTP gateway if you enter one. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
 - **Update radar:** reports new GitHub releases for node and miner
 - **Warnings:** miner or node not running, GPU too hot
 - **Support export:** anonymized ZIP, created locally only
@@ -49,6 +49,7 @@ Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_d
 | `KERYX_MINER_REPO` / `KERYX_NODE_REPO` | GitHub repos for the update radar |
 | `KERYX_POOL_API` | pool API URL, `{address}` is replaced |
 | `KERYX_PAPRIKA_URL` / `KERYX_PRICE_URL` / `KERYX_FX_URL` | price and exchange-rate sources (`{code}` in the FX URL is the target currency) |
+| `KERYX_PROVIDERS_URL` | AI providers endpoint (default `https://keryx-labs.com/api/v1/ai/providers`) |
 | `KERYX_AI_URL` | URL of the AI gateway for the “Ask Keryx AI” tab |
 | `KERYX_DB` | path of the history database |
 
@@ -65,5 +66,5 @@ Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run ap
 - Network hashrate and network share are estimates (formula unverified for Keryx).
 - The per-request price draft comes from the Keryx Discord and is not an official tariff.
 - Price data: Powered by [CoinPaprika](https://coinpaprika.com/coin/krx-keryx).
-- The AI tab sends your question as a JSON POST (template editable in the sidebar) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
+- The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the sidebar) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
 - Warnings and history only work while Streamlit is running.
