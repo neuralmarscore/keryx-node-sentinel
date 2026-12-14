@@ -3,7 +3,9 @@
 A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tiers, price and history in one interface.
 *Unofficial community tool, still in development – feedback welcome.*
 
+<!-- Add your own screenshot as docs/screenshot.png (hide the wallet address!) and remove this comment markers:
 ![Keryx Node Sentinel](docs/screenshot.png)
+-->
 
 ## Features
 
@@ -11,6 +13,8 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
 - **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
 - **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)
+- **Alerts:** optional Discord/Slack webhook. Messages when the miner or node stops, the GPU exceeds 85 °C, or the hashrate drops (last 10 min vs. the 24 h before, threshold adjustable). Problems must persist ~1 min, repeat hourly, and a "resolved" message follows. Runs in a background thread, no browser needed (Streamlit must be running)
+- **Efficiency & costs:** kH/s per watt, GPU power cost per day/month and net profit per day (set your electricity price in the sidebar)
 - **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the sidebar
 - **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
 - **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to a plain HTTP gateway if you enter one. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
@@ -56,6 +60,7 @@ Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_d
 | `KERYX_POOL_API` | pool API URL, `{address}` is replaced |
 | `KERYX_PAPRIKA_URL` / `KERYX_PRICE_URL` / `KERYX_FX_URL` | price and exchange-rate sources (`{code}` in the FX URL is the target currency) |
 | `KERYX_PROVIDERS_URL` | AI providers endpoint (default `https://keryx-labs.com/api/v1/ai/providers`) |
+| `KERYX_WEBHOOK` | Discord/Slack webhook URL for alerts (or enter it in the sidebar) |
 | `KERYX_AI_URL` | URL of the AI gateway for the “Ask Keryx AI” tab |
 | `KERYX_DB` | path of the history database |
 

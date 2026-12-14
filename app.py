@@ -536,7 +536,7 @@ def local_version(log_path, kind: str, override: str):
     return None
 
 
-APP_VERSION = "0.9.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.10.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -820,21 +820,26 @@ def file_age(path):
         return None
 
 
-def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
-    """List of warning texts. A process counts as stopped if it is not running AND its log is old."""
+def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+    """List of (key, warning text). A process counts as stopped if it is not running AND its log is old."""
     names = running_process_names()
     alerts = []
     miner_proc = any("keryx-miner" in n or n.startswith("keryx_miner") for n in names)
     age = file_age(miner_log_file)
     if not miner_proc and (age is None or age > 300):
-        alerts.append("Miner is not running (no process, log unchanged for " + (f"{age / 60:.0f} min." if age else "?") + ").")
+        alerts.append(("miner", "Miner is not running (no process, log unchanged for " + (f"{age / 60:.0f} min." if age else "?") + ")."))
     node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
     age = file_age(node_log_file)
     if not nd_fresh and not node_proc and (age is None or age > 300):
-        alerts.append("Node is not running (no wRPC response, no process, log is old).")
+        alerts.append(("node", "Node is not running (no wRPC response, no process, log is old)."))
     if have_gpu and gpu_temp >= 85:
-        alerts.append(f"GPU very hot: {gpu_temp} °C.")
+        alerts.append(("hot", f"GPU very hot: {gpu_temp} °C."))
     return alerts
+
+
+def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+    """Only the texts (for the banner)."""
+    return [t for _, t in health_items(nd_fresh, gpu_temp, have_gpu)]
 
 
 # --- 6c. HISTORY IN SQLITE (background thread, independent of the browser) ---
@@ -865,6 +870,10 @@ class Recorder:
         try:
             with self._conn() as c:
                 c.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL PRIMARY KEY, temp REAL, vram REAL, ram REAL, bpm REAL, mhs REAL)")
+                try:  # older databases do not have the power column yet
+                    c.execute("ALTER TABLE metrics ADD COLUMN power REAL")
+                except sqlite3.OperationalError:
+                    pass
                 c.execute("CREATE TABLE IF NOT EXISTS balance (ts REAL, addr TEXT, krx REAL)")
                 c.execute("CREATE INDEX IF NOT EXISTS balance_idx ON balance (addr, ts)")
         except Exception as e:
@@ -876,7 +885,7 @@ class Recorder:
             try:
                 row = self.sampler()
                 with self._conn() as c:
-                    c.execute("INSERT OR REPLACE INTO metrics VALUES (?,?,?,?,?,?)", (time.time(), *row))
+                    c.execute("INSERT OR REPLACE INTO metrics (ts,temp,vram,ram,bpm,mhs,power) VALUES (?,?,?,?,?,?,?)", (time.time(), *row))
                     if n % 720 == 0:  # roughly hourly: delete old data
                         c.execute("DELETE FROM metrics WHERE ts < ?", (time.time() - DB_KEEP_DAYS * 86400,))
                 self.error = ""
@@ -925,6 +934,17 @@ class Recorder:
         return {"since": base[0], "full": bool(before), "start": base[1], "now": rows[-1][1],
                 "change": rows[-1][1] - base[1], "received": received, "points": len(window)}
 
+    def averages(self, seconds: int, offset: int = 0):
+        """(avg MH/s, avg power W, number of samples) for [now-offset-seconds, now-offset]. Power ignores samples without a reading."""
+        end = time.time() - offset
+        try:
+            with self._conn() as c:
+                r = c.execute("SELECT AVG(mhs), AVG(CASE WHEN power > 0 THEN power END), COUNT(*) FROM metrics WHERE ts >= ? AND ts < ?",
+                              (end - seconds, end)).fetchone()
+        except Exception:
+            return None, None, 0
+        return r[0], r[1], r[2] or 0
+
     def series(self, seconds: int, maxpts: int = 120):
         try:
             with self._conn() as c:
@@ -938,6 +958,103 @@ class Recorder:
                     for i in range(maxpts)]
         return [{"t": datetime.fromtimestamp(r[0]), "temp": r[1], "vram": r[2], "ram": r[3], "bpm": r[4], "mhs": r[5]}
                 for r in rows]
+
+
+# --- 6d. WEBHOOK ALERTS (background thread, works without an open browser) ---
+class Alerter:
+    """Sends Discord/Slack webhook messages when a problem starts, repeats it hourly while it lasts, and says when it is fixed.
+    A problem must be seen twice in a row (~1 min) before it is reported, so short glitches do not spam you."""
+    CHECK_SEK = 30
+    REPEAT_SEK = 3600
+    GRACE_SEK = 90                 # after start: give node/miner time to show up
+
+    def __init__(self, state_fn, rec):
+        self.state_fn = state_fn   # () -> (node_fresh, gpu_temp, have_gpu)
+        self.rec = rec
+        self.url = ""
+        self.drop_pct = 30.0
+        self.drop_on = True
+        self.last_error = ""
+        self.last_sent = 0.0
+        self._seen = {}            # key -> consecutive checks
+        self._active = {}          # key -> time of last message
+        self._t0 = time.time()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def configure(self, url: str, drop_on: bool, drop_pct: float):
+        self.url, self.drop_on, self.drop_pct = (url or "").strip(), bool(drop_on), float(drop_pct)
+
+    @staticmethod
+    def valid_url(url: str) -> bool:
+        return url.startswith("https://") and len(url) > 20
+
+    def send(self, text: str) -> str:
+        """Returns "" on success, otherwise an error text."""
+        if not self.valid_url(self.url):
+            return "Webhook URL must start with https://"
+        try:
+            body = json.dumps({"content": text, "text": text}).encode()   # Discord reads content, Slack reads text
+            req = urllib.request.Request(self.url, data=body, method="POST",
+                                         headers={"Content-Type": "application/json", "User-Agent": "KeryxSentinel"})
+            urllib.request.urlopen(req, timeout=8).read()
+            self.last_sent = time.time()
+            return ""
+        except urllib.error.HTTPError as e:
+            return f"HTTP {e.code}"
+        except Exception as e:
+            return f"{type(e).__name__}"
+
+    def drop_alert(self):
+        """Hashrate of the last 10 min vs. the average of the 24 h before (needs >= 3 h of baseline data)."""
+        if not self.drop_on:
+            return None
+        base, _, nb = self.rec.averages(86400, offset=600)
+        rec_, _, nr = self.rec.averages(600)
+        if nb < 3 * 3600 / SAMPLE_SEK or nr < 60 or not base or base < 0.05:
+            return None
+        if rec_ is not None and rec_ < base * (1 - self.drop_pct / 100):
+            return ("drop", f"Hashrate dropped: {rec_:.2f} MH/s over the last 10 min vs. {base:.2f} MH/s usual "
+                            f"({(rec_ / base - 1) * 100:+.0f} %).")
+        return None
+
+    def _check(self):
+        fresh, temp, have_gpu = self.state_fn()
+        items = health_items(fresh, temp, have_gpu)
+        keys = {k for k, _ in items}
+        if "miner" not in keys:       # a stopped miner is already reported, a second "drop" message would be noise
+            d = self.drop_alert()
+            if d:
+                items.append(d)
+                keys.add("drop")
+        now = time.time()
+        for k, text in items:
+            self._seen[k] = self._seen.get(k, 0) + 1
+            if self._seen[k] < 2:
+                continue
+            if now - self._active.get(k, 0) >= self.REPEAT_SEK:
+                err = self.send(f"🔴 Keryx Sentinel: {text}")
+                self.last_error = err
+                if not err:
+                    self._active[k] = now
+        for k in list(self._seen):
+            if k not in keys:
+                self._seen.pop(k)
+                if k in self._active:
+                    self._active.pop(k)
+                    self.last_error = self.send(f"✅ Keryx Sentinel: problem resolved ({ALERT_NAMES.get(k, k)}).")
+
+    def _loop(self):
+        while True:
+            time.sleep(self.CHECK_SEK)
+            try:
+                if self.valid_url(self.url) and time.time() - self._t0 > self.GRACE_SEK:
+                    self._check()
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}"
+
+
+ALERT_NAMES = {"miner": "miner running again", "node": "node running again", "hot": "GPU temperature back to normal",
+               "drop": "hashrate back to normal"}
 
 
 # --- 7. DESIGN (CSS) ---
@@ -1007,6 +1124,7 @@ header[data-testid="stHeader"] { background:transparent; }
 
 .layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:9px; margin-top:6px; }
 .cards { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:9px; flex:1; align-items:stretch; }
+.cards.n2 { grid-template-columns:repeat(2, minmax(0,1fr)); }
 .cards.n3 { grid-template-columns:repeat(3, minmax(0,1fr)); }
 .cards.n5 { grid-template-columns:repeat(5, minmax(0,1fr)); }
 .cw { display:flex; min-width:0; filter:drop-shadow(0 0 5px rgba(61,255,95,.22)); }
@@ -1249,6 +1367,25 @@ with st.sidebar:
     st.session_state.setdefault("currency", _st.get("currency", "USD") if _st.get("currency", "USD") in CURRENCIES else "USD")
     currency = st.selectbox("Currency", list(CURRENCIES), key="currency",
                             help="Currency for balances and earnings. The KRX price is quoted in USD and converted.")
+    kwh_price = st.number_input("Electricity price (per kWh, in your currency)", min_value=0.0,
+                                value=float(_st.get("kwh_price", 0.0)), step=0.01, format="%.3f",
+                                help="Used for the power-cost and net-profit estimate. 0 = hide costs.")
+    with st.expander("🔔 Advanced: webhook alerts (optional)"):
+        st.caption("Leave empty to disable. Works with any Discord or Slack webhook URL.")
+        webhook_url = st.text_input("Webhook URL", value=_st.get("webhook_url", os.getenv("KERYX_WEBHOOK", "")),
+                                    type="password", placeholder="https://discord.com/api/webhooks/…",
+                                    help="You get a message when the miner/node stops, the GPU gets too hot or the hashrate drops. "
+                                         "Treat the URL like a password.").strip()
+        drop_on = st.checkbox("Hashrate-drop alert", value=bool(_st.get("drop_on", True)),
+                              help="Compares the last 10 min with the 24 h before. Needs at least 3 h of recorded history.")
+        drop_pct = st.slider("Alert if hashrate is lower by (%)", 10, 80, int(_st.get("drop_pct", 30)), 5, disabled=not drop_on)
+        if st.button("Send test message"):
+            _t = Alerter.__new__(Alerter)
+            _t.url = webhook_url
+            st.session_state["wh_test"] = Alerter.send(_t, "🔔 Keryx Sentinel: test message – alerts are working.")
+        if "wh_test" in st.session_state:
+            st.caption("✅ Sent." if not st.session_state["wh_test"] else f"❌ Failed: {st.session_state['wh_test']}")
+        st.caption("Sent by a background thread, only while Streamlit is running. The URL is stored in sentinel_state.json (kept out of git).")
     with st.expander("🧠 AI gateway (beta)"):
         st.caption("Endpoint for the “Ask Keryx AI” tab. The Keryx query API is not published yet – "
                    "enter its URL here once it is available.")
@@ -1261,7 +1398,8 @@ with st.sidebar:
                                help="Placeholders {question}, {tier} and {context} are replaced in all string values.")
     save_state(address=wallet_address, manual_wallet=manual_wallet, mode=mode,
                pool_api=pool_api, pool_fee=pool_fee, miner_version=miner_version,
-               ai_url=ai_url, ai_body=ai_body, currency=currency)
+               ai_url=ai_url, ai_body=ai_body, currency=currency,
+               webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price)
     hist_label = st.radio("History (charts)", ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help="Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser).")
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
@@ -1278,18 +1416,22 @@ node.set_address(wallet_address)
 
 
 def _sample_metrics():
-    temp = vram = 0.0
+    temp = vram = power = 0.0
     if pynvml is not None:
         try:
             pynvml.nvmlInit()
             h = pynvml.nvmlDeviceGetHandleByIndex(0)
+            try:
+                power = pynvml.nvmlDeviceGetPowerUsage(h) / 1000.0
+            except Exception:
+                pass
             temp = float(pynvml.nvmlDeviceGetTemperature(h, pynvml.NVML_TEMPERATURE_GPU))
             mem = pynvml.nvmlDeviceGetMemoryInfo(h)
             vram = mem.used / mem.total * 100
         except Exception:
             pass
     mhs = parse_mhs(get_miner_stats(miner_log_file)["hashrate"])
-    return temp, vram, psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs
+    return temp, vram, psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs, power
 
 
 def _sample_balance():
@@ -1303,6 +1445,20 @@ def start_recorder():
 
 
 recorder = start_recorder()
+
+
+def _alert_state():
+    t = _sample_metrics()[0]
+    return node.snapshot()["fresh"], t, t > 0
+
+
+@st.cache_resource
+def start_alerter():
+    return Alerter(_alert_state, recorder)
+
+
+alerter = start_alerter()
+alerter.configure(webhook_url, drop_on, drop_pct)
 
 
 # --- 8b. SUPPORT EXPORT (anonymized, created locally only) ---
@@ -1614,6 +1770,20 @@ def dashboard():
     nl = get_node_log_stats(node_log_file)
     alerts = health_alerts(nd["fresh"], gpu_temp, bool(gpu))
 
+    # efficiency and power costs (average power of the last hour, falls back to the live reading)
+    _, avg_w, _n = recorder.averages(3600)
+    watts = avg_w or (power if gpu and power else 0.0)
+    eff_cards = []
+    if watts and my_mhs:
+        eff_cards.append(card("EFFICIENCY", f"{num(my_mhs / watts * 1000, 2)} <span class=\"u\">kH/s per W</span>", f"{num(watts, 0)} W avg (1 h)", "gauge",
+                              "Hashrate divided by average GPU power draw. Higher is better – compare before/after changing power limit or clocks."))
+    if watts and kwh_price > 0:
+        cost_day = watts * 24 / 1000 * kwh_price
+        eff_cards.append(card("POWER COST / DAY", f"{SYM}{num(cost_day)}", f"≈ {SYM}{num(cost_day * 30, 0)} / month (GPU only)", "bolt",
+                              "Only the GPU power draw is counted, not the rest of the PC."))
+        eff_cards.append(card("NET / DAY", f"{'-' if fiat_day - cost_day < 0 else ''}{SYM}{num(abs(fiat_day - cost_day))}",
+                              "estimate minus power", "coins", "Estimated earnings per day minus GPU power cost."))
+
     st.markdown(header_html(nd["fresh"] or net["connected"], now), unsafe_allow_html=True)
     radar = radar_entries(miner_version)
     news = [r for r in radar if r["newer"]]
@@ -1661,7 +1831,8 @@ def dashboard():
             card("GPU TEMP", f"{gpu_temp} °C" if gpu else "n/a", "", "thermo"),
             card("VRAM USAGE", f"{num(vram_pct, 1)} %" if gpu else "n/a", "", "chip"),
             card("POWER DRAW", f"{num(power, 1)} W" if gpu else "n/a", "", "bolt"),
-            card("SYSTEM RAM", f"{num(ram_pct, 1)} %", "", "ram")))
+            card("SYSTEM RAM", f"{num(ram_pct, 1)} %", "", "ram"))
+            + (f'<div style="height:9px"></div>{cards(*eff_cards)}' if eff_cards else ""))
 
         p_miner = panel("MINER STATISTICS", cards(
             card("HASHRATE", hr_html, "", "pick"),
