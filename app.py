@@ -483,13 +483,35 @@ def parse_ver(text):
     return tuple(int(x) for x in m.group(1).split(".")) if m else None
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+_REL_CACHE = {}          # repo -> (timestamp, result)
+_REL_LOCK = threading.Lock()
+
+
 def latest_release(repo: str):
-    """Latest release per GitHub (unauthenticated: 60 requests/h, hence 1 h cache)."""
-    d = api_call(f"https://api.github.com/repos/{repo}/releases/latest", timeout=5)
-    if isinstance(d, dict) and d.get("tag_name"):
-        return {"tag": d["tag_name"], "url": d.get("html_url", "")}
-    return None
+    """Latest release per GitHub (unauthenticated: 60 requests/h).
+    Success is cached for 1 h, failures only for 2 min (so a release published later is found quickly).
+    Returns {"tag", "url"}, {"tag": None} if the repo has no release yet, or None if GitHub could not be reached."""
+    now = time.time()
+    with _REL_LOCK:
+        hit = _REL_CACHE.get(repo)
+        if hit and now - hit[0] < (3600 if hit[1] and hit[1].get("tag") else 120):
+            return hit[1]
+    result = None
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
+                                     headers={"User-Agent": "KeryxSentinel", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            d = json.loads(r.read().decode())
+        if isinstance(d, dict) and d.get("tag_name"):
+            result = {"tag": d["tag_name"], "url": d.get("html_url", "")}
+    except urllib.error.HTTPError as e:
+        if e.code == 404:           # repo exists but has no (published, non-draft) release
+            result = {"tag": None, "url": ""}
+    except Exception:
+        pass
+    with _REL_LOCK:
+        _REL_CACHE[repo] = (now, result)
+    return result
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -1851,7 +1873,7 @@ def dashboard():
              if nd["connected"] and nd["balance"] is None and nd["balance_error"] else ""),
             *[srow("warn" if r["newer"] else state(bool(r["rel"] and r["local"]), True),
                    f'{r["name"]}: local {r["local"] or "unknown (set KERYX_" + r["name"].upper() + "_VERSION)"}'
-                   f' · GitHub {r["rel"]["tag"] if r["rel"] else "unavailable"} ({r["repo"]})'
+                   f' · GitHub {(r["rel"]["tag"] or "no release yet") if r["rel"] else "unavailable"} ({r["repo"]})'
                    + (" → update available" if r["newer"] else "")) for r in radar],
             srow("ok", f'Info: original miner <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
                        f' · Fork releases <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
