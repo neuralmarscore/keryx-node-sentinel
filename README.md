@@ -3,12 +3,16 @@
 A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tiers, price and history in one interface.
 *Unofficial community tool, still in development – feedback welcome.*
 
+ Add your own screenshot as docs/screenshot.png (hide the wallet address!) and remove this comment markers:
+![Keryx Node Sentinel](docs/screenshot.png)
+
+
 ## Features
 
 - **Mining & Rig:** hashrate, blocks, escrow, GPU temperature/VRAM/power, RAM, history (15 min to 24 h, stored in SQLite)
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
 - **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
-- **Wallet:** balance straight from the node or an API, value in your chosen currency
+- **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)
 - **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the sidebar
 - **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
 - **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to a plain HTTP gateway if you enter one. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
@@ -19,6 +23,10 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 ## Installation
 
 Requires Python 3.10 or newer. Works on Windows and Linux (developed on Windows; GPU stats need an NVIDIA driver).
+
+**Easiest:** double-click `start.bat` (Windows) or run `bash start.sh` (Linux/macOS). It creates a private Python environment, installs the packages and starts the dashboard.
+
+Manual:
 
 ```
 pip install -r requirements.txt
