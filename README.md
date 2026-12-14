@@ -3,9 +3,9 @@
 A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tiers, price and history in one interface.
 *Unofficial community tool, still in development – feedback welcome.*
 
-<!-- Add your own screenshot as docs/screenshot.png (hide the wallet address!) and remove this comment markers:
+
 ![Keryx Node Sentinel](docs/screenshot.png)
--->
+
 
 ## Features
 
