@@ -1,0 +1,1780 @@
+"""Keryx Node Sentinel – dashboard for miners & nodes.
+
+Start:  streamlit run app.py
+Requires: streamlit>=1.37, psutil, nvidia-ml-py (pynvml), websocket-client
+"""
+import base64
+import html as htmlmod
+import json
+import getpass
+import io
+import os
+import platform
+import re
+import socket
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from collections import deque
+from datetime import datetime, timezone
+
+import psutil
+import streamlit as st
+
+try:
+    import websocket  # pip install websocket-client
+except ImportError:
+    websocket = None
+
+try:
+    import pynvml
+except ImportError:  # also runs without the NVIDIA library
+    pynvml = None
+
+# --- 1. SEITEN-KONFIGURATION ---
+st.set_page_config(page_title="Keryx Node Sentinel", page_icon="🛡️",
+                   layout="wide", initial_sidebar_state="collapsed")
+
+# --- 2. CONFIGURATION (overridable via environment variables) ---
+WALLET_ADDRESS = os.getenv(
+    "KERYX_WALLET",
+    "keryx:DEINE_ADRESSE_HIER",
+)
+# Exchange ticker endpoint (adjust the symbol if needed)
+PAPRIKA_URL = os.getenv("KERYX_PAPRIKA_URL", "https://api.coinpaprika.com/v1/tickers/krx-keryx")  # Hauptquelle
+PRICE_URL = os.getenv("KERYX_PRICE_URL", "https://api.nonkyc.io/api/v2/ticker/KRX_USDT")  # Reserve
+FX_URL = os.getenv("KERYX_FX_URL", "https://api.frankfurter.dev/v1/latest?base=USD&symbols={code}")
+# Explorer REST API for the wallet. {address} is substituted (URL-encoded).
+WALLET_API_URL = os.getenv(
+    "KERYX_WALLET_API",
+    "https://keryx-labs.com/api/v1/addresses/{address}/balance",
+)
+# Balance unit: "auto" (heuristic), "sompi" (÷1e8) or "coins"
+BALANCE_UNIT = os.getenv("KERYX_BALANCE_UNIT", "auto").lower()
+
+DEFAULT_GOAL = 2_000_000
+DEFAULT_REWARD = 2.2283
+REFRESH_SEK = 3
+LOG_TAIL_BYTES = 120 * 1024
+FALLBACK_KRX_USD = 0.00041
+FALLBACK_FX = {"USD": 1.0, "EUR": 0.94, "GBP": 0.79}  # units of currency per 1 USD (only used if the live rate is unavailable)
+CURRENCIES = {"USD": "$", "EUR": "€", "GBP": "£"}
+
+
+# --- AI inference price draft (from the Keryx Discord, 2026-12-13) ---
+# USD per request incl. response. Draft, not an official tariff!
+INFERENCE_REF_KRX_USD = 0.000514
+INFERENCE_CONTEXTS = ["1K", "8K", "16K", "32K", "64K"]
+INFERENCE_USD = {
+    "T0": [0.000005, 0.00004, 0.00008, 0.00016, 0.00032],
+    "T1": [0.000008, 0.00006, 0.00013, 0.00026, 0.00051],
+    "T2": [0.00001, 0.00008, 0.00016, 0.00032, 0.00064],
+    "T3": [0.000013, 0.0001, 0.00021, 0.00042, 0.00083],
+    "T4": [0.000016, 0.00013, 0.00026, 0.00051, 0.00102],
+    "T5": [0.000019, 0.00015, 0.0003, 0.00061, 0.00122],
+    "T6": [0.000022, 0.00018, 0.00035, 0.0007, 0.00141],
+    "T7": [0.000025, 0.0002, 0.0004, 0.0008, 0.0016],
+}
+
+
+# --- GPU tiers per keryx-labs.com (tier, miner flag, model, VRAM GB, tier reward %, minimum price KRX) ---
+# Minimum price = current fixed price per request per the website, plus 0.3 KRX network fee.
+INFERENCE_TIERS = [
+    ("T0", "--very-light", "Kev-4B", 8, 45, 0.5),
+    ("T1", "--light", "GLiDE-9B", 12, 60, 1.0),
+    ("T2", "(default)", "Gemma-4-26B-A4B", 16, 75, 1.5),
+    ("T3", "--high", "Inkling-2-Mini", 24, 85, 2.0),
+    ("T4", "--very-high", "Qwen3.8-27B TURBO", 32, 95, 2.5),
+    ("T5", "--ultra", "Ling-3.2-air", 80, 250, 2.75),
+    ("T6", "--very-ultra", "GLM-5.3-Flash", 96, 280, 3.0),
+    ("T7", "--max", "DeepSeek-V4.1-Flash", 141, 540, 4.0),
+]
+TIER_INFO = {t[0]: t for t in INFERENCE_TIERS}
+
+# --- 3. HILFSFUNKTIONEN (API) ---
+def api_call(url: str, timeout: int = 3):
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_krx_quote():
+    """(price_usd, source, change_24h_%) – CoinPaprika first, then nonkyc. Cached for 60 s."""
+    d = api_call(PAPRIKA_URL)
+    try:
+        v = float(d["quotes"]["USD"]["price"])
+        if v > 0:
+            try:
+                ch = float(d["quotes"]["USD"].get("percent_change_24h"))
+            except (TypeError, ValueError):
+                ch = None
+            return v, "CoinPaprika", ch
+    except (TypeError, KeyError, ValueError):
+        pass
+    v, ok = _fetch_nonkyc()
+    return (v, "nonkyc", None) if ok else (None, None, None)
+
+
+def fetch_krx_usd():
+    """Returns (price, ok)."""
+    v, src, _ = fetch_krx_quote()
+    return v, bool(src)
+
+
+def _fetch_nonkyc():
+    d = api_call(PRICE_URL)
+    if isinstance(d, list) and d:
+        d = d[0]
+    if isinstance(d, dict):
+        for key in ("last_price", "lastPrice", "last"):
+            try:
+                v = float(d[key])
+                if v > 0:
+                    return v, True
+            except (KeyError, TypeError, ValueError):
+                continue
+    return None, False
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_fx_rate(code: str):
+    """Units of `code` per 1 USD."""
+    if code == "USD":
+        return 1.0, True
+    d = api_call(FX_URL.replace("{code}", code))
+    try:
+        return float(d["rates"][code]), True
+    except (TypeError, KeyError, ValueError):
+        return None, False
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def fetch_wallet_balance(address: str):
+    """Returns (balance | None, info). info explains errors or shows the raw response."""
+    if not WALLET_API_URL:
+        return None, "No wallet API configured."
+    url = WALLET_API_URL.replace("{address}", urllib.parse.quote(address, safe=""))
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            raw = r.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        return None, f"HTTP {e.code} {e.reason} – {url}"
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e} – {url}"
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return None, f"No JSON response: {raw[:200]!r}"
+    if isinstance(d, dict) and isinstance(d.get("data"), dict):
+        d = d["data"]
+    if not isinstance(d, dict):
+        return None, f"Unexpected format: {raw[:200]}"
+    for key in ("balance", "availableBalance", "total"):
+        try:
+            bal = float(d[key])
+            break
+        except (KeyError, TypeError, ValueError):
+            continue
+    else:
+        return None, f"No balance field found. Response: {raw[:200]}"
+    if BALANCE_UNIT == "sompi" or (BALANCE_UNIT == "auto" and bal >= 1e10):
+        bal /= 1e8
+    return bal, f"OK (raw value: {d.get(key)})"
+
+
+def last_good(key: str, value, fallback):
+    """Remembers the last valid value (instead of hard fallbacks)."""
+    if value is not None:
+        st.session_state[key] = value
+        return value, True
+    return st.session_state.get(key, fallback), False
+
+
+# --- LIVE STREAM (server-sent events from keryx-labs.com) ---
+EVENTS_URL = os.getenv("KERYX_EVENTS_URL", "https://keryx-labs.com/api/v1/events")
+CASH_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def address_to_pubkey_hex(address: str):
+    """Kaspa-style address -> 32-byte pubkey (hex). None for an invalid address."""
+    try:
+        body = address.split(":", 1)[1].strip().lower()
+        vals = [CASH_CHARSET.index(c) for c in body][:-8]  # drop 8 checksum characters
+        bits = "".join(f"{v:05b}" for v in vals)
+        raw = bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits) // 8 * 8, 8))
+        return raw[1:33].hex() if len(raw) >= 33 and raw[0] == 0 else None
+    except Exception:
+        return None
+
+
+class NetworkFeed:
+    """Reads the event stream in a background thread and summarizes it."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.blocks = deque(maxlen=6000)   # (empfangen, daa_score, difficulty)
+        self.seen = deque(maxlen=20000)
+        self.seen_set = set()
+        self.started = time.time()
+        self.connected = False
+        self.last_event = 0.0
+        self.error = ""
+        self.pubkey = None
+        self.own_blocks = 0
+        self.own_last = 0.0
+        self.max_daa = 0
+        self.difficulty = 0.0
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def set_address(self, address: str):
+        with self.lock:
+            pk = address_to_pubkey_hex(address)
+            if pk != self.pubkey:
+                self.pubkey, self.own_blocks, self.own_last = pk, 0, 0.0
+
+    def handle_event(self, obj: dict, now: float):
+        with self.lock:
+            txs_by_block = {}
+            for tx in obj.get("txs", []):
+                if tx.get("is_coinbase"):
+                    txs_by_block.setdefault(tx.get("block_hash"), []).append(
+                        (tx.get("payload_hex") or "").lower())
+            for b in obj.get("blocks", []):
+                h = b.get("hash")
+                if not h or h in self.seen_set:
+                    continue
+                if len(self.seen) == self.seen.maxlen:
+                    self.seen_set.discard(self.seen[0])
+                self.seen.append(h)
+                self.seen_set.add(h)
+                daa, diff = int(b.get("daa_score", 0)), float(b.get("difficulty", 0))
+                self.blocks.append((now, daa, diff))
+                if daa >= self.max_daa:
+                    self.max_daa, self.difficulty = daa, diff
+                if self.pubkey and any("2220" + self.pubkey in pl
+                                       for pl in txs_by_block.get(h, [])):
+                    self.own_blocks += 1
+                    self.own_last = now
+            self.last_event = now
+
+    def _run(self):
+        while True:
+            try:
+                req = urllib.request.Request(EVENTS_URL, headers={
+                    "User-Agent": "Mozilla/5.0", "Accept": "text/event-stream"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    self.connected, self.error = True, ""
+                    for raw in r:
+                        line = raw.decode("utf-8", errors="ignore").strip()
+                        if line.startswith("data:"):
+                            try:
+                                self.handle_event(json.loads(line[5:]), time.time())
+                            except ValueError:
+                                pass
+            except Exception as e:
+                self.error = f"{type(e).__name__}: {e}"
+            self.connected = False
+            time.sleep(3)
+
+    def snapshot(self):
+        now = time.time()
+        with self.lock:
+            window = [b for b in self.blocks if now - b[0] <= 60]
+            span = min(60.0, max(now - self.started, 1.0))
+            bps = len(window) / span if window else 0.0
+            return {
+                "connected": self.connected and (now - self.last_event < 30),
+                "error": self.error, "daa": self.max_daa, "difficulty": self.difficulty,
+                "bps": bps, "own_blocks": self.own_blocks,
+                "own_age": (now - self.own_last) if self.own_last else None,
+                "pubkey_ok": self.pubkey is not None,
+            }
+
+
+@st.cache_resource
+def start_feed() -> NetworkFeed:
+    return NetworkFeed()
+
+
+# --- DIRECT CONNECTION TO THE LOCAL NODE (JSON wRPC) ---
+NODE_WS_URL = os.getenv("KERYX_NODE_WS", "ws://127.0.0.1:24110")  # JSON-wRPC, Mainnet-Port 24110
+# Push subscription is OFF by default: "subscribeVirtualDaaScoreChanged" makes the node drop the connection.
+# To test another method name, set KERYX_SUB_METHOD.
+SUB_METHOD = os.getenv("KERYX_SUB_METHOD", "")
+
+
+def find_key(obj, key):
+    """Finds a key at any depth in nested JSON."""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        for v in obj.values():
+            r = find_key(v, key)
+            if r is not None:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = find_key(v, key)
+            if r is not None:
+                return r
+    return None
+
+
+class NodeRpc:
+    """Queries your own node via JSON wRPC: getBlockDagInfo (DAA, difficulty),
+    optionally getBalanceByAddress (needs the UTXO index on the node) and tries to subscribe to
+    VirtualDaaScoreChanged (push instead of polling)."""
+
+    ID_DAG, ID_BAL, ID_SUB = 1, 2, 3
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.connected = False
+        self.error = "" if websocket else "Package 'websocket-client' is missing (pip install websocket-client)"
+        self.address = ""
+        self.daa = 0
+        self.difficulty = 0.0
+        self.balance = None
+        self.balance_error = ""
+        self.sub_info = ""
+        self.last_raw = ""
+        self.last_update = 0.0
+        if websocket:
+            threading.Thread(target=self._run, daemon=True).start()
+
+    def set_address(self, address: str):
+        with self.lock:
+            if address != self.address:
+                self.address, self.balance, self.balance_error = address, None, ""
+
+    @staticmethod
+    def _send(ws, rid, method, params=None):
+        ws.send(json.dumps({"id": rid, "method": method, "params": params or {}}))
+
+    def _handle(self, raw: str):
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return
+        mid = msg.get("id") if isinstance(msg, dict) else None
+        with self.lock:
+            self.last_raw = raw[:300]
+            err = msg.get("error") if isinstance(msg, dict) else None
+            if mid == self.ID_SUB:
+                self.sub_info = f"subscription rejected: {str(err)[:120]}" if err else "subscription active (push)"
+                return
+            if mid == self.ID_BAL:
+                if err:
+                    self.balance_error = str(err)[:200]
+                else:
+                    bal = find_key(msg, "balance")
+                    try:
+                        self.balance, self.balance_error = float(bal) / 1e8, ""  # Sompi -> KRX
+                    except (TypeError, ValueError):
+                        self.balance_error = f"No 'balance' in response: {raw[:150]}"
+                return
+            daa = find_key(msg, "virtualDaaScore")  # also in push notifications
+            if daa is not None:
+                try:
+                    self.daa, self.last_update = int(daa), time.time()
+                except (TypeError, ValueError):
+                    pass
+            diff = find_key(msg, "difficulty")
+            if diff is not None:
+                try:
+                    self.difficulty = float(diff)
+                except (TypeError, ValueError):
+                    pass
+
+    def _run(self):
+        bad = set()  # calls after which the node dropped the connection
+        while True:
+            last_sent, last_feature_t = "Connecting", 0.0
+            try:
+                ws = websocket.create_connection(NODE_WS_URL, timeout=5)
+                ws.settimeout(1)
+                with self.lock:
+                    self.connected, self.error = True, ""
+                    self.sub_info = (("skipped: " + ", ".join(sorted(bad))) if bad
+                                     else ("polling every 1 s" if not SUB_METHOD else "polling + subscription attempt"))
+                subscribed = "sub" in bad or not SUB_METHOD
+                last_dag = last_bal = 0.0
+                while True:
+                    now = time.time()
+                    if now - last_dag >= 1:
+                        self._send(ws, self.ID_DAG, "getBlockDagInfo")
+                        last_sent, last_dag = "getBlockDagInfo", now
+                    with self.lock:
+                        addr, have_daa = self.address, self.daa > 0
+                    if have_daa and not subscribed:  # erst nach erfolgreichem Polling abonnieren
+                        self._send(ws, self.ID_SUB, SUB_METHOD)
+                        last_sent, last_feature_t, subscribed = "sub", now, True
+                    if (addr and have_daa and "balance" not in bad and now - last_bal >= 10):
+                        self._send(ws, self.ID_BAL, "getBalanceByAddress", {"address": addr})
+                        last_sent, last_feature_t, last_bal = "balance", now, now
+                    try:
+                        self._handle(ws.recv())
+                    except websocket.WebSocketTimeoutException:
+                        continue
+            except Exception as e:
+                if last_sent in ("sub", "balance") and time.time() - last_feature_t < 5:
+                    bad.add(last_sent)  # skip on next connect
+                with self.lock:
+                    self.connected = False
+                    self.error = f"{type(e).__name__}: {e} (last step: {last_sent})"
+            time.sleep(3)
+
+    def snapshot(self):
+        with self.lock:
+            return {
+                "connected": self.connected, "error": self.error, "daa": self.daa,
+                "difficulty": self.difficulty, "balance": self.balance,
+                "balance_error": self.balance_error, "sub_info": self.sub_info,
+                "last_raw": self.last_raw,
+                "fresh": self.connected and (time.time() - self.last_update < 15),
+            }
+
+
+@st.cache_resource
+def start_node() -> NodeRpc:
+    return NodeRpc()
+
+
+# --- UPDATE-RADAR (GitHub-Releases) ---
+NODE_REPO = os.getenv("KERYX_NODE_REPO", "Keryx-Labs/keryx-node")
+MINER_REPO = os.getenv("KERYX_MINER_REPO", "ocminer/keryx-miner-supr")  # the miner fork you use
+VER_RE = re.compile(r"(\d+(?:\.\d+)+)")
+
+
+def parse_ver(text):
+    """'v1.6.9-PoM' -> (1, 6, 9); None if there is no version in it."""
+    m = VER_RE.search(text or "")
+    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def latest_release(repo: str):
+    """Latest release per GitHub (unauthenticated: 60 requests/h, hence 1 h cache)."""
+    d = api_call(f"https://api.github.com/repos/{repo}/releases/latest", timeout=5)
+    if isinstance(d, dict) and d.get("tag_name"):
+        return {"tag": d["tag_name"], "url": d.get("html_url", "")}
+    return None
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def local_version(log_path, kind: str, override: str):
+    """Local version: 1) environment variable, 2) start of the log (64 KB only), 3) folder name."""
+    if override:
+        return override
+    pat = (re.compile(r"keryxd\D{0,12}v?(\d+(?:\.\d+)+)", re.I) if kind == "node"
+           else re.compile(r"miner\D{0,25}v?(\d+\.\d+(?:\.\d+)*)", re.I))
+    if log_path and os.path.exists(log_path):
+        try:
+            with open(log_path, "rb") as f:
+                head = f.read(65536).decode("utf-8", errors="ignore")
+            m = pat.search(head)
+            if m:
+                return m.group(1)
+        except OSError:
+            pass
+        m = re.search(r"v(\d+(?:\.\d+)+)", os.path.basename(os.path.dirname(os.path.abspath(log_path))))
+        if m:
+            return m.group(1)
+    return None
+
+
+UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
+
+
+def radar_entries(miner_ver: str = ""):
+    out = []
+    for name, repo, log, env in (("Node", NODE_REPO, node_log_file, "KERYX_NODE_VERSION"),
+                                 ("Miner", MINER_REPO, None, "KERYX_MINER_VERSION")):
+        rel = latest_release(repo)
+        # Miner: the log often names the original's base version (e.g. 0.16.9) -> only the manual entry counts.
+        loc = (miner_ver or os.getenv(env, "") or None) if name == "Miner" else local_version(log, name.lower(), os.getenv(env, ""))
+        rv, lv = parse_ver(rel["tag"]) if rel else None, parse_ver(loc)
+        out.append({"name": name, "repo": repo, "rel": rel, "local": loc,
+                    "newer": bool(rv and lv and rv > lv)})  # only report if GitHub is REALLY newer
+    return out
+
+
+# --- 4. AUTO-DISCOVERY ---
+def parse_mhs(text: str) -> float:
+    """'1.737 Mhash/s' / '2 GH/s' -> MH/s (0.0 if unreadable)."""
+    m = re.match(r"\s*([\d.]+)\s*([KMGT]?)", text or "", re.IGNORECASE)
+    if not m:
+        return 0.0
+    factor = {"": 1e-6, "K": 1e-3, "M": 1.0, "G": 1e3, "T": 1e6}[m.group(2).upper()]
+    return float(m.group(1)) * factor
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def fetch_pool_stats(url_tpl: str, address: str):
+    """Optional pool API (JSON). Returns (dict | None, info). Field names are guesses -> tolerant."""
+    if not url_tpl:
+        return None, "No pool API URL entered (sidebar)."
+    url = url_tpl.replace("{address}", urllib.parse.quote(address, safe=""))
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            raw = r.read().decode("utf-8", errors="replace")
+        d = json.loads(raw)
+    except urllib.error.HTTPError as e:
+        return None, f"HTTP {e.code} {e.reason} – {url}"
+    except ValueError:
+        return None, f"No JSON response from {url}"
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e} – {url}"
+
+    def pick(names, coins=False):
+        for n in names:
+            v = find_key(d, n)
+            try:
+                f = float(v)
+            except (TypeError, ValueError):
+                continue
+            return f / 1e8 if coins and f >= 1e10 else f  # Sompi -> KRX
+        return None
+
+    res = {"pending": pick(("pending", "pendingBalance", "unpaid", "unpaidBalance", "balance"), True),
+           "paid": pick(("paid", "totalPaid", "paidTotal"), True),
+           "hashrate": pick(("hashrate", "hashRate", "currentHashrate"))}
+    if all(v is None for v in res.values()):
+        return None, f"No known fields found. Response: {raw[:200]}"
+    return res, f"OK ({', '.join(k + '=' + str(v) for k, v in res.items() if v is not None)})"
+
+
+def find_file(filename: str, extra_paths):
+    for path in [os.path.join(os.getcwd(), filename), *extra_paths]:
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
+miner_log_file = find_file("keryx-miner.log", [
+    os.getenv("KERYX_MINER_LOG", ""),
+    r"F:\keryx-miner-supr-windows-nvidia-pom\keryx-miner.log",
+])
+node_log_file = find_file("keryx.log", [
+    os.getenv("KERYX_NODE_LOG", ""),
+    r"F:\keryx-node-v1.6.9-PoM-win64-amd64\keryx.log",
+])
+
+
+# --- 5. HARDWARE ---
+@st.cache_resource
+def init_nvml():
+    if pynvml is None:
+        return None
+    try:
+        pynvml.nvmlInit()
+        return pynvml.nvmlDeviceGetHandleByIndex(0)
+    except Exception:
+        return None
+
+
+def get_gpu_stats():
+    handle = init_nvml()
+    if handle is None:
+        return None
+    try:
+        temp = pynvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU)
+        mem = pynvml.nvmlDeviceGetMemoryInfo(handle)
+        power = pynvml.nvmlDeviceGetPowerUsage(handle) / 1000.0
+        return temp, mem.used / mem.total * 100, power
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def get_gpu_info():
+    """(name, VRAM in GiB) or None."""
+    handle = init_nvml()
+    if handle is None:
+        return None
+    try:
+        name = pynvml.nvmlDeviceGetName(handle)
+        if isinstance(name, bytes):
+            name = name.decode("utf-8", errors="ignore")
+        return name, pynvml.nvmlDeviceGetMemoryInfo(handle).total / 1024 ** 3
+    except Exception:
+        return None
+
+
+def detect_tier(vram_gib: float):
+    """Highest tier whose VRAM requirement the card meets (5 % tolerance, as cards report slightly less)."""
+    best = None
+    for t in INFERENCE_TIERS:
+        if vram_gib >= t[3] * 0.95:
+            best = t
+    return best
+
+
+# --- 6. LOG-PARSER ---
+RE_ESCROW = re.compile(r"Escrow pending:.*,\s+([\d.]+)\s+KRX")
+RE_TS = re.compile(r"Timestamp:\s+([\d\-]+\s+[\d:]+)")
+RE_HASH = re.compile(r"Current hashrate is ([\d.]+ \w*hash/s)", re.IGNORECASE)
+# Pool mode: shares (pool miner log format unverified, hence tolerant)
+RE_SHARE_OK = re.compile(r"share.*\baccepted\b|\baccepted\b.*share", re.IGNORECASE)
+RE_SHARE_BAD = re.compile(r"share.*\b(?:rejected|stale|invalid)\b|\b(?:rejected|stale|invalid)\b.*share", re.IGNORECASE)
+
+
+def read_tail(path: str, nbytes: int):
+    with open(path, "rb") as f:
+        try:
+            f.seek(-nbytes, os.SEEK_END)
+            partial = True
+        except OSError:
+            f.seek(0)
+            partial = False
+        lines = f.read().decode("utf-8", errors="ignore").splitlines()
+    return lines[1:] if partial and lines else lines  # discard the truncated first line
+
+
+def get_miner_stats(log_path):
+    stats = {"escrow": 0.0, "sec_per_block": 0.0, "blocks": 0,
+             "hashrate": "–", "ai_requests": 0, "shares_ok": 0, "shares_bad": 0, "ok": False}
+    if not log_path or not os.path.exists(log_path):
+        return stats
+    try:
+        lines = read_tail(log_path, LOG_TAIL_BYTES)
+    except OSError:
+        return stats
+
+    escrow, block_ts, found, submitted = None, [], 0, 0
+    for line in lines:
+        m = RE_ESCROW.search(line)
+        if m:
+            escrow = float(m.group(1))
+        if "Found a block:" in line:
+            found += 1
+        if "block submitted successfully!" in line:
+            submitted += 1
+        if "Found a block:" in line or "block submitted successfully!" in line:
+            tm = RE_TS.search(line)
+            if tm:
+                try:
+                    block_ts.append(datetime.strptime(tm.group(1), "%Y-%m-%d %H:%M:%S").timestamp())
+                except ValueError:
+                    pass
+        m = RE_HASH.search(line)
+        if m:
+            stats["hashrate"] = m.group(1)
+        if "OPoI: inference complete" in line:
+            stats["ai_requests"] += 1
+        if RE_SHARE_BAD.search(line):
+            stats["shares_bad"] += 1
+        elif RE_SHARE_OK.search(line):
+            stats["shares_ok"] += 1
+
+    # Both messages usually belong to the same block -> do not count twice
+    stats["blocks"] = max(found, submitted)
+    if escrow is not None:
+        stats["escrow"] = escrow
+    block_ts = sorted(set(block_ts))
+    diffs = [b - a for a, b in zip(block_ts, block_ts[1:]) if 0 < b - a < 3600]
+    if diffs:
+        stats["sec_per_block"] = sum(diffs) / len(diffs)
+    stats["ok"] = True
+    return stats
+
+
+# --- 6b. NODE-LOG (Peers, Blockrate, Orphans) ---
+RE_N_TS = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
+RE_N_PROC = re.compile(r"Processed (\d+) blocks and \d+ headers in the last ([\d.]+)s \((\d+) transactions;.*?([\d.]+) TPB")
+RE_N_HEALTH = re.compile(r"P2P health: outbound=(\d+)/(\d+).*?inbound=(\d+)/(\d+)\s*\|\s*addresses=(\d+) cooling_down=(\d+) banned=(\d+)")
+RE_N_CONN = re.compile(r"has (\d+)/(\d+) outgoing P2P connections")
+RE_N_ORPH = re.compile(r"Orphaned (\d+) block")
+
+
+def _line_ts(line):
+    m = RE_N_TS.match(line)
+    if m:
+        try:
+            return datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            pass
+    return None
+
+
+def get_node_log_stats(path):
+    """Parses the end of the node log. Returns a dict (ok=False if unreadable)."""
+    out = {"ok": False, "out_peers": None, "out_max": None, "in_peers": None, "in_max": None,
+           "addresses": None, "banned": None, "blocks_s": None, "tpb": None, "orphans": 0,
+           "net_errors": 0, "last_block_age": None}
+    if not path or not os.path.exists(path):
+        return out
+    try:
+        lines = read_tail(path, 80 * 1024)
+    except OSError:
+        return out
+    last_acc = None
+    for line in lines:
+        if "Accepted " in line and " blocks" in line:
+            last_acc = line
+            continue
+        m = RE_N_PROC.search(line)
+        if m:
+            secs = float(m.group(2)) or 1.0
+            out["blocks_s"], out["tpb"] = int(m.group(1)) / secs, float(m.group(4))
+            continue
+        m = RE_N_HEALTH.search(line)
+        if m:
+            out["out_peers"], out["out_max"], out["in_peers"], out["in_max"] = (int(m.group(i)) for i in range(1, 5))
+            out["addresses"], out["banned"] = int(m.group(5)), int(m.group(7))
+            continue
+        m = RE_N_CONN.search(line)
+        if m and out["out_peers"] is None:
+            out["out_peers"], out["out_max"] = int(m.group(1)), int(m.group(2))
+        m = RE_N_ORPH.search(line)
+        if m:
+            out["orphans"] += int(m.group(1))
+        if "network error" in line:
+            out["net_errors"] += 1
+    # the last "Connection manager" peers line does not override older health values (health is more precise)
+    if last_acc:
+        ts = _line_ts(last_acc)
+        if ts:
+            out["last_block_age"] = max((datetime.now() - ts).total_seconds(), 0.0)
+    out["ok"] = True
+    return out
+
+
+@st.cache_data(ttl=10, show_spinner=False)
+def running_process_names():
+    names = set()
+    for p in psutil.process_iter(["name"]):
+        try:
+            names.add((p.info["name"] or "").lower())
+        except Exception:
+            pass
+    return names
+
+
+def file_age(path):
+    try:
+        return time.time() - os.path.getmtime(path) if path else None
+    except OSError:
+        return None
+
+
+def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+    """List of warning texts. A process counts as stopped if it is not running AND its log is old."""
+    names = running_process_names()
+    alerts = []
+    miner_proc = any("keryx-miner" in n or n.startswith("keryx_miner") for n in names)
+    age = file_age(miner_log_file)
+    if not miner_proc and (age is None or age > 300):
+        alerts.append("Miner is not running (no process, log unchanged for " + (f"{age / 60:.0f} min." if age else "?") + ").")
+    node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
+    age = file_age(node_log_file)
+    if not nd_fresh and not node_proc and (age is None or age > 300):
+        alerts.append("Node is not running (no wRPC response, no process, log is old).")
+    if have_gpu and gpu_temp >= 85:
+        alerts.append(f"GPU very hot: {gpu_temp} °C.")
+    return alerts
+
+
+# --- 6c. HISTORY IN SQLITE (background thread, independent of the browser) ---
+DB_FILE = os.getenv("KERYX_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "keryx_data.db"))
+DB_KEEP_DAYS = 7
+SAMPLE_SEK = 5
+
+
+class Recorder:
+    def __init__(self, sampler):
+        self.sampler = sampler
+        self.error = ""
+        self._init_db()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _conn(self):
+        return sqlite3.connect(DB_FILE, timeout=5)
+
+    def _init_db(self):
+        try:
+            with self._conn() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL PRIMARY KEY, temp REAL, vram REAL, ram REAL, bpm REAL, mhs REAL)")
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def _loop(self):
+        n = 0
+        while True:
+            try:
+                row = self.sampler()
+                with self._conn() as c:
+                    c.execute("INSERT OR REPLACE INTO metrics VALUES (?,?,?,?,?,?)", (time.time(), *row))
+                    if n % 720 == 0:  # roughly hourly: delete old data
+                        c.execute("DELETE FROM metrics WHERE ts < ?", (time.time() - DB_KEEP_DAYS * 86400,))
+                self.error = ""
+            except Exception as e:
+                self.error = f"{type(e).__name__}: {e}"
+            n += 1
+            time.sleep(SAMPLE_SEK)
+
+    def series(self, seconds: int, maxpts: int = 120):
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts,temp,vram,ram,bpm,mhs FROM metrics WHERE ts >= ? ORDER BY ts",
+                                 (time.time() - seconds,)).fetchall()
+        except Exception:
+            return []
+        if len(rows) > maxpts:  # split into equal blocks, average per block
+            size = len(rows) / maxpts
+            rows = [tuple(sum(col) / len(col) for col in zip(*rows[int(i * size):int((i + 1) * size)]))
+                    for i in range(maxpts)]
+        return [{"t": datetime.fromtimestamp(r[0]), "temp": r[1], "vram": r[2], "ram": r[3], "bpm": r[4], "mhs": r[5]}
+                for r in rows]
+
+
+# --- 7. DESIGN (CSS) ---
+# --- Graphics from the assets/ folder (PNG, cut out). If one is missing, a fallback icon is drawn. ---
+ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+
+
+@st.cache_data(show_spinner=False)
+def asset_uri(name: str):
+    path = os.path.join(ASSET_DIR, f"{name}.png")
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return "data:image/png;base64," + base64.b64encode(f.read()).decode()
+
+
+CSS = """<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Orbitron:wght@700;800&display=swap');
+:root { --neon:#3dff5f; --ink:#e3f6e8; --mute:#8fb59a; --line:rgba(61,255,95,.40); --pink:#ff4f86; --blue:#2db6ff; }
+.stApp { color:var(--ink); background:
+  radial-gradient(1100px 480px at 18% -8%, rgba(35,170,70,.22), transparent 62%),
+  radial-gradient(800px 460px at 100% 0%, rgba(35,170,70,.14), transparent 60%),
+  linear-gradient(rgba(61,255,95,.035) 1px, transparent 1px) 0 0/44px 44px,
+  linear-gradient(90deg, rgba(61,255,95,.035) 1px, transparent 1px) 0 0/44px 44px,
+  #010703; }
+.stApp::after { content:""; position:fixed; inset:5px; border:1px solid rgba(61,255,95,.50); border-radius:10px; box-shadow:0 0 20px rgba(61,255,95,.28), inset 0 0 26px rgba(61,255,95,.10); pointer-events:none; z-index:40; }
+.stApp, .stApp p, .stApp label, .stApp button, .stApp input, .stApp textarea, .stApp [data-testid="stMarkdownContainer"], .stApp [data-testid="stMetricValue"], .stApp [data-testid="stCaptionContainer"] { font-family:'Rajdhani', 'Segoe UI', sans-serif; }
+.stApp label p, .stApp [data-testid="stWidgetLabel"] p { color:#dcefe1; }
+#MainMenu, footer { visibility:hidden; }
+header[data-testid="stHeader"] { background:transparent; }
+[data-testid="stAppDeployButton"], [data-testid="stMainMenu"], [data-testid="stStatusWidget"] { display:none; }
+[data-testid="stExpandSidebarButton"] { opacity:.5; }
+.block-container { padding:12px 22px 8px; max-width:1700px; }
+[data-testid="stVerticalBlock"] { gap:.45rem; }
+.stTabs [data-baseweb="tab-panel"], .stTabs [role="tabpanel"] { padding-top:.3rem; }
+.stTabs { margin-top:8px; }
+
+.pw { display:flex; min-width:0; filter:drop-shadow(0 0 7px rgba(61,255,95,.30)); }
+.panel, .card { --c:14px; --c2:13.4px; flex:1; min-width:0; padding:1px; background:linear-gradient(135deg, rgba(61,255,95,.80), rgba(61,255,95,.30) 42%, rgba(61,255,95,.60)); clip-path:polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+.panel > .in, .card > .in { height:100%; box-sizing:border-box; clip-path:polygon(var(--c2) 0, 100% 0, 100% calc(100% - var(--c2)), calc(100% - var(--c2)) 100%, 0 100%, 0 var(--c2)); background:linear-gradient(180deg, rgba(5,32,15,.93), rgba(2,14,7,.95)); }
+.panel > .in { display:flex; flex-direction:column; padding:8px 14px 10px; }
+.panel h4, .sec { margin:0 0 8px; padding:0; font-weight:700; font-size:17px; letter-spacing:.04em; color:var(--neon); text-shadow:0 0 8px rgba(61,255,95,.55); }
+.sec { margin-top:12px; }
+
+.hdr { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.hdrp { --c:24px; --c2:23.4px; }
+.hdrp > .in { padding:5px 20px 5px 16px; }
+.hdr .brand { display:flex; align-items:center; gap:16px; min-width:0; }
+.hdr img.logo, .hdr svg.logo { height:58px; width:auto; flex:none; filter:drop-shadow(0 0 8px rgba(61,255,95,.6)); }
+.hdr h1 { margin:0; padding:0; font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(22px, 3vw, 42px); letter-spacing:.05em; line-height:1.05; color:var(--neon); text-shadow:0 0 14px rgba(61,255,95,.65); }
+.hdr .subt { margin-top:6px; font-weight:600; font-size:clamp(11px, 1.2vw, 16px); letter-spacing:.34em; color:#d3ecd9; }
+.pill { display:flex; align-items:center; gap:12px; padding:9px 22px; border:1px solid var(--line); border-radius:30px; background:rgba(2,18,8,.8); font-weight:600; font-size:18px; white-space:nowrap; }
+.pill .sep { color:var(--mute); }
+.bars { display:flex; align-items:flex-end; gap:3px; height:28px; margin-left:6px; }
+.bars i { width:6px; background:var(--neon); box-shadow:0 0 6px rgba(61,255,95,.7); }
+.led { display:inline-block; width:11px; height:11px; border-radius:50%; background:var(--neon); box-shadow:0 0 9px var(--neon); flex:none; }
+.led.warn { background:#ffb020; box-shadow:0 0 9px #ffb020; }
+.led.bad { background:#ff4f4f; box-shadow:0 0 9px #ff4f4f; }
+
+.stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap:6px; border-bottom:1px solid var(--line); background:transparent; }
+.stTabs .react-aria-SelectionIndicator, .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none !important; }
+.stTabs [role="tab"] { display:flex; align-items:center; gap:10px; height:auto; padding:7px 44px 7px 18px; background:rgba(2,18,8,.85); border:1px solid rgba(61,255,95,.22); border-bottom:none; border-radius:6px 6px 0 0; clip-path:polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%); opacity:1; }
+.stTabs [role="tab"]::before { content:""; width:28px; height:28px; flex:none; background:var(--icon, none) center/contain no-repeat; }
+.stTabs [role="tab"] p { font-weight:700; font-size:17px; letter-spacing:.05em; color:#9fdcae; margin:0; }
+.stTabs [role="tab"][aria-selected="true"] { background:linear-gradient(180deg, rgba(61,255,95,.30), rgba(61,255,95,.05)); border-color:var(--neon); }
+.stTabs [role="tab"][aria-selected="true"] p { color:#fff; text-shadow:0 0 8px rgba(61,255,95,.7); }
+
+.layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:9px; margin-top:6px; }
+.cards { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:9px; flex:1; align-items:stretch; }
+.cards.n3 { grid-template-columns:repeat(3, minmax(0,1fr)); }
+.cards.n5 { grid-template-columns:repeat(5, minmax(0,1fr)); }
+.cw { display:flex; min-width:0; filter:drop-shadow(0 0 5px rgba(61,255,95,.22)); }
+.card { --c:9px; --c2:8.4px; }
+.card > .in { display:flex; align-items:center; gap:10px; padding:9px 10px 9px 14px; box-shadow:inset 3px 0 0 var(--neon); }
+.cards.vert .card > .in { flex-direction:column; align-items:flex-start; gap:4px; }
+.card .ico { flex:none; display:flex; align-items:center; }
+.card .ic { width:36px; height:36px; display:block; object-fit:contain; }
+.card svg.ic { width:32px; height:32px; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
+.card .cbody { min-width:0; }
+.card .lbl, .cur .lbl { font-weight:600; font-size:14px; letter-spacing:.07em; color:#dcefe1; }
+.card .val, .cur .val { word-break:normal; overflow-wrap:normal; font-weight:700; font-size:clamp(16px, 1.3vw, 26px); line-height:1.1; color:var(--neon); text-shadow:0 0 9px rgba(61,255,95,.45); }
+.card .val .u { font-size:.6em; letter-spacing:.04em; white-space:nowrap; }
+.card .sub { margin-top:1px; font-size:15px; color:#b9d6c0; }
+
+.netwrap { display:flex; gap:12px; align-items:stretch; flex:1; }
+.chartbox { position:relative; flex:1; min-width:0; }
+.legend { display:flex; flex-wrap:wrap; gap:14px; justify-content:flex-end; font-size:14px; color:#dcefe1; }
+.legend .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+.cur { align-self:center; padding:8px 16px; text-align:center; border:1px solid var(--line); border-radius:4px; background:rgba(2,20,9,.7); }
+svg.chart { width:100%; height:auto; display:block; }
+svg.chart .grid { stroke:rgba(61,255,95,.16); stroke-width:1; }
+svg.chart text { fill:#cfe9d6; font-size:11px; font-family:'Rajdhani', sans-serif; }
+
+table.tbl { width:100%; border-collapse:collapse; border:none; font-size:16px; }
+table.tbl tr { border:none; background:transparent; }
+table.tbl td { padding:2px 8px; color:#e6f5ea; white-space:nowrap; border:none; border-bottom:1px solid rgba(61,255,95,.12); background:transparent; }
+table.tbl td.r { text-align:right; }
+table.tbl th { text-align:left; padding:5px 8px; font-weight:600; color:#8fb59a; white-space:nowrap; border:none; border-bottom:1px solid var(--line); background:transparent; }
+.tblwrap { overflow-x:auto; margin:6px 0 4px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:rgba(2,20,9,.72); }
+table.tbl td.t { font-weight:700; }
+table.tbl tr.me td { background:rgba(61,255,95,.18); color:#fff; }
+table.tbl tr.me td:first-child { box-shadow:inset 3px 0 0 var(--neon); }
+
+.foot { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,.9fr); gap:10px; margin-top:10px; }
+.stats { display:flex; flex-wrap:wrap; gap:22px; align-items:center; }
+.stat { display:flex; align-items:center; gap:10px; font-size:15px; line-height:1.2; }
+.stat b { color:var(--neon); font-weight:700; }
+.stat.bad b { color:#ff6b6b; }
+.stat.warn b { color:#ffb020; }
+.stat img.ic, .earn img.ic { width:34px; height:34px; object-fit:contain; flex:none; }
+.earn { display:flex; flex-wrap:wrap; gap:26px; align-items:center; }
+.earn .e { display:flex; align-items:center; gap:12px; font-size:16px; line-height:1.3; }
+.earn svg.ic { width:34px; height:34px; color:var(--neon); }
+.brandp > .in { background-repeat:no-repeat; background-position:left center, 0 0; background-size:auto 135%, cover; }
+.brandbox { display:flex; align-items:center; justify-content:flex-end; flex:1; text-align:right; min-height:54px; }
+.brandbox .n { font-family:'Orbitron', sans-serif; font-size:24px; color:var(--neon); text-shadow:0 0 10px rgba(61,255,95,.6); }
+.brandbox .t { font-size:12px; letter-spacing:.12em; color:#8cf0a1; font-weight:700; line-height:1.3; }
+
+.update { margin:0 0 10px; padding:12px 16px; border:1px solid var(--neon); border-left:4px solid var(--neon); border-radius:6px; background:rgba(61,255,95,.10); box-shadow:0 0 16px rgba(61,255,95,.18); font-size:16px; }
+.alert { margin:0 0 10px; padding:12px 16px; border:1px solid #ff4f86; border-left:4px solid #ff4f86; border-radius:6px; background:rgba(255,79,134,.10); box-shadow:0 0 16px rgba(255,79,134,.2); font-size:16px; }
+.alert h4 { margin:0 0 6px; padding:0; font-size:17px; letter-spacing:.04em; color:#ff4f86; }
+.nodeline { margin-top:6px; font-size:12.5px; color:#8fb59a; letter-spacing:.03em; }
+.update h4 { margin:0 0 6px; padding:0; font-size:17px; letter-spacing:.04em; color:var(--neon); }
+.update a { margin-left:10px; padding:2px 10px; border-radius:3px; background:var(--neon); color:#010703 !important; font-weight:700; font-size:13px; text-decoration:none; }
+.bar { height:10px; margin-top:10px; border:1px solid var(--line); border-radius:6px; background:rgba(2,20,9,.8); overflow:hidden; }
+.bar i { display:block; height:100%; background:linear-gradient(90deg, #1fae3f, var(--neon)); box-shadow:0 0 10px rgba(61,255,95,.6); }
+.srow { display:flex; align-items:flex-start; gap:10px; padding:5px 0; font-size:16px; color:#dcefe1; }
+.srow .led { margin-top:5px; }
+div[data-testid="stMetric"] { padding:10px 14px; border:1px solid rgba(61,255,95,.28); border-radius:6px; background:rgba(2,20,9,.72); box-shadow:inset 3px 0 0 var(--neon); }
+div[data-testid="stMetricLabel"] p { color:#dcefe1; letter-spacing:.06em; font-weight:600; }
+div[data-testid="stMetricValue"] { color:var(--neon); font-weight:700; text-shadow:0 0 8px rgba(61,255,95,.4); }
+@media (max-width:1050px) { .layout, .foot { grid-template-columns:minmax(0,1fr); } .cards, .cards.n3, .cards.n5 { grid-template-columns:repeat(2, minmax(0,1fr)); } .hdr { flex-wrap:wrap; } .brandbox { justify-content:flex-start; } }
+@media (max-width:620px) { .cards, .cards.n3, .cards.n5 { grid-template-columns:minmax(0,1fr); } .netwrap { flex-direction:column; } }
+</style>"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+# Dynamic CSS parts: tab icons and globe from the assets/ folder
+_dyn = "".join(
+    f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{uri}"); }}'
+    for i, n in enumerate(("tab_k", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
+if (_globe := asset_uri("globe")):
+    _dyn += (f'.brandp > .in {{ background-image:url("{_globe}"), '
+             'linear-gradient(180deg, rgba(5,32,15,.93), rgba(2,14,7,.95)); }')
+if _dyn:
+    st.markdown(f"<style>{_dyn}</style>", unsafe_allow_html=True)
+
+# --- Saved settings (address, manual value) ---
+STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sentinel_state.json")
+
+
+def load_state() -> dict:
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_state(**updates) -> None:
+    state = load_state()
+    if all(state.get(k) == v for k, v in updates.items()):
+        return
+    state.update(updates)
+    try:
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except OSError:
+        pass
+
+
+# --- 7b. ASK KERYX AI (generic client; the official query API is not published yet) ---
+AI_BODY_DEFAULT = '{"prompt": "{question}", "tier": "{tier}", "context": "{context}"}'
+ANSWER_KEYS = ("answer", "text", "response", "output", "content", "result", "message")
+SOURCE_KEYS = ("sources", "citations", "references", "results", "web_results")
+
+
+def _fill(obj, mapping):
+    if isinstance(obj, str):
+        for k, v in mapping.items():
+            obj = obj.replace("{" + k + "}", v)
+        return obj
+    if isinstance(obj, list):
+        return [_fill(x, mapping) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _fill(v, mapping) for k, v in obj.items()}
+    return obj
+
+
+def _extract_answer(d):
+    """Tolerant: top-level key, OpenAI-style choices[0].message.content, or nested dicts."""
+    if isinstance(d, str):
+        return d
+    if isinstance(d, dict):
+        ch = d.get("choices")
+        if isinstance(ch, list) and ch and isinstance(ch[0], dict):
+            msg = ch[0].get("message") or ch[0]
+            if isinstance(msg, dict) and isinstance(msg.get("content") or msg.get("text"), str):
+                return msg.get("content") or msg.get("text")
+        for k in ANSWER_KEYS:
+            v = d.get(k)
+            if isinstance(v, str) and v.strip():
+                return v
+            if isinstance(v, dict):
+                r = _extract_answer(v)
+                if r:
+                    return r
+        for v in d.values():
+            if isinstance(v, dict):
+                r = _extract_answer(v)
+                if r:
+                    return r
+    return None
+
+
+def _extract_sources(d):
+    """List of (title, url) – accepts strings or dicts with url/link/href and title/name/source."""
+    found = None
+    if isinstance(d, dict):
+        for k in SOURCE_KEYS:
+            if isinstance(d.get(k), list):
+                found = d[k]
+                break
+        if found is None:
+            for v in d.values():
+                if isinstance(v, dict):
+                    r = _extract_sources(v)
+                    if r:
+                        return r
+    out = []
+    for it in found or []:
+        if isinstance(it, str):
+            title, url = it, it
+        elif isinstance(it, dict):
+            url = next((str(it[k]) for k in ("url", "link", "href", "uri") if it.get(k)), "")
+            title = next((str(it[k]) for k in ("title", "name", "source", "site") if it.get(k)), url)
+        else:
+            continue
+        out.append((title, url if url.startswith(("http://", "https://")) else ""))
+    return out
+
+
+def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: str):
+    """POSTs the question. Returns dict(answer, sources, raw, error)."""
+    if not url.startswith(("http://", "https://")):
+        return {"error": "Gateway URL must start with http:// or https://"}
+    try:
+        body = _fill(json.loads(body_tpl), {"question": question, "tier": tier, "context": ctx})
+    except json.JSONDecodeError as e:
+        return {"error": f"Request body template is not valid JSON: {e}"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "KeryxSentinel"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=90) as r:
+            raw = r.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        extra = " (payment required – the gateway may need x402 / KRX payment)" if e.code == 402 else ""
+        return {"error": f"HTTP {e.code}{extra}: {e.read().decode('utf-8', errors='replace')[:300]}"}
+    except Exception as e:
+        return {"error": f"{type(e).__name__}: {e}"}
+    try:
+        d = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"answer": raw[:6000], "sources": [], "raw": raw[:500]}
+    ans = _extract_answer(d)
+    if ans is None:
+        return {"error": f"No answer field found. Raw response: {raw[:400]}"}
+    return {"answer": ans, "sources": _extract_sources(d), "raw": raw[:500]}
+
+
+def md_safe(text: str) -> str:
+    return text.replace("[", "(").replace("]", ")").replace("\n", " ").strip()
+
+
+# --- 8. SIDEBAR (settings) ---
+with st.sidebar:
+    st.markdown("### ⚙️ Settings")
+    goal_coins = st.number_input("Goal (KRX)", min_value=1, value=DEFAULT_GOAL, step=100_000)
+    reward = st.number_input("Reward / Block (KRX)", min_value=0.0, value=DEFAULT_REWARD,
+                             step=0.0001, format="%.4f")
+    wallet_address = st.text_input(
+        "Wallet address", value=load_state().get("address", WALLET_ADDRESS),
+        help="Starts with keryx: – the balance is fetched from the blockchain API for it.",
+    ).strip()
+    if wallet_address and not wallet_address.startswith("keryx:"):
+        st.warning("Address should start with “keryx:”.")
+    manual_wallet = st.number_input(
+        "Wallet manual (KRX, fallback)", min_value=0.0,
+        value=float(load_state().get("manual_wallet", 0.0)), step=1000.0,
+        help="Only used if the wallet API does not respond.",
+    )
+    _st = load_state()
+    mode = st.radio("Mining mode", ["Solo", "Pool"], index=1 if _st.get("mode") == "Pool" else 0,
+                    horizontal=True, help="Pool: rewards come via shares from the pool, not from your own blocks.")
+    pool_api = ""
+    pool_fee = 0.0
+    if mode == "Pool":
+        pool_api = st.text_input("Pool API URL (optional)", value=_st.get("pool_api", os.getenv("KERYX_POOL_API", "")),
+                                 help="JSON URL of your pool for your wallet, {address} is replaced. "
+                                      "Recognized e.g.: pending/unpaid, paid, hashrate.").strip()
+        pool_fee = st.number_input("Pool fee (%)", min_value=0.0, max_value=100.0,
+                                   value=float(_st.get("pool_fee", 0.0)), step=0.1)
+    miner_version = st.text_input(
+        "Miner version (local)", value=_st.get("miner_version", os.getenv("KERYX_MINER_VERSION", "0.18.4")),
+        help="Version of your keryx-miner-supr (e.g. 0.18.4). The update banner only appears if GitHub has a higher version.",
+    ).strip().lstrip("vV")
+    st.session_state.setdefault("currency", _st.get("currency", "USD") if _st.get("currency", "USD") in CURRENCIES else "USD")
+    currency = st.selectbox("Currency", list(CURRENCIES), key="currency",
+                            help="Currency for balances and earnings. The KRX price is quoted in USD and converted.")
+    with st.expander("🧠 AI gateway (beta)"):
+        st.caption("Endpoint for the “Ask Keryx AI” tab. The Keryx query API is not published yet – "
+                   "enter its URL here once it is available.")
+        ai_url = st.text_input("Gateway URL", value=_st.get("ai_url", os.getenv("KERYX_AI_URL", "")),
+                               placeholder="https://…").strip()
+        ai_token = st.text_input("Bearer token (optional)", type="password",
+                                 help="Not saved to disk – you have to enter it again after a restart.")
+        ai_body = st.text_area("Request body (JSON template)",
+                               value=_st.get("ai_body", AI_BODY_DEFAULT), height=110,
+                               help="Placeholders {question}, {tier} and {context} are replaced in all string values.")
+    save_state(address=wallet_address, manual_wallet=manual_wallet, mode=mode,
+               pool_api=pool_api, pool_fee=pool_fee, miner_version=miner_version,
+               ai_url=ai_url, ai_body=ai_body, currency=currency)
+    hist_label = st.radio("History (charts)", ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
+                          help="Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser).")
+    hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
+    st.caption(f"Refreshes every {REFRESH_SEK} s")
+
+SYM_PLAIN = CURRENCIES[currency]                  # for plain text / tables
+SYM = SYM_PLAIN.replace("$", "&#36;")             # for HTML cards (a bare $ would trigger LaTeX)
+SYM_MD = SYM_PLAIN.replace("$", "\\$")            # for st.caption / markdown
+
+feed = start_feed()
+feed.set_address(wallet_address)
+node = start_node()
+node.set_address(wallet_address)
+
+
+def _sample_metrics():
+    temp = vram = 0.0
+    if pynvml is not None:
+        try:
+            pynvml.nvmlInit()
+            h = pynvml.nvmlDeviceGetHandleByIndex(0)
+            temp = float(pynvml.nvmlDeviceGetTemperature(h, pynvml.NVML_TEMPERATURE_GPU))
+            mem = pynvml.nvmlDeviceGetMemoryInfo(h)
+            vram = mem.used / mem.total * 100
+        except Exception:
+            pass
+    mhs = parse_mhs(get_miner_stats(miner_log_file)["hashrate"])
+    return temp, vram, psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs
+
+
+@st.cache_resource
+def start_recorder():
+    return Recorder(_sample_metrics)
+
+
+recorder = start_recorder()
+
+
+# --- 8b. SUPPORT EXPORT (anonymized, created locally only) ---
+APP_VERSION = "0.9"
+RE_ADDR = re.compile(r"keryx(?:test|dev)?:[a-z0-9]{20,}", re.I)
+RE_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+RE_IPV6 = re.compile(r"\[?(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{0,4}\]?")
+RE_UNIXHOME = re.compile(r"(/(?:home|Users)/)[^/\\s\"']+")
+RE_WINUSER = re.compile(r"([A-Za-z]:\\Users\\)[^\\/\s\"']+", re.I)
+
+
+def anonymize(text: str, extra=()) -> str:
+    """Removes wallet addresses, IPs, Windows user/computer names and custom extra terms."""
+    text = RE_ADDR.sub("keryx:<ADRESSE>", text)
+    text = RE_IPV6.sub("<IPv6>", text)
+    text = RE_IPV4.sub("x.x.x.x", text)
+    text = RE_WINUSER.sub(r"\1<user>", text)
+    text = RE_UNIXHOME.sub(r"\1<user>", text)
+    names = [n for n in (*extra, socket.gethostname()) if n and len(n) >= 3]
+    try:
+        names.append(getpass.getuser())
+    except Exception:
+        pass
+    for n in names:
+        text = re.sub(re.escape(n), "<name>", text, flags=re.I)
+    return text
+
+
+def build_export(include_logs: bool, extra_terms) -> tuple:
+    """Returns (zip_bytes, report_text)."""
+    gi = get_gpu_info()
+    driver = None
+    if pynvml is not None:
+        try:
+            driver = pynvml.nvmlSystemGetDriverVersion()
+            driver = driver.decode() if isinstance(driver, bytes) else str(driver)
+        except Exception:
+            pass
+    hist24 = recorder.series(86400, 288)
+    ms = get_miner_stats(miner_log_file)
+    nls = get_node_log_stats(node_log_file)
+    ndn = node.snapshot()
+    vals = lambda k: [h[k] for h in hist24 if h[k] is not None]  # noqa: E731
+    def agg(k):
+        v = vals(k)
+        return {"min": round(min(v), 2), "avg": round(sum(v) / len(v), 2), "max": round(max(v), 2)} if v else None
+    tier = detect_tier(gi[1]) if gi else None
+    report = {
+        "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sentinel_version": APP_VERSION,
+        "system": {"os": f"{platform.system()} {platform.release()}", "python": platform.python_version(),
+                   "ram_gb": round(psutil.virtual_memory().total / 1024 ** 3, 1)},
+        "gpu": {"name": gi[0] if gi else None, "vram_gib": round(gi[1], 1) if gi else None, "driver": driver,
+                "tier_by_vram": tier[0] if tier else None},
+        "software": {"miner_local": miner_version or None, "node_local": local_version(node_log_file, "node", os.getenv("KERYX_NODE_VERSION", "")),
+                     "mode": mode},
+        "miner_log_window": {k: ms[k] for k in ("hashrate", "blocks", "sec_per_block", "ai_requests", "shares_ok", "shares_bad")},
+        "node": {"wrpc_connected": ndn["fresh"], "daa_score": ndn["daa"], "difficulty": ndn["difficulty"], "error": ndn["error"] or None,
+                 **{k: nls[k] for k in ("out_peers", "out_max", "in_peers", "in_max", "addresses", "banned",
+                                        "blocks_s", "tpb", "orphans", "net_errors", "last_block_age")}},
+        "history_24h": {"samples": len(hist24), "gpu_temp": agg("temp"), "vram_pct": agg("vram"), "ram_pct": agg("ram"),
+                        "blocks_per_min": agg("bpm"), "hashrate_mhs": agg("mhs")},
+        "note": "Anonymized: no wallet address, no IPs, no user/computer names, no balance.",
+    }
+    report_text = anonymize(json.dumps(report, indent=2, ensure_ascii=False), extra_terms)
+    csv = ["time,gpu_temp,vram_pct,ram_pct,blocks_per_min,hashrate_mhs"] + [
+        f'{h["t"]:%Y-%m-%d %H:%M:%S},{h["temp"]:.1f},{h["vram"]:.1f},{h["ram"]:.1f},{h["bpm"]:.2f},{h["mhs"]:.3f}' for h in hist24]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("report.json", report_text)
+        z.writestr("history_24h.csv", "\n".join(csv))
+        if include_logs:
+            for name, path in (("miner_log_tail.txt", miner_log_file), ("node_log_tail.txt", node_log_file)):
+                if path and os.path.exists(path):
+                    try:
+                        z.writestr(name, anonymize("\n".join(read_tail(path, 60 * 1024)[-300:]), extra_terms))
+                    except OSError:
+                        pass
+    return buf.getvalue(), report_text
+
+
+with st.sidebar:
+    st.markdown("---")
+    st.markdown("### 📦 Support export")
+    st.caption("Creates a ZIP **locally only** on your computer. Nothing is uploaded. "
+               "Wallet address, IPs, user name and computer name are removed.")
+    exp_logs = st.checkbox("Include log excerpts (last 300 lines each)", value=True)
+    exp_terms = [t.strip() for t in st.text_input("Redact more terms (comma-separated)", value="",
+                                                   help="e.g. your Discord name or pool account").split(",") if t.strip()]
+    if st.button("Create ZIP"):
+        st.session_state["export"] = build_export(exp_logs, [*exp_terms, wallet_address.split(":")[-1] if wallet_address else ""])
+        st.session_state["export_name"] = f"keryx_sentinel_export_{datetime.now():%Y%m%d_%H%M}.zip"
+    if "export" in st.session_state:
+        st.download_button("⬇ Download ZIP", st.session_state["export"][0],
+                           file_name=st.session_state["export_name"], mime="application/zip")
+        with st.expander("Preview: report.json"):
+            st.code(st.session_state["export"][1], language="json")
+
+# --- 9. DARSTELLUNG: Bausteine ---
+NEON, BLUE, PINK = "#3dff5f", "#2db6ff", "#ff4f86"
+
+
+def esc(x) -> str:
+    return htmlmod.escape(str(x), quote=True)
+
+
+def num(x: float, nd: int = 2) -> str:
+    """English number formatting: 1,287,496.37"""
+    return f"{x:,.{nd}f}"
+
+
+ICONS = {
+    "wallet": '<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M3 7l2.5-3.5H17"/><circle cx="17" cy="13.5" r="1.3"/>',
+    "coins": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+    "cube": '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12v10M12 12L3 7"/>',
+    "gauge": '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1"/>',
+    "thermo": '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+    "chip": '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    "ram": '<rect x="2" y="7" width="20" height="9" rx="1"/><path d="M6 16v3M10 16v3M14 16v3M18 16v3M6 10.5v2M10 10.5v2M14 10.5v2M18 10.5v2"/>',
+    "pick": '<path d="M4 20l9-9"/><path d="M6 8c3-4 9-5 14-2-5 0-8 3-8 8"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "brain": '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
+    "cal": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+}
+
+
+ICONS["coins_gold"] = ICONS["coins"]
+ICONS["file"] = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'
+ASSET_NAME = {"cal": "calendar"}
+
+
+def icon(name: str) -> str:
+    uri = asset_uri(ASSET_NAME.get(name, name))
+    if uri:
+        return f'<img class="ic" src="{uri}" alt="">'
+    return ('<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
+            'stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + "</svg>")
+
+
+def card(label: str, value: str, sub: str = "", ic: str = "cube", tip: str = "") -> str:
+    sub_html = f'<div class="sub">{sub}</div>' if sub else ""
+    return (f'<div class="cw" title="{esc(tip)}"><div class="card"><div class="in"><div class="ico">{icon(ic)}</div>'
+            f'<div class="cbody"><div class="lbl">{label}</div><div class="val">{value}</div>{sub_html}</div></div></div></div>')
+
+
+def cards(*items: str, vert: bool = False) -> str:
+    cls = f"cards n{len(items)}" + (" vert" if vert else "")
+    return f'<div class="{cls}">' + "".join(items) + "</div>"
+
+
+def html_table(headers, rows, highlight=None) -> str:
+    """Dark HTML table (independent of the Streamlit theme). '$' is escaped (otherwise LaTeX)."""
+    def cell(x):
+        return esc(x).replace("$", "&#36;")
+    head = "".join(f"<th>{cell(h)}</th>" for h in headers)
+    body = "".join(
+        f'<tr class="{"me" if highlight == i else ""}">'
+        + "".join(f'<td class="{"t" if j == 0 else ""}">{cell(c)}</td>' for j, c in enumerate(r)) + "</tr>"
+        for i, r in enumerate(rows))
+    return f'<div class="tblwrap"><table class="tbl full"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def fmt_min(v: float) -> str:
+    s = f"{v:.2f}"
+    return s[:-1] if s.endswith("0") else s
+
+
+def panel(title: str, inner: str, cls: str = "") -> str:
+    return f'<div class="pw"><section class="panel {cls}"><div class="in"><h4>// {title}</h4>{inner}</div></section></div>'
+
+
+def srow(state: str, text: str, raw: bool = False) -> str:
+    """state: ok | warn | bad"""
+    led = "" if state == "ok" else f" {state}"
+    return f'<div class="srow"><span class="led{led}"></span><span>{text if raw else esc(text)}</span></div>'
+
+
+def nice_ymax(vmax: float) -> float:
+    target = max(vmax * 1.2, 4)
+    for cand in (8, 20, 40, 100, 200, 400, 600, 800, 1000, 1200, 1600, 2000, 3000, 4000, 6000):
+        if cand >= target:
+            return float(cand)
+    return float(int(target / 1000 + 1) * 1000)
+
+
+def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: int = 118) -> str:
+    """series: [(name, color, [values])]; xlabels: [(anteil 0..1, text)]"""
+    pl, pr, pt, pb = 46, 12, 12, 30
+    iw, ih = w - pl - pr, h - pt - pb
+    out = [f'<svg class="chart" viewBox="0 0 {w} {h}" preserveAspectRatio="xMidYMid meet">']
+    for i in range(yticks + 1):
+        y = pt + ih - ih * i / yticks
+        out.append(f'<line class="grid" x1="{pl}" y1="{y:.1f}" x2="{w - pr}" y2="{y:.1f}"/>')
+        out.append(f'<text x="{pl - 8}" y="{y + 4:.1f}" text-anchor="end">{ymax * i / yticks:.0f}</text>')
+    for frac, _t in xlabels:
+        x = pl + iw * frac
+        out.append(f'<line class="grid" x1="{x:.1f}" y1="{pt}" x2="{x:.1f}" y2="{pt + ih}"/>')
+    for _name, color, vals in series:
+        n = len(vals)
+        if n < 2:
+            continue
+        pts = " ".join(
+            f"{pl + iw * i / (n - 1):.1f},{pt + ih - min(max(v, 0), ymax) / ymax * ih:.1f}"
+            for i, v in enumerate(vals))
+        out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.2" '
+                   f'stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 3px {color})"/>')
+    for frac, text in xlabels:
+        anchor = "start" if frac <= 0.02 else ("end" if frac >= 0.98 else "middle")
+        out.append(f'<text x="{pl + iw * frac:.1f}" y="{h - 8}" text-anchor="{anchor}">{esc(text)}</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def time_labels(hist, count: int = 5):
+    fmt = "%H:%M:%S" if hist_secs <= 900 else "%H:%M"
+    if len(hist) < 2:
+        return []
+    labels = []
+    for k in range(count):
+        frac = k / (count - 1)
+        idx = round(frac * (len(hist) - 1))
+        labels.append((frac, hist[idx]["t"].strftime(fmt)))
+    return labels
+
+
+def legend(items) -> str:
+    return '<div class="legend">' + "".join(
+        f'<span><span class="dot" style="background:{c};box-shadow:0 0 6px {c}"></span>{esc(n)}</span>'
+        for n, c in items) + "</div>"
+
+
+SHIELD = ('<svg class="logo" viewBox="0 0 64 72" fill="none" stroke="#3dff5f" stroke-width="3" '
+          'stroke-linejoin="round" stroke-linecap="round"><path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z"/>'
+          '<path d="M22 20v32M22 37l20-17M27 35l16 17"/></svg>')
+
+
+def header_html(active: bool, now: datetime) -> str:
+    led = "" if active else " warn"
+    text = "System active" if active else "Limited"
+    bars = "".join(f'<i style="height:{h}px"></i>' for h in (8, 14, 21, 28))
+    logo_uri = asset_uri("logo")
+    logo = f'<img class="logo" src="{logo_uri}" alt="">' if logo_uri else SHIELD
+    return (f'<div class="pw"><div class="panel hdrp"><div class="in"><div class="hdr"><div class="brand">{logo}<div><h1>KERYX NODE SENTINEL</h1>'
+            f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div>'
+            f'<div class="pill"><span class="led{led}"></span><span>{text}</span><span class="sep">|</span>'
+            f'<span>{now:%H:%M:%S}</span><div class="bars">{bars}</div></div></div></div></div></div>')
+
+
+# --- 10. LIVE DASHBOARD (refreshes itself, does not block the app) ---
+@st.fragment(run_every=REFRESH_SEK)
+def dashboard():
+    now = datetime.now()
+    # collect data
+    gpu = get_gpu_stats()
+    gpu_temp, vram_pct, power = gpu if gpu else (0, 0.0, 0.0)
+    ram_pct = psutil.virtual_memory().percent
+    m = get_miner_stats(miner_log_file)
+
+    price_raw, price_src, price_chg = fetch_krx_quote()
+    price_ok = bool(price_src)
+    fx_raw, fx_ok = fetch_fx_rate(currency)
+    price_usd, price_live = last_good("last_krx_usd", price_raw, FALLBACK_KRX_USD)
+    fx_rate, fx_live = last_good(f"last_fx_{currency}", fx_raw, FALLBACK_FX[currency])
+    fiat_per_krx = price_usd * fx_rate
+
+    api_wallet, wallet_info = fetch_wallet_balance(wallet_address)
+    net = feed.snapshot()
+    nd = node.snapshot()
+    if api_wallet is not None:
+        wallet_coins, wallet_src = api_wallet, "API"
+    elif nd["balance"] is not None:
+        wallet_coins, wallet_src = nd["balance"], "Node-wRPC"
+    elif manual_wallet > 0:
+        wallet_coins, wallet_src = manual_wallet, "manual"
+    else:
+        wallet_coins, wallet_src = 0.0, "unknown"
+
+    # Berechnungen
+    total_coins = m["escrow"] + wallet_coins
+    total_fiat = total_coins * fiat_per_krx
+    blocks_per_day = 86400 / m["sec_per_block"] if m["sec_per_block"] > 0 else 0.0
+    krx_day = blocks_per_day * reward
+    pool_mode = mode == "Pool"
+    my_mhs = parse_mhs(m["hashrate"])
+    dv = nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"]
+    net_mhs = dv * 2 * net["bps"] / 1e6 if dv and net["bps"] else 0.0
+    share = my_mhs / net_mhs if my_mhs and net_mhs else 0.0
+    pool, pool_info = fetch_pool_stats(pool_api, wallet_address) if pool_mode else (None, "")
+    if pool_mode:  # estimate via hashrate share of the network (shares do not show up as blocks in the log)
+        blocks_per_day = share * net["bps"] * 86400
+        krx_day = blocks_per_day * reward * (1 - pool_fee / 100)
+    fiat_day = krx_day * fiat_per_krx
+    fiat_block = reward * fiat_per_krx
+    rest = max(goal_coins - total_coins, 0)
+    days_to_goal = rest / krx_day if krx_day > 0 else None
+    daa_val = nd["daa"] if nd["fresh"] else net["daa"]
+    diff_val = nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"]
+    bpm_now = net["bps"] * 60
+    gi = get_gpu_info()
+    my_tier = detect_tier(gi[1]) if gi else None
+
+    # Verlauf (letzte ~5 Minuten)
+    hist = recorder.series(hist_secs)
+    if not hist:  # database still empty / unreadable -> at least show the current point
+        hist = [{"t": now, "temp": gpu_temp, "vram": vram_pct, "ram": ram_pct, "bpm": bpm_now, "mhs": my_mhs}]
+    nl = get_node_log_stats(node_log_file)
+    alerts = health_alerts(nd["fresh"], gpu_temp, bool(gpu))
+
+    st.markdown(header_html(nd["fresh"] or net["connected"], now), unsafe_allow_html=True)
+    radar = radar_entries(miner_version)
+    news = [r for r in radar if r["newer"]]
+    if news:
+        lines = "<br>".join(
+            f'{esc(r["name"])}: local v{esc(r["local"])} → new {esc(r["rel"]["tag"])}'
+            f'<a href="{esc(r["rel"]["url"])}" target="_blank" rel="noopener">Open release</a>' for r in news)
+        st.markdown(f'<div class="update"><h4>// UPDATE AVAILABLE</h4>{lines}</div>', unsafe_allow_html=True)
+    if alerts:
+        st.markdown('<div class="alert"><h4>// WARNING</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
+                    unsafe_allow_html=True)
+    tab1, tab2, tab_ask, tab3 = st.tabs(["MINING & RIG", "AI & INFERENCE", "ASK KERYX AI", "SETTINGS & INFO"])
+
+    # ---------- Tab 1: Mining & Rig ----------
+    with tab1:
+        hr_parts = m["hashrate"].split()
+        hr_val = hr_parts[0] if hr_parts and hr_parts[0] != "–" else "–"
+        hr_unit = " ".join(hr_parts[1:]).replace("Mhash/s", "MH/s").replace("mhash/s", "MH/s")
+        hr_html = f'{esc(hr_val)} <span class="u">{esc(hr_unit)}</span>' if hr_unit else esc(hr_val)
+        blk_min = 60 / m["sec_per_block"] if m["sec_per_block"] > 0 else None
+
+        p_net = panel("NETWORK &amp; WALLET", cards(
+            card("WALLET BALANCE", f'{num(wallet_coins)} <span class="u">KRX</span>',
+                 f"≈ {SYM}{num(wallet_coins * fiat_per_krx)}", "wallet", f"Source: {wallet_src}"),
+            (card("POOL PENDING", (f'{num(pool["pending"])} <span class="u">KRX</span>' if pool and pool["pending"] is not None else "–"),
+                  (f"≈ {SYM}{num(pool['pending'] * fiat_per_krx)}" if pool and pool["pending"] is not None else ""), "coins",
+                  "Not yet paid out (per pool API). Unknown without an API URL in the sidebar.")
+             if pool_mode else
+             card("ESCROW", f'{num(m["escrow"])} <span class="u">KRX</span>',
+                  f"≈ {SYM}{num(m['escrow'] * fiat_per_krx)}", "coins", "Share not yet released (bond)")),
+            card("DAA SCORE", num(daa_val, 0) if daa_val else "–", "", "cube",
+                 "Source: " + ("own node (wRPC)" if nd["fresh"] else "live stream keryx-labs.com")),
+            card("NETWORK DIFF", f"{num(diff_val / 1e6)} M" if diff_val else "–", "", "gauge")))
+
+        bpm_vals = [h["bpm"] for h in hist]
+        chart_net = svg_chart([("Blocks/min", NEON, bpm_vals)], nice_ymax(max(bpm_vals or [0])), time_labels(hist))
+        p_live = panel("LIVE NETWORK", (
+            '<div class="netwrap"><div class="chartbox">' + legend([("Blocks/min", NEON)]) + chart_net + "</div>"
+            f'<div class="cur"><div class="lbl">Current</div><div class="val">{num(bpm_now, 1) if net["bps"] else "–"}</div></div></div>'
+            + (f'<div class="nodeline">NODE · Peers {nl["out_peers"] if nl["out_peers"] is not None else "–"}/{nl["out_max"] or "–"} · '
+               f'{num(nl["blocks_s"], 1) if nl["blocks_s"] else "–"} Blk/s · {num(nl["tpb"], 2) if nl["tpb"] else "–"} TPB · '
+               f'Orphans {nl["orphans"]}</div>' if nl["ok"] else "")))
+
+        p_hw = panel("HARDWARE &amp; MINING", cards(
+            card("GPU TEMP", f"{gpu_temp} °C" if gpu else "n/a", "", "thermo"),
+            card("VRAM USAGE", f"{num(vram_pct, 1)} %" if gpu else "n/a", "", "chip"),
+            card("POWER DRAW", f"{num(power, 1)} W" if gpu else "n/a", "", "bolt"),
+            card("SYSTEM RAM", f"{num(ram_pct, 1)} %", "", "ram")))
+
+        p_miner = panel("MINER STATISTICS", cards(
+            card("HASHRATE", hr_html, "", "pick"),
+            *((card("SHARES (LOG)", str(m["shares_ok"]), f'{m["shares_bad"]} rejected', "cube",
+                    "Accepted shares in the log window read"),
+               card("REJECT-RATE", f"{num(100 * m['shares_bad'] / max(m['shares_ok'] + m['shares_bad'], 1), 1)} %", "", "clock",
+                    "Share of rejected/stale shares"))
+              if pool_mode else
+              (card("BLOCKS (LOG)", str(m["blocks"]), "", "cube", "Blocks found in the log window read"),
+               card("BLOCKS / MIN", num(blk_min, 2) if blk_min else "–", "", "clock"))),
+            card("AI REQUESTS", str(m["ai_requests"]), "", "brain", "Completed inferences in the log window"), vert=True))
+
+        perf_series = [("GPU Temp", NEON, [h["temp"] for h in hist]),
+                       ("VRAM Usage %", BLUE, [h["vram"] for h in hist]),
+                       ("System RAM %", PINK, [h["ram"] for h in hist])]
+        p_perf = panel("PERFORMANCE CHART",
+                       legend([(n, c) for n, c, _ in perf_series]) + svg_chart(perf_series, 100, time_labels(hist)))
+
+        rows = "".join(
+            f'<tr class="{"me" if my_tier and my_tier[0] == t[0] else ""}"><td class="t">{t[0]}</td><td>{esc(t[2])}</td>'
+            f'<td class="r">{t[3]} GB</td><td class="r">{t[4]}%</td><td class="r">{fmt_min(t[5])} KRX</td></tr>'
+            for t in INFERENCE_TIERS)
+        p_price = panel("AI &amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)", f'<table class="tbl">{rows}</table>')
+
+        def stat(state, label, word):
+            return (f'<div class="stat {"" if state == "ok" else state}"><span class="led {"" if state == "ok" else state}"></span>'
+                    f'<div>{label}<br><b>{word}</b></div></div>')
+
+        log_name = os.path.basename(miner_log_file) if miner_log_file else "not found"
+        foot_status = panel("SYSTEM STATUS", '<div class="stats">' + "".join([
+            f'<div class="stat {"" if m["ok"] else "bad"}">{icon("file")}<div>Miner Log:<br><b>{esc(log_name)}</b></div></div>',
+            stat("ok" if nd["fresh"] else "bad", "Node connection:", "Connected" if nd["fresh"] else "Disconnected"),
+            stat("ok" if net["connected"] else "bad", "Feed connection:", "Connected" if net["connected"] else "Disconnected"),
+        ]) + "</div>")
+        foot_earn = panel("EARNINGS ESTIMATE", '<div class="earn">' +
+                          (f'<div class="e">{icon("coins_gold")}<div>≈ {num(share * 100, 3)} % network share<br>≈ {num(blocks_per_day, 0)} blocks/day (pro rata)</div></div>'
+                           if pool_mode else
+                           f'<div class="e">{icon("coins_gold")}<div>≈ {reward:.4f} KRX/block<br>≈ {SYM}{num(fiat_block, 2 if fiat_block >= 1 else 4)} / block</div></div>') +
+                          f'<div class="e">{icon("cal")}<div>≈ {num(krx_day, 1)} KRX/day<br>≈ {SYM}{num(fiat_day)} / day</div></div></div>')
+        foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in"><div class="brandbox"><div>'
+                      '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
+                      '</div></div></div></section></div>')
+
+        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>'
+                    f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
+
+    # ---------- Tab 2: KI & Inference ----------
+    with tab2:
+        st.markdown('<div class="sec">// YOUR TIER (by VRAM)</div>', unsafe_allow_html=True)
+        st.markdown(cards(
+            card("GPU", esc(gi[0].replace("NVIDIA GeForce ", "")) if gi else "n/a", "", "chip",
+                 f"{gi[1]:.1f} GiB VRAM" if gi else ""),
+            card("TIER (BY VRAM)", my_tier[0] if my_tier else "–", "", "target",
+                 "Derived from the website's VRAM table. Which tier your miner really runs is determined by the miner flag."),
+            card("MODEL", esc(my_tier[2]) if my_tier else "–", "", "brain"),
+            card("TIER REWARD", f"{my_tier[4]} %" if my_tier else "–", "", "coins",
+                 "Scales the miner share (75 % of the block reward)."),
+            card("INFERENCE REQUESTS", str(m["ai_requests"]), "", "pick", "In the log window")), unsafe_allow_html=True)
+        st.markdown(html_table(
+            ["Tier", "Flag", "Model", "VRAM", "Tier reward", "Minimum price (current)"],
+            [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %", f"{t[5]:.2f} KRX + 0.3 fee"] for t in INFERENCE_TIERS],
+            highlight=next((i for i, t in enumerate(INFERENCE_TIERS) if my_tier and t[0] == my_tier[0]), None)),
+            unsafe_allow_html=True)
+        st.caption("Source: keryx-labs.com (as of integration). New identities get only the "
+                   "tier 0 rate (45 %) for about 14 h.")
+
+        st.markdown('<div class="sec">// PRICE DRAFT PER REQUEST (FIXED USD PRICE)</div>', unsafe_allow_html=True)
+        st.caption("Draft from the Keryx Discord (2026-12-13), not an official tariff. "
+                   "The mapping of T0–T7 to the website tiers is assumed. "
+                   "Price per request incl. response. The USD prices are fixed, the KRX amount "
+                   "follows from the exchange rate.")
+        o = st.columns(2)
+        unit = o[0].radio("Display", ["KRX", "USD"] + ([currency] if currency != "USD" else []), horizontal=True, key="inf_unit")
+        basis = o[1].radio("KRX price", ["Live", f"Reference (${INFERENCE_REF_KRX_USD})"],
+                           horizontal=True, key="inf_price")
+        price_inf = price_usd if basis == "Live" else INFERENCE_REF_KRX_USD
+
+        def preis(usd: float) -> str:
+            if unit == "USD":
+                return f"${usd:.6f}"
+            if unit == currency:
+                return f"{SYM_PLAIN}{usd * fx_rate:.6f}"
+            return f"{usd / price_inf:.2f} KRX"
+
+        tiers = list(INFERENCE_USD)
+        st.markdown(html_table(
+            ["Tier"] + INFERENCE_CONTEXTS,
+            [[f"{t} · {TIER_INFO[t][2]}"] + [preis(u) for u in INFERENCE_USD[t]] for t in tiers]),
+            unsafe_allow_html=True)
+
+        st.markdown('<div class="sec">// COST CALCULATOR</div>', unsafe_allow_html=True)
+        r = st.columns(3)
+        tier_sel = r[0].selectbox("Tier", tiers, key="inf_tier",
+                                  format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
+        ctx_sel = r[1].selectbox("Context", INFERENCE_CONTEXTS, key="inf_ctx")
+        n_req = r[2].number_input("Requests / day", min_value=0, value=1000, step=100, key="inf_n")
+        usd_day_inf = INFERENCE_USD[tier_sel][INFERENCE_CONTEXTS.index(ctx_sel)] * n_req
+        r = st.columns(3 if currency != "USD" else 2)
+        r[0].metric("Per day (KRX)", f"{usd_day_inf / price_inf:,.2f}")
+        r[1].metric("Per day (USD)", f"${usd_day_inf:,.4f}")
+        if currency != "USD":
+            r[2].metric(f"Per day ({currency})", f"{SYM_PLAIN}{usd_day_inf * fx_rate:,.4f}")
+        st.info("The x402 gateway (Base/Solana) will be shown here later.")
+
+    # ---------- Tab: Ask Keryx AI ----------
+    with tab_ask:
+        st.markdown('<div class="sec">// ASK KERYX AI</div>', unsafe_allow_html=True)
+        if not ai_url:
+            st.info("The Keryx query API is not published yet, so there is no gateway to ask. "
+                    "Once it is live, enter its URL in the sidebar (🧠 AI gateway) – the prices below already work.")
+        with st.form("ask_form", clear_on_submit=False):
+            c = st.columns(2)
+            ask_tier = c[0].selectbox("Tier", list(INFERENCE_USD), key="ask_tier",
+                                      format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
+            ask_ctx = c[1].selectbox("Context", INFERENCE_CONTEXTS, key="ask_ctx")
+            question = st.text_area("Your question", key="ask_q", height=110,
+                                    placeholder="Ask the Keryx AI anything…")
+            ask_usd = INFERENCE_USD[ask_tier][INFERENCE_CONTEXTS.index(ask_ctx)]
+            st.caption(f"Estimated price per request: {ask_usd / price_usd:,.2f} KRX · {SYM_MD if currency == 'USD' else chr(92) + '$'}{ask_usd:.4f}"
+                       + (f" · {SYM_MD}{ask_usd * fx_rate:.4f}" if currency != "USD" else "")
+                       + " (draft price list, not an official tariff)")
+            go = st.form_submit_button("Ask", disabled=not ai_url)
+        hist_ai = st.session_state.setdefault("ask_hist", [])
+        if go and question.strip():
+            with st.spinner("Waiting for the answer…"):
+                res = ask_ai(ai_url, ai_token, ai_body, question.strip(), ask_tier, ask_ctx)
+            hist_ai.insert(0, {"q": question.strip(), "tier": ask_tier, "t": datetime.now(), **res})
+            del hist_ai[20:]
+        elif go:
+            st.warning("Please enter a question.")
+        for h in hist_ai:
+            with st.container(border=True):
+                st.caption(f"{h['t']:%H:%M:%S} · {h['tier']}")
+                st.markdown("**" + md_safe(h["q"]) + "**")
+                if h.get("error"):
+                    st.error(h["error"])
+                else:
+                    st.markdown(h["answer"])
+                    if h.get("sources"):
+                        st.markdown("**Sources**\n\n" + "\n".join(
+                            (f"{i}. [{md_safe(t)[:120]}]({u})" if u else f"{i}. {md_safe(t)[:160]}")
+                            for i, (t, u) in enumerate(h["sources"], 1)))
+                    else:
+                        st.caption("The gateway returned no sources.")
+
+    # ---------- Tab 3: Settings & Info ----------
+    with tab3:
+        goal_txt = num(goal_coins, 0)
+        prog = min(total_coins / goal_coins, 1.0) if goal_coins else 0.0
+        prognose = panel("FORECAST &amp; MILESTONE", cards(
+            card("KRX / DAY", num(krx_day), "", "coins"),
+            card("BLOCKS / DAY", num(blocks_per_day, 1), "", "cube"),
+            card("TOTAL BALANCE", f"{SYM}{num(total_fiat)}", f"{num(total_coins)} KRX", "wallet"),
+            card(f"TIME TO {goal_txt} KRX", "–" if days_to_goal is None else f"{num(days_to_goal, 1)} days",
+                 f"{num(prog * 100, 1)} % reached", "target"))
+            + f'<div class="bar"><i style="width:{prog * 100:.1f}%"></i></div>')
+        netz = panel("NETWORK DETAILS", cards(
+            card("BLOCKS / SEC.", num(net["bps"], 1) if net["bps"] else "–", "", "clock"),
+            card("NETWORK HASHRATE (≈)",
+                 f"{num(diff_val * 2 * net['bps'] / 1e6, 0)} MH/s" if diff_val and net["bps"] else "–", "", "gauge",
+                 "Rough estimate: difficulty × 2 × blocks/sec. (Kaspa formula, unverified for Keryx). Compare with keryx-labs.com/stats."),
+            (card("POOL PAID OUT", (f'{num(pool["paid"])} KRX' if pool and pool["paid"] is not None else "–"), "", "coins",
+                  "Paid out so far (per pool API)")
+             if pool_mode else
+             card("OWN BLOCKS (SINCE START)", str(net["own_blocks"]) if net["pubkey_ok"] else "n/a",
+                  f"{net['own_age']:.0f} s ago" if net["own_age"] is not None else "", "pick",
+                  "Blocks in the stream whose coinbase payload contains your address."))))
+
+        def state(ok, warn=False):
+            return "ok" if ok else ("warn" if warn else "bad")
+
+        quellen = panel("DATA SOURCES", "".join([
+            srow(state(bool(miner_log_file)), f"Miner log: {miner_log_file}" if miner_log_file
+                 else "Miner log not found (set the path via the KERYX_MINER_LOG environment variable)"),
+            srow(state(bool(node_log_file)), f"Node log: {node_log_file}" if node_log_file
+                 else "Node log not found (set the path via the KERYX_NODE_LOG environment variable)"),
+            srow(state(price_live, True), f"KRX price live ({price_src}): {price_usd:.6f} USD" + (f" ({price_chg:+.2f} % / 24 h)" if price_chg is not None else "") if price_live
+                 else f"KRX price unavailable – last/default value {price_usd:.6f} USD"),
+            srow(state(fx_live, True), f"{currency} per USD live: {fx_rate:.4f}" if fx_live
+                 else f"Exchange rate unavailable – last/default value {fx_rate:.4f}"),
+            srow(state(bool(gpu), True), "NVIDIA GPU detected" if gpu else "No NVIDIA GPU / pynvml not available"),
+            srow(state(api_wallet is not None, True), f"Wallet balance via API – {wallet_info}" if api_wallet is not None
+                 else f"Wallet API failed (source now: {wallet_src}): {wallet_info}"),
+            srow(state(nd["fresh"], True), f"Node wRPC connected ({NODE_WS_URL}) – {nd['sub_info']}" if nd["fresh"]
+                 else f"Node wRPC unavailable: {nd['error'] or 'no response to getBlockDagInfo'}"
+                      + (f" | last response: {nd['last_raw']}" if nd["connected"] and nd["last_raw"] else "")),
+            (srow("warn", f"Node balance: {nd['balance_error']} (node started with UTXO index?)")
+             if nd["connected"] and nd["balance"] is None and nd["balance_error"] else ""),
+            *[srow("warn" if r["newer"] else state(bool(r["rel"] and r["local"]), True),
+                   f'{r["name"]}: local {r["local"] or "unknown (set KERYX_" + r["name"].upper() + "_VERSION)"}'
+                   f' · GitHub {r["rel"]["tag"] if r["rel"] else "unavailable"} ({r["repo"]})'
+                   + (" → update available" if r["newer"] else "")) for r in radar],
+            srow("ok", f'Info: original miner <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
+                       f' · Fork releases <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
+            srow("ok", 'Price data: <a href="https://coinpaprika.com/coin/krx-keryx" target="_blank" rel="noopener">Powered by CoinPaprika</a>', raw=True),
+            srow(state(not recorder.error, True), f"History: {DB_FILE}" if not recorder.error else f"History database error: {recorder.error}"),
+            *([srow(state(pool is not None, True), f"Pool API: {pool_info}")] if pool_mode else []),
+            srow(state(net["connected"], True), "Live stream connected" if net["connected"]
+                 else f"Live stream not connected{': ' + net['error'] if net['error'] else ' (waiting for data)'}"),
+            f'<div class="srow" style="color:#8fb59a">Last update: {now:%H:%M:%S} · Settings (wallet address, goal, reward) '
+            f'are in the sidebar (arrow at the top left).</div>',
+        ]))
+        def pr(a, b):
+            return f"{a}/{b}" if a is not None and b else "–"
+        node_panel = panel("NODE (FROM THE NODE LOG)", (
+            cards(card("PEERS OUTBOUND", pr(nl["out_peers"], nl["out_max"]), "", "gauge", "Connections your node opens"),
+                  card("PEERS INBOUND", pr(nl["in_peers"], nl["in_max"]), "", "gauge",
+                       "0 = port 22111 not reachable from outside (no problem for mining, but it helps the network)"),
+                  card("BLOCKS / SEC.", num(nl["blocks_s"], 1) if nl["blocks_s"] else "–", "", "cube", "Processed, average of the last 10 s"),
+                  card("TX / BLOCK (TPB)", num(nl["tpb"], 2) if nl["tpb"] else "–", "", "clock"))
+            + '<div style="height:9px"></div>' +
+            cards(card("LAST BLOCK", f'{nl["last_block_age"]:.0f} s ago' if nl["last_block_age"] is not None else "–", "", "clock",
+                       "Time since the last 'Accepted' line in the log. If it rises above 30 s, the node is stuck."),
+                  card("ORPHANS (LOG WINDOW)", str(nl["orphans"]), "", "cube", "Briefly orphaned blocks, normal in small numbers"),
+                  card("ADDRESSES / BANNED", f'{nl["addresses"] if nl["addresses"] is not None else "–"} / {nl["banned"] if nl["banned"] is not None else "–"}',
+                       "", "chip", "Known peer addresses / banned peers"),
+                  card("NETWORK ERRORS", str(nl["net_errors"]), "", "bolt", "Connection drops in the log window, a few are normal"))
+        ) if nl["ok"] else '<div class="srow">Node log not found – set the path via the KERYX_NODE_LOG environment variable.</div>')
+        st.markdown(f'<div class="layout">{prognose}{netz}</div><div style="height:12px"></div>{node_panel}'
+                    f'<div style="height:12px"></div>{quellen}', unsafe_allow_html=True)
+
+
+dashboard()
