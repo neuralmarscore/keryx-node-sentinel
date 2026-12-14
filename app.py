@@ -7,6 +7,7 @@ import base64
 import html as htmlmod
 import json
 import getpass
+import hashlib
 import io
 import os
 import platform
@@ -812,9 +813,17 @@ DB_KEEP_DAYS = 7
 SAMPLE_SEK = 5
 
 
+def addr_key(address: str) -> str:
+    """Short hash of the address so the history never mixes wallets (the address itself is not stored)."""
+    return hashlib.sha256((address or "").encode()).hexdigest()[:12]
+
+
 class Recorder:
-    def __init__(self, sampler):
+    def __init__(self, sampler, balance_fn=None):
         self.sampler = sampler
+        self.balance_fn = balance_fn   # returns (address, krx) or None
+        self._last_bal = {}            # addr_key -> (ts, krx)
+        self._lock = threading.Lock()
         self.error = ""
         self._init_db()
         threading.Thread(target=self._loop, daemon=True).start()
@@ -826,6 +835,8 @@ class Recorder:
         try:
             with self._conn() as c:
                 c.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL PRIMARY KEY, temp REAL, vram REAL, ram REAL, bpm REAL, mhs REAL)")
+                c.execute("CREATE TABLE IF NOT EXISTS balance (ts REAL, addr TEXT, krx REAL)")
+                c.execute("CREATE INDEX IF NOT EXISTS balance_idx ON balance (addr, ts)")
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 
@@ -839,10 +850,50 @@ class Recorder:
                     if n % 720 == 0:  # roughly hourly: delete old data
                         c.execute("DELETE FROM metrics WHERE ts < ?", (time.time() - DB_KEEP_DAYS * 86400,))
                 self.error = ""
+                if self.balance_fn:
+                    b = self.balance_fn()
+                    if b:
+                        self.record_balance(*b)
             except Exception as e:
                 self.error = f"{type(e).__name__}: {e}"
             n += 1
             time.sleep(SAMPLE_SEK)
+
+    def record_balance(self, address: str, krx: float):
+        """Stores a balance point when it changed (or every 10 min as a heartbeat)."""
+        if not address or krx is None:
+            return
+        key, now = addr_key(address), time.time()
+        with self._lock:
+            last = self._last_bal.get(key)
+            if last and abs(last[1] - krx) < 1e-9 and now - last[0] < 600:
+                return
+            self._last_bal[key] = (now, krx)
+        try:
+            with self._conn() as c:
+                c.execute("INSERT INTO balance VALUES (?,?,?)", (now, key, float(krx)))
+                c.execute("DELETE FROM balance WHERE ts < ?", (now - 90 * 86400,))
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def wallet_stats(self, address: str, seconds: int):
+        """Real balance change over the last `seconds`. Returns dict or None if there is no history yet.
+        change = latest - balance at window start; received = sum of all increases (includes any incoming transfer)."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, krx FROM balance WHERE addr = ? AND ts >= ? ORDER BY ts",
+                                 (addr_key(address), time.time() - seconds - 86400 * 7)).fetchall()
+        except Exception:
+            return None
+        if len(rows) < 1:
+            return None
+        start = time.time() - seconds
+        before = [r for r in rows if r[0] <= start]
+        base = before[-1] if before else rows[0]
+        window = [r for r in rows if r[0] >= base[0]]
+        received = sum(max(b[1] - a[1], 0.0) for a, b in zip(window, window[1:]))
+        return {"since": base[0], "full": bool(before), "start": base[1], "now": rows[-1][1],
+                "change": rows[-1][1] - base[1], "received": received, "points": len(window)}
 
     def series(self, seconds: int, maxpts: int = 120):
         try:
@@ -1211,9 +1262,14 @@ def _sample_metrics():
     return temp, vram, psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs
 
 
+def _sample_balance():
+    s = node.snapshot()
+    return (node.address, s["balance"]) if node.address and s["balance"] is not None else None
+
+
 @st.cache_resource
 def start_recorder():
-    return Recorder(_sample_metrics)
+    return Recorder(_sample_metrics, _sample_balance)
 
 
 recorder = start_recorder()
@@ -1485,6 +1541,8 @@ def dashboard():
     fiat_per_krx = price_usd * fx_rate
 
     api_wallet, wallet_info = fetch_wallet_balance(wallet_address)
+    if api_wallet is not None:
+        recorder.record_balance(wallet_address, api_wallet)
     net = feed.snapshot()
     nd = node.snapshot()
     if api_wallet is not None:
@@ -1816,7 +1874,28 @@ def dashboard():
                        "", "chip", "Known peer addresses / banned peers"),
                   card("NETWORK ERRORS", str(nl["net_errors"]), "", "bolt", "Connection drops in the log window, a few are normal"))
         ) if nl["ok"] else '<div class="srow">Node log not found – set the path via the KERYX_NODE_LOG environment variable.</div>')
-        st.markdown(f'<div class="layout">{prognose}{netz}</div><div style="height:12px"></div>{node_panel}'
+        w24, w7 = recorder.wallet_stats(wallet_address, 86400), recorder.wallet_stats(wallet_address, 7 * 86400)
+
+        def wsub(w):
+            if not w:
+                return ""
+            return (f"≈ {SYM}{num(abs(w['change']) * fiat_per_krx)}" if w["full"]
+                    else f"since {datetime.fromtimestamp(w['since']):%d.%m. %H:%M}")
+        wallet_hist = panel("WALLET HISTORY (REAL, MEASURED)", (
+            cards(card("CHANGE 24 H", f"{w24['change']:+,.2f} <span class=\"u\">KRX</span>" if w24 else "–", wsub(w24), "wallet",
+                       "Balance now minus balance 24 h ago (or since tracking started)"),
+                  card("RECEIVED 24 H", f"{num(w24['received'])} <span class=\"u\">KRX</span>" if w24 else "–", "", "coins",
+                       "Sum of all balance increases. Includes incoming transfers, not only mining rewards."),
+                  card("CHANGE 7 D", f"{w7['change']:+,.2f} <span class=\"u\">KRX</span>" if w7 else "–", wsub(w7), "wallet"),
+                  card("ESTIMATE / DAY", f"{num(krx_day)} <span class=\"u\">KRX</span>", "", "cal",
+                       "The forecast from your hashrate, for comparison with the measured change"))
+            + '<div class="srow" style="color:#8fb59a">Measured from the wallet balance, stored locally every time it changes. '
+              'Rewards may arrive late (bond/escrow release), so short periods can look off. '
+              'Spending or sending coins lowers the change.</div>')
+            if w7 or w24 else
+            '<div class="srow">No balance history yet. It builds up while Streamlit runs and the node or wallet API reports your balance.</div>')
+        st.markdown(f'<div class="layout">{prognose}{netz}</div><div style="height:12px"></div>{wallet_hist}'
+                    f'<div style="height:12px"></div>{node_panel}'
                     f'<div style="height:12px"></div>{quellen}', unsafe_allow_html=True)
 
 
