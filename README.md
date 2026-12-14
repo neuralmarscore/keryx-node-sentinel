@@ -3,13 +3,15 @@
 A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tiers, price and history in one interface.
 *Unofficial community tool, still in development – feedback welcome.*
 
-
+<!-- Add your own screenshot as docs/screenshot.png (hide the wallet address!) and remove this comment markers:
 ![Keryx Node Sentinel](docs/screenshot.png)
-
+-->
 
 ## Features
 
 - **Mining & Rig:** hashrate, blocks, escrow, GPU temperature/VRAM/power, RAM, history (15 min to 24 h, stored in SQLite)
+- **Multiple GPUs:** all NVIDIA cards are detected; the cards show the hottest GPU, average VRAM and total power, and a table lists each GPU. Alerts and power costs use all cards together
+- **GPU support:** GPU stats (temperature, VRAM, power) currently require an NVIDIA GPU. Without one, those values show "n/a" and everything else (miner log, node, wallet, price, history) keeps working. AMD/Intel support can be added if there is demand
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
 - **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
 - **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)

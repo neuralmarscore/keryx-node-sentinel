@@ -536,7 +536,7 @@ def local_version(log_path, kind: str, override: str):
     return None
 
 
-APP_VERSION = "0.10.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.11.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -626,41 +626,65 @@ node_log_file = find_file("keryx.log", [
 # --- 5. HARDWARE ---
 @st.cache_resource
 def init_nvml():
+    """List of NVML handles for all NVIDIA GPUs (empty if there is none / no driver)."""
     if pynvml is None:
-        return None
+        return []
     try:
         pynvml.nvmlInit()
-        return pynvml.nvmlDeviceGetHandleByIndex(0)
+        return [pynvml.nvmlDeviceGetHandleByIndex(i) for i in range(pynvml.nvmlDeviceGetCount())]
     except Exception:
+        return []
+
+
+def _txt(x) -> str:
+    return x.decode("utf-8", errors="ignore") if isinstance(x, bytes) else str(x)
+
+
+def gpu_readings():
+    """One dict per GPU: index, name, temp, vram_pct, vram_gib, power (W). Broken readings become 0 instead of failing."""
+    out = []
+    for i, h in enumerate(init_nvml()):
+        d = {"index": i, "name": f"GPU {i}", "temp": 0.0, "vram_pct": 0.0, "vram_gib": 0.0, "power": 0.0}
+        try:
+            d["name"] = _txt(pynvml.nvmlDeviceGetName(h))
+        except Exception:
+            pass
+        try:
+            d["temp"] = float(pynvml.nvmlDeviceGetTemperature(h, pynvml.NVML_TEMPERATURE_GPU))
+        except Exception:
+            pass
+        try:
+            mem = pynvml.nvmlDeviceGetMemoryInfo(h)
+            d["vram_pct"], d["vram_gib"] = mem.used / mem.total * 100, mem.total / 1024 ** 3
+        except Exception:
+            pass
+        try:
+            d["power"] = pynvml.nvmlDeviceGetPowerUsage(h) / 1000.0
+        except Exception:
+            pass
+        out.append(d)
+    return out
+
+
+def gpu_totals(gpus):
+    """Hottest temperature, average VRAM use, total power of all GPUs (what the cards, alerts and history use)."""
+    if not gpus:
         return None
+    return (max(g["temp"] for g in gpus), sum(g["vram_pct"] for g in gpus) / len(gpus), sum(g["power"] for g in gpus))
 
 
 def get_gpu_stats():
-    handle = init_nvml()
-    if handle is None:
-        return None
-    try:
-        temp = pynvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU)
-        mem = pynvml.nvmlDeviceGetMemoryInfo(handle)
-        power = pynvml.nvmlDeviceGetPowerUsage(handle) / 1000.0
-        return temp, mem.used / mem.total * 100, power
-    except Exception:
-        return None
+    return gpu_totals(gpu_readings())
 
 
 @st.cache_data(ttl=600, show_spinner=False)
 def get_gpu_info():
-    """(name, VRAM in GiB) or None."""
-    handle = init_nvml()
-    if handle is None:
+    """(name, VRAM in GiB) of the GPU with the most VRAM, or None. Names of several GPUs are joined for the header."""
+    gpus = gpu_readings()
+    if not gpus:
         return None
-    try:
-        name = pynvml.nvmlDeviceGetName(handle)
-        if isinstance(name, bytes):
-            name = name.decode("utf-8", errors="ignore")
-        return name, pynvml.nvmlDeviceGetMemoryInfo(handle).total / 1024 ** 3
-    except Exception:
-        return None
+    main = max(gpus, key=lambda g: g["vram_gib"])
+    return main["name"], main["vram_gib"]
 
 
 def detect_tier(vram_gib: float):
@@ -833,7 +857,7 @@ def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
     if not nd_fresh and not node_proc and (age is None or age > 300):
         alerts.append(("node", "Node is not running (no wRPC response, no process, log is old)."))
     if have_gpu and gpu_temp >= 85:
-        alerts.append(("hot", f"GPU very hot: {gpu_temp} °C."))
+        alerts.append(("hot", f"GPU very hot: {gpu_temp:.0f} °C."))
     return alerts
 
 
@@ -1416,22 +1440,9 @@ node.set_address(wallet_address)
 
 
 def _sample_metrics():
-    temp = vram = power = 0.0
-    if pynvml is not None:
-        try:
-            pynvml.nvmlInit()
-            h = pynvml.nvmlDeviceGetHandleByIndex(0)
-            try:
-                power = pynvml.nvmlDeviceGetPowerUsage(h) / 1000.0
-            except Exception:
-                pass
-            temp = float(pynvml.nvmlDeviceGetTemperature(h, pynvml.NVML_TEMPERATURE_GPU))
-            mem = pynvml.nvmlDeviceGetMemoryInfo(h)
-            vram = mem.used / mem.total * 100
-        except Exception:
-            pass
+    tot = gpu_totals(gpu_readings()) or (0.0, 0.0, 0.0)
     mhs = parse_mhs(get_miner_stats(miner_log_file)["hashrate"])
-    return temp, vram, psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs, power
+    return tot[0], tot[1], psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs, tot[2]
 
 
 def _sample_balance():
@@ -1510,6 +1521,7 @@ def build_export(include_logs: bool, extra_terms) -> tuple:
         "sentinel_version": APP_VERSION,
         "system": {"os": f"{platform.system()} {platform.release()}", "python": platform.python_version(),
                    "ram_gb": round(psutil.virtual_memory().total / 1024 ** 3, 1)},
+        "gpus": [{"name": g["name"], "vram_gib": round(g["vram_gib"], 1)} for g in gpu_readings()],
         "gpu": {"name": gi[0] if gi else None, "vram_gib": round(gi[1], 1) if gi else None, "driver": driver,
                 "tier_by_vram": tier[0] if tier else None},
         "software": {"miner_local": miner_version or None, "node_local": local_version(node_log_file, "node", os.getenv("KERYX_NODE_VERSION", "")),
@@ -1713,7 +1725,8 @@ def header_html(active: bool, now: datetime) -> str:
 def dashboard():
     now = datetime.now()
     # collect data
-    gpu = get_gpu_stats()
+    gpus = gpu_readings()
+    gpu = gpu_totals(gpus)       # hottest temp, average VRAM, total power across all GPUs
     gpu_temp, vram_pct, power = gpu if gpu else (0, 0.0, 0.0)
     ram_pct = psutil.virtual_memory().percent
     m = get_miner_stats(miner_log_file)
@@ -1828,9 +1841,9 @@ def dashboard():
                f'Orphans {nl["orphans"]}</div>' if nl["ok"] else "")))
 
         p_hw = panel("HARDWARE &amp; MINING", cards(
-            card("GPU TEMP", f"{gpu_temp} °C" if gpu else "n/a", "", "thermo"),
+            card("GPU TEMP" + (" (MAX)" if len(gpus) > 1 else ""), f"{gpu_temp:.0f} °C" if gpu else "n/a", "", "thermo"),
             card("VRAM USAGE", f"{num(vram_pct, 1)} %" if gpu else "n/a", "", "chip"),
-            card("POWER DRAW", f"{num(power, 1)} W" if gpu else "n/a", "", "bolt"),
+            card("POWER DRAW" + (" (TOTAL)" if len(gpus) > 1 else ""), f"{num(power, 1)} W" if gpu else "n/a", "", "bolt"),
             card("SYSTEM RAM", f"{num(ram_pct, 1)} %", "", "ram"))
             + (f'<div style="height:9px"></div>{cards(*eff_cards)}' if eff_cards else ""))
 
@@ -1876,7 +1889,15 @@ def dashboard():
                       '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
                       '</div></div></div></section></div>')
 
-        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>'
+        gpu_table = ""
+        if len(gpus) > 1:
+            gpu_table = ('<div style="height:12px"></div>' + panel(f"GPUS ({len(gpus)})", html_table(
+                ["#", "GPU", "Temp", "VRAM", "Power"],
+                [[g["index"], g["name"].replace("NVIDIA GeForce ", ""), f'{g["temp"]:.0f} °C',
+                  f'{g["vram_pct"]:.0f} % of {g["vram_gib"]:.0f} GiB', f'{g["power"]:.0f} W'] for g in gpus])
+                + '<div class="srow" style="color:#8fb59a">The cards above show the hottest GPU, average VRAM and total power. '
+                  'The miner log has one hashrate for the whole miner, so efficiency is calculated for all GPUs together.</div>'))
+        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{gpu_table}'
                     f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab 2: KI & Inference ----------
