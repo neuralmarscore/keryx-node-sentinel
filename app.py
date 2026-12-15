@@ -2209,12 +2209,9 @@ ANIM_GLOBE = ('<svg class="aglobe" viewBox="0 0 200 112" fill="none" aria-hidden
 def header_html(active: bool, now: datetime) -> str:
     led = "" if active else " warn"
     text = "System active" if active else "Limited"
-    bars = "".join(f'<i style="height:{h}px"></i>' for h in (8, 14, 21, 28))
-    logo = ANIM_LOGO
+    logo = ANIM_LOGO   # the status (LED, text, clock) lives in the tray at the bottom right
     return (f'<div class="pw"><div class="panel hdrp"><div class="in"><div class="hdr"><div class="brand">{logo}<div><h1>KERYX NODE SENTINEL</h1>'
-            f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div>'
-            f'<div class="pill"><span class="led{led}"></span><span>{text}</span><span class="sep">|</span>'
-            f'<span>{now:%H:%M:%S}</span><div class="bars">{bars}</div></div></div></div></div></div>'
+            f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div></div></div></div></div>'
             f'<div class="tray"><span class="led{led}"></span><span>{text}</span>'
             f'<span class="d">{now:%a %d.%m.%Y}</span><span>{now:%H:%M}</span></div>')
 
