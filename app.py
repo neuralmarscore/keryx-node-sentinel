@@ -561,7 +561,7 @@ def local_version(log_path, kind: str, override: str):
 
 # A riddle for people who read code: some doors open with a question mark in the URL,
 # others with a slash and a short word, and the shield on top likes to be hovered.
-APP_VERSION = "0.21.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.21.1"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -1423,6 +1423,13 @@ st.markdown(CSS, unsafe_allow_html=True)
 _START_JS = r"""
 (function () {
   const d = document;
+  // Browser translation (e.g. Edge/Chrome "translate this page") rewrites text nodes and breaks React updates
+  // ("removeChild ... is not a child of this node"). The dashboard is in English on purpose: tell browsers not to translate.
+  d.documentElement.setAttribute('translate', 'no');
+  d.documentElement.classList.add('notranslate');
+  if (!d.querySelector('meta[name="google"][content="notranslate"]')) {
+    const m = d.createElement('meta'); m.name = 'google'; m.content = 'notranslate'; d.head.appendChild(m);
+  }
   if (d.getElementById('ks-start')) return;
   const b = d.createElement('button');
   b.id = 'ks-start'; b.type = 'button'; b.title = 'Start menu (settings)'; b.setAttribute('aria-label', 'Start menu');
