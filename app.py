@@ -599,7 +599,7 @@ def local_version(log_path, kind: str, override: str):
 
 # A riddle for people who read code: some doors open with a question mark in the URL,
 # others with a slash and a short word, and the shield on top likes to be hovered.
-APP_VERSION = "0.23.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.23.1"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -1932,10 +1932,12 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
     if not url.startswith(("http://", "https://")):
         return {"error": "Gateway URL must start with http:// or https://"}
     try:
-        body = _fill(json.loads(body_tpl), {"question": question, "tier": tier, "context": ctx})
+        body = _fill(json.loads(body_tpl), {"question": question, "tier": tier, "context": ctx, "model": f"keryx-{tier.lower()}"})
     except json.JSONDecodeError as e:
         return {"error": f"Request body template is not valid JSON: {e}"}
-    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "KeryxSentinel"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "KeryxSentinel",
+               # same question within 10 min -> same key: keryx-gateway returns the saved answer instead of paying twice
+               "Idempotency-Key": hashlib.sha256(f"{json.dumps(body, sort_keys=True)}|{int(time.time() // 600)}".encode()).hexdigest()[:40]}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
@@ -1943,8 +1945,10 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
         with urllib.request.urlopen(req, timeout=90) as r:
             raw = r.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as e:
-        extra = " (payment required – the gateway may need x402 / KRX payment)" if e.code == 402 else ""
-        return {"error": f"HTTP {e.code}{extra}: {e.read().decode('utf-8', errors='replace')[:300]}"}
+        extra = {401: "wrong or missing API key", 402: "above the gateway's per-request spending limit, or payment required",
+                 429: "daily limit reached or gateway busy", 503: "Keryx requests paused or web search unavailable – nothing was paid",
+                 504: "answer is late – ask the same question again within 10 minutes to get it without paying twice"}.get(e.code)
+        return {"error": f"HTTP {e.code}{' (' + extra + ')' if extra else ''}: {e.read().decode('utf-8', errors='replace')[:300]}"}
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"}
     try:
@@ -1954,7 +1958,16 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
     ans = _extract_answer(d)
     if ans is None:
         return {"error": f"No answer field found. Raw response: {raw[:400]}"}
-    return {"answer": ans, "sources": _extract_sources(d), "raw": raw[:500]}
+    srcs = []
+    try:   # OpenAI-style url_citation annotations (keryx-gateway web search)
+        for a in d["choices"][0]["message"].get("annotations") or []:
+            c = a.get("url_citation") or {}
+            if c.get("url"):
+                srcs.append((str(c.get("title") or c["url"]), str(c["url"])))
+    except (KeyError, IndexError, TypeError, AttributeError):
+        pass
+    receipt = d.get("keryx") if isinstance(d, dict) and isinstance(d.get("keryx"), dict) else None
+    return {"answer": ans, "sources": srcs or _extract_sources(d), "raw": raw[:500], "receipt": receipt}
 
 
 def md_safe(text: str) -> str:
@@ -2044,24 +2057,28 @@ with st.sidebar:
             st.caption("✅ " + T("Sent.") if not st.session_state["wh_test"] else "❌ " + T("Failed: {err}", err=st.session_state['wh_test']))
         st.caption(T("Sent by a background thread, only while Streamlit is running. The URL is stored in sentinel_state.json (kept out of git)."))
     with st.expander("🧠 " + T("AI gateway (beta)")):
-        st.caption(T("Endpoint for the “Ask Keryx AI” tab. The Keryx query API is not published yet – "
-                     "enter its URL here once it is available."))
+        st.caption(T("Works with the official keryx-gateway (github.com/Keryx-Labs/keryx-gateway): start it on this PC, "
+                     "then enter http://127.0.0.1:8788 and the gateway's API key (KERYX_GATEWAY_API_KEY). "
+                     "Requests are paid from the gateway's own wallet – the Sentinel never sees a key."))
         ai_url = st.text_input(T("Gateway URL"), value=_st.get("ai_url", os.getenv("KERYX_AI_URL", "")),
-                               placeholder="https://…").strip()
+                               placeholder="http://127.0.0.1:8788").strip()
         ai_token = st.text_input(T("Bearer token (optional)"), type="password",
                                  help=T("Not saved to disk – you have to enter it again after a restart."))
         ai_fmt = st.radio(T("Request format"), ["OpenAI-compatible", "Custom JSON"], horizontal=True, format_func=T,
                           index=1 if _st.get("ai_fmt") == "custom" else 0,
                           help=T("OpenAI-compatible fits a local keryx-gateway (…/v1/chat/completions). Use Custom for anything else."))
         if ai_fmt == "OpenAI-compatible":
-            ai_model = st.text_input(T("Model name"), value=_st.get("ai_model", "keryx"),
-                                     help=T("Sent as the “model” field. Ask the gateway's docs which names it accepts."))
-            ai_body = json.dumps({"model": ai_model, "messages": [{"role": "user", "content": "{question}"}]})
+            _m = _st.get("ai_model", "auto")
+            ai_model = st.text_input(T("Model name"), value="auto" if _m in ("", "keryx") else _m,
+                                     help=T("auto = the tier you pick in the Ask tab (keryx-t2 … keryx-t7, as keryx-gateway names them). "
+                                            "Or enter a fixed model name."))
+            ai_body = json.dumps({"model": "{model}" if ai_model.strip().lower() in ("", "auto") else ai_model,
+                                  "messages": [{"role": "user", "content": "{question}"}], "max_tokens": 1024})
         else:
-            ai_model = _st.get("ai_model", "keryx")
+            ai_model = _st.get("ai_model", "auto")
             ai_body = st.text_area(T("Request body (JSON template)"),
                                    value=_st.get("ai_body", AI_BODY_DEFAULT), height=110,
-                                   help=T("Placeholders {question}, {tier} and {context} are replaced in all string values."))
+                                   help=T("Placeholders {question}, {tier}, {context} and {model} are replaced in all string values."))
     ai_url_call = ai_url
     if ai_fmt == "OpenAI-compatible" and ai_url and not ai_url.rstrip("/").endswith("/chat/completions"):
         ai_url_call = ai_url.rstrip("/") + ("/chat/completions" if ai_url.rstrip("/").endswith("/v1") else "/v1/chat/completions")
@@ -3152,10 +3169,11 @@ def _dashboard():
     with tab_ask:
         st.markdown(f'<div class="sec">// {esc(T("ASK KERYX AI"))}</div>', unsafe_allow_html=True)
         if not ai_url:
-            st.info(T("Sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so it cannot send one for you. Use the official keryx-agent (github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine. If you run the keryx-gateway locally (it offers an OpenAI-compatible endpoint) or know another HTTP gateway, enter its URL in the start menu (🧠 AI gateway). The official model query API is on the Keryx roadmap but not live yet. Live providers and prices are in the “AI & INFERENCE” tab."))
+            st.info(T("Every Keryx AI answer is a paid request signed with a wallet key. The Sentinel never handles private keys, so it uses the official keryx-gateway, which keeps its own wallet on your PC: 1) download keryx-gateway from github.com/Keryx-Labs/keryx-gateway/releases, 2) create and fund its wallet (keryx-agent init) and start keryx-gateway, 3) enter http://127.0.0.1:8788 and the gateway's API key in the start menu (🧠 AI gateway). Live providers and prices are in the “AI & INFERENCE” tab."))
         with st.form("ask_form", clear_on_submit=False):
             c = st.columns(2)
-            ask_tier = c[0].selectbox(T("Tier"), list(INFERENCE_USD), key="ask_tier",
+            _chat_tiers = [t for t in INFERENCE_USD if ai_fmt != "OpenAI-compatible" or t not in ("T0", "T1")]   # T0/T1 only answer typed decisions
+            ask_tier = c[0].selectbox(T("Tier"), _chat_tiers, key="ask_tier",
                                       format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
             ask_ctx = c[1].selectbox(T("Context"), INFERENCE_CONTEXTS, key="ask_ctx")
             question = st.text_area(T("Your question"), key="ask_q", height=110,
@@ -3181,6 +3199,13 @@ def _dashboard():
                     st.error(h["error"])
                 else:
                     st.markdown(h["answer"])
+                    _r = h.get("receipt")
+                    if _r:
+                        st.caption(" · ".join(x for x in [
+                            T("Cost: {v} KRX", v=f'{_r["cost_sompi"] / 1e8:,.4f}') if isinstance(_r.get("cost_sompi"), (int, float)) else "",
+                            f'{_r.get("network", "")}',
+                            T("Request transaction: {tx}", tx=_r["request_transaction_id"]) if _r.get("request_transaction_id") else "",
+                            T("Block: {b}", b=_r["accepting_block"]) if _r.get("accepting_block") else ""] if x))
                     if h.get("sources"):
                         st.markdown("**" + T("Sources") + "**\n\n" + "\n".join(
                             (f"{i}. [{md_safe(t)[:120]}]({u})" if u else f"{i}. {md_safe(t)[:160]}")

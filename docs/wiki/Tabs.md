@@ -36,7 +36,13 @@ All your rigs in one table: online status, hashrate, GPUs, accepted and rejected
 
 ## ASK KERYX AI
 
-A real Keryx AI request means signing a transaction with your wallet key. The Sentinel never handles private keys, so this tab explains the options and can talk to a gateway you run yourself (for example a local keryx-gateway). For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway).
+Ask the Keryx AI directly from the Sentinel. Every answer is a paid request on the Keryx network, signed with a wallet key. The Sentinel never handles keys, so it talks to the official [keryx-gateway](https://github.com/Keryx-Labs/keryx-gateway), which keeps its own wallet on your PC:
+
+1. Download keryx-gateway from its [releases](https://github.com/Keryx-Labs/keryx-gateway/releases).
+2. Create its wallet with `keryx-agent init`, send some KRX to the address it prints, choose an API key (`KERYX_GATEWAY_API_KEY`) and start `keryx-gateway`.
+3. Start menu → **🧠 AI gateway**: URL `http://127.0.0.1:8788`, your API key, format **OpenAI-compatible**, model **auto**.
+
+Pick a tier (T2–T7) and ask. Under each answer you see the real cost in KRX, the request transaction and the block. Sources from the gateway's web search are listed too. Asking the same question again within 10 minutes returns the saved answer instead of paying twice. Spending limits are set in the gateway (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
 
 ## SETTINGS & INFO
 

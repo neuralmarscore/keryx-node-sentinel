@@ -38,7 +38,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the start menu
 - **AI request history:** every AI inference your miner completes is stored with its time (never its content): requests in the last hour, 24 h and 7 days, requests per hour as a chart, and a diagnosis hint when no request came in for hours
 - **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
-- **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to an HTTP gateway you enter in the start menu – an OpenAI-compatible endpoint such as a locally running keryx-gateway (…/v1/chat/completions) or a custom JSON format. Keys stay in the gateway. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
+- **Ask Keryx AI:** ask the Keryx network's AI models from the dashboard through the official [keryx-gateway](https://github.com/Keryx-Labs/keryx-gateway) running on your PC (URL `http://127.0.0.1:8788`, model `auto` follows the tier you pick). Each answer shows its real cost in KRX, the request transaction and web sources; the same question within 10 minutes is not paid twice. The gateway holds its own wallet – the Sentinel never handles private keys
 - **Update radar:** reports new GitHub releases for node, miner and Sentinel itself
 - **Warnings:** miner or node not running, GPU too hot
 - **Support export:** anonymized ZIP, created locally only
@@ -118,7 +118,7 @@ This is an early community beta. What has been tested and what has not:
 - **Thresholds:** the limits used by the diagnosis and alerts (heat, hashrate drop, reject rate, orphans) are estimates and may need tuning.
 - **Network hashrate** is a rough estimate (formula unverified for Keryx).
 - **History and alerts** only work while the Sentinel is running.
-- **Ask Keryx AI** is a placeholder until an official query API is available.
+- **Ask Keryx AI** was tested against a simulated keryx-gateway; real paid requests depend on your gateway wallet.
 
 Found a problem? Please open an issue and, if you can, attach the anonymized support export (start menu → Support export), or use the **🐞 Report a problem on GitHub** button in the tool. Developer on Discord: `raran88`.
 

@@ -36,7 +36,13 @@ Alle deine Rigs in einer Tabelle: Status, Hashrate, GPUs, akzeptierte und abgele
 
 ## KERYX-KI FRAGEN
 
-Eine echte Keryx-KI-Anfrage heißt, eine Transaktion mit deinem Wallet-Schlüssel zu signieren. Der Sentinel fasst private Schlüssel nie an, deshalb erklärt dieser Reiter die Möglichkeiten und kann mit einem Gateway reden, das du selbst betreibst (zum Beispiel ein lokales keryx-gateway). Für echte Anfragen nimm den offiziellen [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway).
+Stell der Keryx-KI direkt aus dem Sentinel Fragen. Jede Antwort ist eine bezahlte Anfrage im Keryx-Netzwerk, signiert mit einem Wallet-Schlüssel. Der Sentinel fasst keine Schlüssel an und spricht deshalb mit dem offiziellen [keryx-gateway](https://github.com/Keryx-Labs/keryx-gateway), das seine eigene Wallet auf deinem PC hält:
+
+1. Lade keryx-gateway von seiner [Release-Seite](https://github.com/Keryx-Labs/keryx-gateway/releases) herunter.
+2. Leg mit `keryx-agent init` die Wallet an, schick etwas KRX an die angezeigte Adresse, wähle einen API-Schlüssel (`KERYX_GATEWAY_API_KEY`) und starte `keryx-gateway`.
+3. Startmenü → **🧠 KI-Gateway**: URL `http://127.0.0.1:8788`, dein API-Schlüssel, Format **OpenAI-kompatibel**, Modell **auto**.
+
+Wähle ein Tier (T2–T7) und frag los. Unter jeder Antwort siehst du die echten Kosten in KRX, die Anfrage-Transaktion und den Block. Quellen aus der Websuche des Gateways werden ebenfalls angezeigt. Stellst du dieselbe Frage innerhalb von 10 Minuten nochmal, kommt die gespeicherte Antwort, ohne doppelt zu bezahlen. Ausgabegrenzen stellst du im Gateway ein (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
 
 ## EINSTELLUNGEN & INFO
 
