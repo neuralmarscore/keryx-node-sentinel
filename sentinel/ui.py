@@ -207,6 +207,24 @@ body:has([data-testid="stSidebar"][data-collapsed="false"]) #ks-start { backgrou
 @media (max-width:1600px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap:4px; padding-right:220px; } .stTabs [role="tab"] { padding:6px 12px 6px 9px; gap:7px; } .stTabs [role="tab"]::before { width:22px; height:22px; } .stTabs [role="tab"] p { font-size:14px; } .tray .d { display:none; } }
 @media (max-width:1300px) { .stTabs [role="tab"]:not([aria-selected="true"]) p { display:none; } }
 @media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }
+
+/* ---- Boot screen: shown once per browser session, like a PC starting up ---- */
+#ks-boot { position:fixed; inset:0; z-index:100000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+  background:radial-gradient(ellipse at 50% 45%, #06301a 0%, #010a04 60%, #000 100%); color:#8cf0a1; font-family:'Rajdhani', sans-serif;
+  transition:opacity .6s ease; cursor:pointer; }
+#ks-boot.out { opacity:0; pointer-events:none; }
+#ks-boot svg { width:120px; height:auto; overflow:visible; animation:ksb-in 1s cubic-bezier(.2,.9,.3,1.2) both, ks-glow 2.4s ease-in-out .9s infinite; }
+#ks-boot .bt { font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(26px, 4vw, 46px); color:var(--neon, #3dff5f); letter-spacing:.06em;
+  text-shadow:0 0 14px rgba(61,255,95,.7); animation:ksb-up .7s ease .35s both; }
+#ks-boot .bs { font-size:14px; letter-spacing:.55em; color:#8cf0a1; animation:ksb-up .7s ease .5s both; }
+#ks-boot .bar { width:min(360px, 70vw); height:6px; margin-top:18px; border:1px solid rgba(61,255,95,.5); border-radius:4px; overflow:hidden; background:rgba(61,255,95,.06); }
+#ks-boot .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg, #1fae3c, #3dff5f); box-shadow:0 0 10px #3dff5f; transition:width .45s ease; }
+#ks-boot .log { min-height:22px; font-size:15px; letter-spacing:.08em; color:#9fdcae; }
+#ks-boot .ver { position:absolute; bottom:18px; right:24px; font-size:13px; letter-spacing:.12em; color:rgba(140,240,161,.55); }
+#ks-boot .skip { position:absolute; bottom:18px; left:24px; font-size:13px; letter-spacing:.12em; color:rgba(140,240,161,.45); }
+@keyframes ksb-in { from { opacity:0; transform:scale(.55); filter:drop-shadow(0 0 0 #3dff5f); } to { opacity:1; transform:scale(1); } }
+@keyframes ksb-up { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { #ks-boot svg, #ks-boot .bt, #ks-boot .bs { animation:none; } }
 </style>"""
 
 # Start button: a real button in the taskbar that opens / closes the sidebar as a start menu.
@@ -244,14 +262,47 @@ _START_JS = r"""
   }, true);
 })();
 """
+_BOOT_JS = r"""
+(function () {
+  const d = document;
+  let seen = false; try { seen = sessionStorage.getItem('ks-booted') === '1'; sessionStorage.setItem('ks-booted', '1'); } catch (e) {}
+  if (seen || d.getElementById('ks-boot')) return;
+  const B = __BOOT__;
+  const o = d.createElement('div'); o.id = 'ks-boot'; o.setAttribute('aria-hidden', 'true');
+  o.innerHTML = B.html;
+  d.body.appendChild(o);
+  const bar = o.querySelector('.bar i'), log = o.querySelector('.log');
+  const fast = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step = fast ? 150 : 520, timers = [];
+  let done = false;
+  const close = () => { if (done) return; done = true; timers.forEach(clearTimeout); o.classList.add('out'); setTimeout(() => o.remove(), 700); };
+  B.lines.forEach((t, i) => timers.push(setTimeout(() => { log.textContent = t; bar.style.width = Math.round((i + 1) / B.lines.length * 100) + '%'; }, 500 + i * step)));
+  timers.push(setTimeout(close, 500 + B.lines.length * step + (fast ? 100 : 500)));
+  o.addEventListener('click', close);
+  d.addEventListener('keydown', close, { once: true });
+})();
+"""
+
+
+def _boot_js() -> str:
+    logo = ANIM_LOGO.replace('class="logo alogo"', 'class="alogo"').replace('<title>psst… some URLs have secrets</title>', '')
+    html = (logo + '<div class="bt">KERYX NODE SENTINEL</div><div class="bs">MINING · NODE · AI · ANALYTICS</div>'
+            '<div class="bar"><i></i></div><div class="log"></div>'
+            f'<div class="ver">v{esc(APP_VERSION)}</div><div class="skip">{esc(T("Click to skip"))}</div>')
+    data = {"html": html,
+            "lines": [T("Starting Keryx Node Sentinel …"), T("Connecting to the Keryx node …"), T("Reading GPU sensors …"),
+                      T("Loading miner statistics …"), T("Desktop ready")]}
+    return _BOOT_JS.replace("__BOOT__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))  # no raw tags inside <script>
+
+
 def inject_page_assets() -> None:
     """Puts the CSS, the start-button script and the icon styles into the page. Call once per run, right after set_page_config."""
     st.markdown(CSS, unsafe_allow_html=True)
     try:   # newer Streamlit runs the script directly in the page
-        st.html(f"<script>{_START_JS}</script>", unsafe_allow_javascript=True)
+        st.html(f"<script>{_START_JS}{_boot_js()}</script>", unsafe_allow_javascript=True)
     except TypeError:   # older Streamlit: run it from a component frame and copy it into the page
         components.html("<script>(function(){var d=window.parent.document;if(d.getElementById('ks-start-js'))return;"
-                        "var s=d.createElement('script');s.id='ks-start-js';s.textContent=" + json.dumps(_START_JS) + ";d.head.appendChild(s);})();</script>",
+                        "var s=d.createElement('script');s.id='ks-start-js';s.textContent=" + json.dumps(_START_JS + _boot_js()) + ";d.head.appendChild(s);})();</script>",
                         height=0)
 
     # Dynamic CSS parts: taskbar tab icons and the logo
