@@ -14,6 +14,7 @@ Dein Rig auf einen Blick.
 - **Miner-Statistik:** Hashrate, Blöcke (Solo) oder Shares und Ablehnungsrate (Pool), KI-Anfragen.
 - **Diagramme:** Temperatur/VRAM/RAM, Hashrate und Stromverbrauch über den gewählten Zeitraum.
 - **Ertragsschätzung:** KRX und Geld pro Block und pro Tag.
+- **Miner Holder Reward:** deine Klammer (5–100 %), Haltequote (Guthaben ÷ Tagesproduktion, 120× = volle Belohnung), fehlende KRX bis zur nächsten Klammer, die letzten 24 h aufgeteilt in Wallet, Escrow, verbrannt und Inferenz, und die Klammerleiter. Live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst.
 
 ## GPUS
 
@@ -30,6 +31,7 @@ Alle deine Rigs in einer Tabelle: Status, Hashrate, GPUs, akzeptierte und abgele
 
 - Dein **Tier** (nach VRAM), das Modell und die Tier-Belohnung.
 - **KI-Anfragen (aufgezeichnet):** wie viele Inferenz-Anfragen dein Miner in der letzten Stunde, in 24 Stunden und in 7 Tagen erledigt hat, plus Anfragen pro Stunde als Diagramm. Gespeichert wird nur die Uhrzeit, nie der Inhalt.
+- **Inferenzdienst:** beantwortete und bezahlte Anfragen, Status, Fehlschüsse in Folge, Strikes und anstehende Verbrennungen (live von keryx-labs.com).
 - **Gut zu wissen:** Proof-of-Model, Aufteilung der Belohnung, Probezeit für neue Adressen, Strikes.
 - **KI-Anbieter online:** wie viele Miner gerade welches Tier bedienen.
 - **Preisentwurf und Kostenrechner** (Entwurf aus dem Keryx-Discord, kein offizieller Tarif).
@@ -47,6 +49,6 @@ Wähle ein Tier (T2–T7) und frag los. Unter jeder Antwort siehst du die echten
 ## EINSTELLUNGEN & INFO
 
 - **Diagnose:** eine regelbasierte Prüfung, die immer läuft (Miner/Node aus, Hitze, Hashrate-Einbruch, wenige Peers, verwaiste Blöcke, Ablehnungsrate, alte Miner-Version, Trends …). Optional stellst du der [Diagnose-KI](Diagnosis-AI.md) eine Frage.
-- **Prognose & Meilenstein**, **Netzwerk-Details**, **Wallet-Verlauf** (echte, gemessene Änderung), **Miner Holder Reward** (deine Klammer 5–100 %, Haltequote = Guthaben ÷ Tagesproduktion, 120× = volle Belohnung, fehlende KRX bis zur nächsten Klammer, Aufteilung der letzten 24 h in Wallet, Escrow, verbrannt und Inferenz), **Inferenzdienst** (beantwortete und bezahlte Anfragen, Fehlschüsse in Folge, Strikes, anstehende Verbrennungen; beides live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst), **Trends & Hochrechnung**, **Node**-Details aus dem Node-Log.
+- **Prognose & Meilenstein**, **Netzwerk-Details**, **Wallet-Verlauf** (echte, gemessene Änderung), **Trends & Hochrechnung**, **Node**-Details aus dem Node-Log.
 - **Datenquellen:** woher jeder Wert kommt und ob es funktioniert.
 - **Hilfe & Support:** der Knopf **🐞 Problem auf GitHub melden**.

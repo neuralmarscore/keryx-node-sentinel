@@ -14,6 +14,7 @@ Your rig at a glance.
 - **Miner statistics:** hashrate, blocks (solo) or shares and reject rate (pool), AI requests.
 - **Charts:** temperature/VRAM/RAM, hashrate and power over the chosen history range.
 - **Earnings estimate:** KRX and money per block and per day.
+- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 120× = full reward), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu.
 
 ## GPUS
 
@@ -30,6 +31,7 @@ All your rigs in one table: online status, hashrate, GPUs, accepted and rejected
 
 - Your **tier** (by VRAM), the model and the tier reward.
 - **AI requests (recorded):** how many inference requests your miner completed in the last hour, 24 hours and 7 days, and requests per hour as a chart. Only the time is stored, never the content.
+- **Inference service:** answered and paid requests, standing, misses in a row, strikes and pending burns (live from keryx-labs.com).
 - **Good to know:** proof-of-model, reward split, probation for new addresses, strikes.
 - **AI providers online:** how many miners currently serve each tier.
 - **Price draft and cost calculator** (draft from the Keryx Discord, not an official tariff).
@@ -47,6 +49,6 @@ Pick a tier (T2–T7) and ask. Under each answer you see the real cost in KRX, t
 ## SETTINGS & INFO
 
 - **Diagnosis:** a rule-based check that always runs (miner/node down, heat, hashrate drop, few peers, orphans, reject rate, old miner version, trends …). Optionally ask the [Diagnosis AI](Diagnosis-AI.md) a question.
-- **Forecast & milestone**, **network details**, **wallet history** (real, measured balance change), **miner holder reward** (your bracket 5–100 %, holding ratio = balance ÷ daily production, 120× = full reward, KRX missing for the next bracket, and the last 24 h split into wallet, escrow, burned and inference), **inference service** (answered and paid requests, misses in a row, strikes, pending burns; both live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu), **trends & projection**, **node** details from the node log.
+- **Forecast & milestone**, **network details**, **wallet history** (real, measured balance change), **trends & projection**, **node** details from the node log.
 - **Data sources:** where each value comes from and whether it works.
 - **Help & support:** the **🐞 Report a problem on GitHub** button.

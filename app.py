@@ -484,6 +484,94 @@ def _dashboard():
     if alerts:
         st.markdown(f'<div class="alert"><h4>// {esc(T("WARNING"))}</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
                     unsafe_allow_html=True)
+    # wallet history, holder reward and inference service (shown on MINING & RIG and AI & INFERENCE)
+    w24, w7 = recorder.wallet_stats(wallet_address, 86400), recorder.wallet_stats(wallet_address, 7 * 86400)
+    # miner holder reward: from the explorer when available, otherwise estimated locally
+    _hr_pool = mode == "Pool"
+    _hr_addr = pool_addr if _hr_pool else wallet_address
+    _hr_title = "POOL HOLDER REWARD (24 H WINDOW)" if _hr_pool else "MINER HOLDER REWARD (24 H WINDOW)"
+    _api_hr = fetch_holder_reward(_hr_addr, ONLINE["wallet"]) if _hr_addr.startswith("keryx") else None
+    _api_hr = _api_hr if (_api_hr and _api_hr["is_miner"]) else None
+    _measured = bool(w24 and w24["full"] and w24["received"] > 0)
+    if _api_hr:
+        _prod = _api_hr["production"] or 0.0
+        _prod_src = T("keryx-labs.com, last 24 h")
+        _idx = max(i for i, (_, pct, _) in enumerate(HOLDER_LADDER) if _api_hr["pct"] >= pct)
+        _nx = HOLDER_LADDER[_idx + 1] if _idx + 1 < len(HOLDER_LADDER) else None
+        _hr = {"ratio": _api_hr["ratio"], "bracket": _idx, "pct": _api_hr["pct"],
+               "next": (_nx[0], _api_hr["next_pct"] or _nx[1]) if (_nx and _api_hr["next_need"] is not None) else None,
+               "missing": _api_hr["next_need"] or 0.0,
+               "headroom": (_api_hr["ratio"] - HOLDER_LADDER[_idx][0]) * (_api_hr["counted"] or _prod) if _idx else None}
+    else:
+        _prod = w24["received"] if _measured else krx_day
+        _prod_src = T("measured, last 24 h") if _measured else T("estimate from hashrate")
+        _hr = holder_reward(wallet_coins, _prod) if mode == "Solo" else None
+        if _hr and _hr["next"]:
+            _hr["next"] = (_hr["next"][0], _hr["next"][1])
+    if _hr:
+        _ladder = [(str(i), ("< 10×" if not need else f"≥ {need}×"), T(held), f"{pct} %") for i, (need, pct, held) in enumerate(HOLDER_LADDER)]
+        _pct_txt = f"{_hr['pct']:g} %"
+        _income = ""
+        _inc = _api_hr["income"] if _api_hr else None
+        if _inc and _inc.get("base") is not None:
+            _income = ('<div style="height:9px"></div>' + cards(
+                card("PAID TO WALLET 24 H", f"{num(_inc['paid'] or 0)} <span class=\"u\">KRX</span>",
+                     T("{n} blocks", n=_inc["blocks"]) if _inc.get("blocks") is not None else "", "wallet",
+                     "Part of the block rewards that reached your wallet directly"),
+                card("TO ESCROW 24 H", f"{num(_inc['escrow'] or 0)} <span class=\"u\">KRX</span>", "", "coins",
+                     "Part held in escrow (service bond). It is released later, which is why rewards show up with a delay."),
+                card("BURNED 24 H", f"{num(_inc['burned'] or 0)} <span class=\"u\">KRX</span>",
+                     T("{p} % of base", p=f"{(_inc['burned'] or 0) / _inc['base'] * 100:.0f}") if _inc["base"] else "", "bolt",
+                     "Part of the base reward you did not keep (bracket below 100 %, tier multiplier or strike burns)"),
+                card("AI INFERENCE 24 H", f"{num(_inc['inference'] or 0)} <span class=\"u\">KRX</span>", "", "brain",
+                     "Inference rewards paid to this address")))
+        _probation = (srow("warn", "Probation: your production more than doubled within the 24 h window, so keryx-labs counts 7.2 × your last 3 h as daily production. It clears within 24 h.")
+                      if _api_hr and _api_hr["probation"] else "")
+        holder_panel = panel(_hr_title, (
+            (srow("ok", "Values of your pool's mining address. A bracket below 100 % means part of every pool block is burned, so all pool miners get less.") if _hr_pool else "")
+            + cards(card("BRACKET", _pct_txt, T("bracket {n} of {m}", n=_hr["bracket"], m=len(HOLDER_LADDER) - 1), "target",
+                       "Share of the base reward you keep on each block. The rest is burned."),
+                  card("HOLDING RATIO", f"{num(_hr['ratio'], 1)}×", T("120× = full reward"), "gauge",
+                       "Wallet balance divided by your gross production of one day"),
+                  card("GROSS PRODUCTION 24 H", f"{num(_prod)} <span class=\"u\">KRX</span>", _prod_src, "coins",
+                       "Base miner cut of your blocks in the last 24 h. This is the yardstick for the bracket, not what reached the wallet."),
+                  card("NEXT BRACKET", (T("+{n} KRX", n=num(_hr["missing"], 0)) if _hr["next"] else "✓ " + T("Full reward")),
+                       (T("for {p} % at {r}×", p=f"{_hr['next'][1]:g}", r=_hr["next"][0]) if _hr["next"]
+                        else T("{n} KRX buffer before 110×", n=num(_hr["headroom"] or 0, 0))), "wallet",
+                       "How many KRX you would need to hold additionally (or how many you could move without dropping a bracket)"))
+            + _income + _probation
+            + '<div style="height:9px"></div>'
+            + html_table(["Bracket", "Holding ratio", "≈ holding time", "Reward"], _ladder, highlight=_hr["bracket"])
+            + '<div class="srow" style="color:#8fb59a">' + esc(T("Live values from keryx-labs.com (refreshed every 2 minutes)." if _api_hr else
+                "Calculated locally from your wallet balance and your production. keryx-labs.com uses the effective balance of the chain, so the numbers can differ slightly. More rigs raise the production and lower the ratio.")) + '</div>'))
+    elif _hr_pool:
+        holder_panel = panel(_hr_title, srow("ok", "In pool mode the bracket belongs to the pool's mining address. Enter it in the start menu (Pool) to see how much of each block your pool keeps.")
+                             if not pool_addr else srow("warn", "keryx-labs.com reports no mining in the last 24 h for this pool address, or the lookup is switched off."))
+    else:
+        holder_panel = panel("MINER HOLDER REWARD (24 H WINDOW)", srow("ok", "Needs your wallet balance and a hashrate or 24 h of wallet history."))
+    # inference service (strikes) from the explorer
+    _svc = fetch_service_status(_hr_addr, ONLINE["wallet"]) if _hr_addr.startswith("keryx") else None
+    service_panel = ""
+    if _svc and _svc["is_miner"]:
+        _note = (srow("bad", T("Suspended until DAA {d}: the miner cut of your blocks is burned until then.", d=f"{_svc['suspended_until']:,}"))
+                 if _svc["suspended_until"] is not None else
+                 srow("warn", T("Last strike at DAA {d}. Answering the next request resets the misses to 0.", d=f"{_svc['last_strike']:,}"))
+                 if _svc["last_strike"] is not None else
+                 srow("ok", "No open strike") if _svc["standing"] else "")
+        service_panel = '<div style="height:12px"></div>' + panel("POOL INFERENCE SERVICE" if _hr_pool else "INFERENCE SERVICE", (
+            cards(card("INFERENCES ANSWERED", str(_svc["answered"]) if _svc["answered"] is not None else "–", "", "brain",
+                       "Requests this address answered, first or not. Each valid answer clears strikes."),
+                  card("PAID ANSWERS", str(_svc["paid"]) if _svc["paid"] is not None else "–", "", "coins",
+                       "Answers that were paid an inference reward (counted about 12 h after the request)"),
+                  card("STANDING", T(_svc["standing"]) if _svc["standing"] else "–", "", "gauge",
+                       "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends."),
+                  card("MISSES IN A ROW", str(_svc["misses"]) if _svc["misses"] is not None else "–",
+                       T("{n} strikes logged", n=_svc["strikes"]) if _svc["strikes"] is not None else "", "bolt",
+                       "1st miss burns a few escrow claims, 2nd burns all pending claims, 3rd suspends. Answering any request resets it to 0."))
+            + ('<div style="height:9px"></div>' + srow("warn", T("{n} escrow claims sentenced to burn ({k} KRX)", n=_svc["burns"], k=num(_svc["burned"])))
+               if _svc["burns"] else "")
+            + _note))
+
     tab1, tab_gpu, tab_farm, tab2, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
                                                            T("ASK KERYX AI"), T("SETTINGS & INFO")])
 
@@ -586,6 +674,7 @@ def _dashboard():
         hp_panel += "</div>"
 
         st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{hp_panel}'
+                    f'<div style="height:12px"></div>{holder_panel}'
                     f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab: GPUs (one row per card) ----------
@@ -733,6 +822,8 @@ def _dashboard():
                  svg_chart([("req/h", NEON, _hrs)], _nice_int(max(_hrs)), _xl) if any(_hrs) else
                  srow("ok", "No AI requests recorded in the last 24 hours yet. Every completed inference in the miner log is stored with its time (never its content) while the Sentinel runs."))), unsafe_allow_html=True)
         _g = lambda lvl, t: srow(lvl, t)  # noqa: E731
+        if service_panel:
+            st.markdown(service_panel, unsafe_allow_html=True)
         st.markdown(panel("GOOD TO KNOW", "".join([
             _g("ok", "Proof-of-model: your GPU must hold a full model in VRAM to win blocks. Your tier is set by your VRAM."),
             _g("ok", "Block reward: 75 % miner, 20 % service bond (locked about 22 h / 792,000 blocks – this is why rewards arrive late), 5 % R&D."),
@@ -944,7 +1035,6 @@ def _dashboard():
                        "", "chip", "Known peer addresses / banned peers"),
                   card("NETWORK ERRORS", str(nl["net_errors"]), "", "bolt", "Connection drops in the log window, a few are normal"))
         ) if nl["ok"] else srow("warn", "Node log not found – set the path via the KERYX_NODE_LOG environment variable."))
-        w24, w7 = recorder.wallet_stats(wallet_address, 86400), recorder.wallet_stats(wallet_address, 7 * 86400)
 
         def wsub(w):
             if not w:
@@ -973,91 +1063,6 @@ def _dashboard():
             + '<div class="srow" style="color:#8fb59a">' + esc(T("Measured from the wallet balance, stored locally every time it changes. Rewards may arrive late (bond/escrow release), so short periods can look off. Spending or sending coins lowers the change.")) + '</div>')
             if w7 or w24 else
             srow("ok", "No balance history yet. It builds up while Streamlit runs and the node or wallet API reports your balance."))
-        # miner holder reward: from the explorer when available, otherwise estimated locally
-        _hr_pool = mode == "Pool"
-        _hr_addr = pool_addr if _hr_pool else wallet_address
-        _hr_title = "POOL HOLDER REWARD (24 H WINDOW)" if _hr_pool else "MINER HOLDER REWARD (24 H WINDOW)"
-        _api_hr = fetch_holder_reward(_hr_addr, ONLINE["wallet"]) if _hr_addr.startswith("keryx") else None
-        _api_hr = _api_hr if (_api_hr and _api_hr["is_miner"]) else None
-        _measured = bool(w24 and w24["full"] and w24["received"] > 0)
-        if _api_hr:
-            _prod = _api_hr["production"] or 0.0
-            _prod_src = T("keryx-labs.com, last 24 h")
-            _idx = max(i for i, (_, pct, _) in enumerate(HOLDER_LADDER) if _api_hr["pct"] >= pct)
-            _nx = HOLDER_LADDER[_idx + 1] if _idx + 1 < len(HOLDER_LADDER) else None
-            _hr = {"ratio": _api_hr["ratio"], "bracket": _idx, "pct": _api_hr["pct"],
-                   "next": (_nx[0], _api_hr["next_pct"] or _nx[1]) if (_nx and _api_hr["next_need"] is not None) else None,
-                   "missing": _api_hr["next_need"] or 0.0,
-                   "headroom": (_api_hr["ratio"] - HOLDER_LADDER[_idx][0]) * (_api_hr["counted"] or _prod) if _idx else None}
-        else:
-            _prod = w24["received"] if _measured else krx_day
-            _prod_src = T("measured, last 24 h") if _measured else T("estimate from hashrate")
-            _hr = holder_reward(wallet_coins, _prod) if mode == "Solo" else None
-            if _hr and _hr["next"]:
-                _hr["next"] = (_hr["next"][0], _hr["next"][1])
-        if _hr:
-            _ladder = [(str(i), ("< 10×" if not need else f"≥ {need}×"), T(held), f"{pct} %") for i, (need, pct, held) in enumerate(HOLDER_LADDER)]
-            _pct_txt = f"{_hr['pct']:g} %"
-            _income = ""
-            _inc = _api_hr["income"] if _api_hr else None
-            if _inc and _inc.get("base") is not None:
-                _income = ('<div style="height:9px"></div>' + cards(
-                    card("PAID TO WALLET 24 H", f"{num(_inc['paid'] or 0)} <span class=\"u\">KRX</span>",
-                         T("{n} blocks", n=_inc["blocks"]) if _inc.get("blocks") is not None else "", "wallet",
-                         "Part of the block rewards that reached your wallet directly"),
-                    card("TO ESCROW 24 H", f"{num(_inc['escrow'] or 0)} <span class=\"u\">KRX</span>", "", "coins",
-                         "Part held in escrow (service bond). It is released later, which is why rewards show up with a delay."),
-                    card("BURNED 24 H", f"{num(_inc['burned'] or 0)} <span class=\"u\">KRX</span>",
-                         T("{p} % of base", p=f"{(_inc['burned'] or 0) / _inc['base'] * 100:.0f}") if _inc["base"] else "", "bolt",
-                         "Part of the base reward you did not keep (bracket below 100 %, tier multiplier or strike burns)"),
-                    card("AI INFERENCE 24 H", f"{num(_inc['inference'] or 0)} <span class=\"u\">KRX</span>", "", "brain",
-                         "Inference rewards paid to this address")))
-            _probation = (srow("warn", "Probation: your production more than doubled within the 24 h window, so keryx-labs counts 7.2 × your last 3 h as daily production. It clears within 24 h.")
-                          if _api_hr and _api_hr["probation"] else "")
-            holder_panel = panel(_hr_title, (
-                (srow("ok", "Values of your pool's mining address. A bracket below 100 % means part of every pool block is burned, so all pool miners get less.") if _hr_pool else "")
-                + cards(card("BRACKET", _pct_txt, T("bracket {n} of {m}", n=_hr["bracket"], m=len(HOLDER_LADDER) - 1), "target",
-                           "Share of the base reward you keep on each block. The rest is burned."),
-                      card("HOLDING RATIO", f"{num(_hr['ratio'], 1)}×", T("120× = full reward"), "gauge",
-                           "Wallet balance divided by your gross production of one day"),
-                      card("GROSS PRODUCTION 24 H", f"{num(_prod)} <span class=\"u\">KRX</span>", _prod_src, "coins",
-                           "Base miner cut of your blocks in the last 24 h. This is the yardstick for the bracket, not what reached the wallet."),
-                      card("NEXT BRACKET", (T("+{n} KRX", n=num(_hr["missing"], 0)) if _hr["next"] else "✓ " + T("Full reward")),
-                           (T("for {p} % at {r}×", p=f"{_hr['next'][1]:g}", r=_hr["next"][0]) if _hr["next"]
-                            else T("{n} KRX buffer before 110×", n=num(_hr["headroom"] or 0, 0))), "wallet",
-                           "How many KRX you would need to hold additionally (or how many you could move without dropping a bracket)"))
-                + _income + _probation
-                + '<div style="height:9px"></div>'
-                + html_table(["Bracket", "Holding ratio", "≈ holding time", "Reward"], _ladder, highlight=_hr["bracket"])
-                + '<div class="srow" style="color:#8fb59a">' + esc(T("Live values from keryx-labs.com (refreshed every 2 minutes)." if _api_hr else
-                    "Calculated locally from your wallet balance and your production. keryx-labs.com uses the effective balance of the chain, so the numbers can differ slightly. More rigs raise the production and lower the ratio.")) + '</div>'))
-        elif _hr_pool:
-            holder_panel = panel(_hr_title, srow("ok", "In pool mode the bracket belongs to the pool's mining address. Enter it in the start menu (Pool) to see how much of each block your pool keeps.")
-                                 if not pool_addr else srow("warn", "keryx-labs.com reports no mining in the last 24 h for this pool address, or the lookup is switched off."))
-        else:
-            holder_panel = panel("MINER HOLDER REWARD (24 H WINDOW)", srow("ok", "Needs your wallet balance and a hashrate or 24 h of wallet history."))
-        # inference service (strikes) from the explorer
-        _svc = fetch_service_status(_hr_addr, ONLINE["wallet"]) if _hr_addr.startswith("keryx") else None
-        service_panel = ""
-        if _svc and _svc["is_miner"]:
-            _note = (srow("bad", T("Suspended until DAA {d}: the miner cut of your blocks is burned until then.", d=f"{_svc['suspended_until']:,}"))
-                     if _svc["suspended_until"] is not None else
-                     srow("warn", T("Last strike at DAA {d}. Answering the next request resets the misses to 0.", d=f"{_svc['last_strike']:,}"))
-                     if _svc["last_strike"] is not None else
-                     srow("ok", "No open strike") if _svc["standing"] else "")
-            service_panel = '<div style="height:12px"></div>' + panel("POOL INFERENCE SERVICE" if _hr_pool else "INFERENCE SERVICE", (
-                cards(card("INFERENCES ANSWERED", str(_svc["answered"]) if _svc["answered"] is not None else "–", "", "brain",
-                           "Requests this address answered, first or not. Each valid answer clears strikes."),
-                      card("PAID ANSWERS", str(_svc["paid"]) if _svc["paid"] is not None else "–", "", "coins",
-                           "Answers that were paid an inference reward (counted about 12 h after the request)"),
-                      card("STANDING", T(_svc["standing"]) if _svc["standing"] else "–", "", "gauge",
-                           "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends."),
-                      card("MISSES IN A ROW", str(_svc["misses"]) if _svc["misses"] is not None else "–",
-                           T("{n} strikes logged", n=_svc["strikes"]) if _svc["strikes"] is not None else "", "bolt",
-                           "1st miss burns a few escrow claims, 2nd burns all pending claims, 3rd suspends. Answering any request resets it to 0."))
-                + ('<div style="height:9px"></div>' + srow("warn", T("{n} escrow claims sentenced to burn ({k} KRX)", n=_svc["burns"], k=num(_svc["burned"])))
-                   if _svc["burns"] else "")
-                + _note))
         # projection from the MEASURED balance change (not from the hashrate estimate)
         _days = (time.time() - w7["since"]) / 86400 if w7 else 0
         if w7 and _days >= 1 and w7["change"] > 0:
@@ -1087,8 +1092,7 @@ def _dashboard():
             _tr_row = srow("ok", "Trends need at least 6 hours of recorded history.")
         trend_panel = panel("TRENDS & PROJECTION (MEASURED)", proj_cards + '<div style="height:9px"></div>' + _tr_row)
         st.markdown(f'<div class="layout">{prognose}{netz}</div><div style="height:12px"></div>{wallet_hist}'
-                    f'<div style="height:12px"></div>{holder_panel}{service_panel}'
-                    f'<div style="height:12px"></div>{trend_panel}'
+                                        f'<div style="height:12px"></div>{trend_panel}'
                     f'<div style="height:12px"></div>{node_panel}'
                     f'<div style="height:12px"></div>{quellen}', unsafe_allow_html=True)
         st.markdown(f'<div class="sec">// {esc(T("HELP & SUPPORT"))}</div>', unsafe_allow_html=True)
