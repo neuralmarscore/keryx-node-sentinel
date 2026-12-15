@@ -34,5 +34,8 @@ out = os.path.join(HERE, "dist", "KeryxNodeSentinel")
 shutil.copy(os.path.join(HERE, "README.md"), out)
 if os.path.exists(os.path.join(HERE, "LICENSE")):   # MIT requires the notice to travel with copies
     shutil.copy(os.path.join(HERE, "LICENSE"), out)
+# optional one-click setup for the local diagnosis AI (Ollama) – does not need Python
+ai_script = "setup-ai.bat" if system == "windows" else "setup-ai.sh"
+shutil.copy(os.path.join(HERE, ai_script), out)
 archive = shutil.make_archive(os.path.join(HERE, f"KeryxNodeSentinel-{system}"), "zip", os.path.join(HERE, "dist"), "KeryxNodeSentinel")
 print("Built:", archive)
