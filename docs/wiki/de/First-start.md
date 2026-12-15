@@ -1,0 +1,45 @@
+# Erster Start
+
+[← Wiki-Start](Home.md) · [🇬🇧 English](../First-start.md)
+
+Beim allerersten Start siehst du einen kurzen Datenschutz-Hinweis. Klick auf **Verstanden**.
+
+## Das Startmenü
+
+Alle Einstellungen findest du im **Startmenü**: Klick unten links auf den Knopf mit dem K-Logo. Nochmal klicken (oder irgendwo daneben) schließt es. Alles, was du einträgst, wird automatisch gespeichert.
+
+## 1. Sprache
+
+Ganz oben im Startmenü: **English, Deutsch, Русский, 中文**. Beim ersten Start wird die Systemsprache genommen. Alle Texte, Alarme und die Diagnose werden umgestellt; Fachbegriffe wie Hashrate, Node und Wallet bleiben so.
+
+## 2. Wallet-Adresse
+
+Trag deine Adresse ein, sie beginnt mit `keryx:`. Pool-Miner können ihren Pool-Login (`keryx:ADRESSE.rig01`) einfügen – der Worker-Name wird ignoriert.
+
+Das Guthaben kommt von der keryx-labs.com-API oder, wenn du das abschaltest, von deiner eigenen Node.
+
+## 3. Mining-Modus
+
+- **Solo:** Du minest gegen deine eigene Node; Blöcke und Treuhand kommen aus dem Miner-Log.
+- **Pool:** zum Beispiel Suprnova. Trag die Pool-Gebühr ein (Suprnova: 1 %) und optional eine Pool-API-URL für ausstehende und ausgezahlte Beträge.
+
+## 4. Miner-Version
+
+Wähle **Suprnova-Fork (keryx-miner-supr)** oder **Offiziell (keryx-miner)** und trag die Version ein (zum Beispiel 0.18.4 beim Fork, 0.6.3 beim offiziellen Miner). Das nutzt der Update-Check und die Diagnose. Mit eingeschalteter Miner-API wird die echte Version automatisch gelesen.
+
+## 5. Miner-API (empfohlen)
+
+Starte deinen Miner mit `--api-bind 127.0.0.1:4067`. Dann liest der Sentinel die Live-Hashrate **pro GPU** und die Miner-Version. Ohne API kommt alles wie bisher aus dem Miner-Log.
+
+## 6. Optionale Extras
+
+| Einstellung | Was sie macht | Seite |
+|---|---|---|
+| Währung, Strompreis | Werte in USD, EUR oder GBP; Stromkosten und Nettogewinn pro Tag | – |
+| 🏭 Farm | Deine anderen Rigs beobachten | [Farm](Farm.md) |
+| 🔔 Webhook-Alarme | Discord/Slack-Nachrichten bei Problemen | [Alarme](Alerts.md) |
+| Diagnose-KI | Probleme von einer lokalen KI erklären lassen | [Diagnose-KI](Diagnosis-AI.md) |
+| 🔒 Datenschutz | Jede Online-Abfrage einzeln abschalten | [PRIVACY.md](../../../PRIVACY.md) |
+| Verlauf (Diagramme) | 15 Min., 1 h, 6 h oder 24 h in den Diagrammen | – |
+
+Weiter: [Die Reiter](Tabs.md)

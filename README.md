@@ -5,6 +5,8 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 
 ![Keryx Node Sentinel](docs/screenshot.png)
 
+📖 **[Wiki / user guide](docs/wiki/Home.md)** – installation, first start, every tab explained, farm setup, Discord alerts, FAQ · **[Deutsch](docs/wiki/de/Home.md)**
+
 ## Why this tool
 
 Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is built around how Keryx works:
@@ -19,7 +21,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **Languages:** English, Deutsch, Русский and 中文 – pick yours at the top of the start menu. All texts, alerts and the diagnosis switch over, and the diagnosis AI answers in the chosen language. The first start follows your system language. Technical terms such as hashrate, node and wallet stay as they are. Translations live in `i18n.py` – corrections from native speakers are welcome
 - **Mining & Rig:** hashrate, blocks, escrow, GPU temperature/VRAM/power, RAM, history (15 min to 24 h, stored in SQLite)
 - **GPUs tab:** one row per card with status, hashrate, temperature, fan, power, kH/s per watt, VRAM and load, plus temperature and hashrate charts per card. Works for 1 to many cards; the cards on the first tab show the hottest GPU, average VRAM and total power
-- **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed under "Advanced: miner API" in the sidebar. Without the API, hashrate comes from the miner log as before
+- **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed under "Advanced: miner API" in the start menu. Without the API, hashrate comes from the miner log as before
 - **GPU support:** NVIDIA cards on Windows and Linux (driver installed). AMD cards on Linux (amdgpu driver: temperature, power, fan, VRAM, load). AMD on Windows: hashrate per card via the miner API, sensors show "n/a" because AMD has no simple open interface there. Without any GPU sensors everything else keeps working
 - **Farm tab:** watch several rigs from one PC. Enter your other rigs in the start menu under "Farm" (one per line, `Rig-2 = 192.168.1.21:4067`) and start their miners with `--api-bind 0.0.0.0:4067`. You get rigs online, farm hashrate, GPUs, shares, a farm estimate per day and a farm hashrate chart. Only do this inside your home network and never forward port 4067 in your router
 - **Alerts per card and per rig:** with several GPUs the webhook names the card that gets too hot or stops hashing; with a farm it reports a rig that stops answering or drops to 0 MH/s, and says when it is back
@@ -32,11 +34,11 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **Charts:** hashrate and power draw over the selected range (15 min – 24 h) and a 7-day wallet balance curve, all from the local history
 - **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)
 - **Alerts:** optional Discord/Slack webhook. Messages when the miner or node stops, the GPU exceeds 85 °C, or the hashrate drops (last 10 min vs. the 24 h before, threshold adjustable). Problems must persist ~1 min, repeat hourly, and a "resolved" message follows. Runs in a background thread, no browser needed (Streamlit must be running)
-- **Efficiency & costs:** kH/s per watt, GPU power cost per day/month and net profit per day (set your electricity price in the sidebar)
-- **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the sidebar
+- **Efficiency & costs:** kH/s per watt, GPU power cost per day/month and net profit per day (set your electricity price in the start menu)
+- **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the start menu
 - **AI request history:** every AI inference your miner completes is stored with its time (never its content): requests in the last hour, 24 h and 7 days, requests per hour as a chart, and a diagnosis hint when no request came in for hours
 - **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
-- **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to an HTTP gateway you enter in the sidebar – an OpenAI-compatible endpoint such as a locally running keryx-gateway (…/v1/chat/completions) or a custom JSON format. Keys stay in the gateway. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
+- **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to an HTTP gateway you enter in the start menu – an OpenAI-compatible endpoint such as a locally running keryx-gateway (…/v1/chat/completions) or a custom JSON format. Keys stay in the gateway. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
 - **Update radar:** reports new GitHub releases for node, miner and Sentinel itself
 - **Warnings:** miner or node not running, GPU too hot
 - **Support export:** anonymized ZIP, created locally only
@@ -73,7 +75,7 @@ Keep `app.py`, the `assets/` folder and `.streamlit/config.toml` together in the
 
 ## Setup
 
-1. Open the sidebar (arrow at the top left) and enter your **wallet address** (`keryx:...`).
+1. Open the start menu (K button at the bottom left), pick your language and enter your **wallet address** (`keryx:...`).
 2. Pick your **miner build** (Suprnova fork or official) and enter its version (e.g. 0.18.4 for the fork, 0.6.3 for the official miner) so the update check and the diagnosis compare against the right releases. After the H18 hard fork you need the fork v0.18.0+ or the official miner v0.6.3+ and node v1.6.9.
 3. If the logs are not found, set their paths via environment variables (see below).
 4. The node must run with wRPC enabled (`ws://127.0.0.1:24110`) and, for the balance, with the UTXO index.
@@ -93,7 +95,7 @@ Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_d
 | `KERYX_POOL_API` | pool API URL, `{address}` is replaced |
 | `KERYX_PAPRIKA_URL` / `KERYX_PRICE_URL` / `KERYX_FX_URL` | price and exchange-rate sources (`{code}` in the FX URL is the target currency) |
 | `KERYX_PROVIDERS_URL` | AI providers endpoint (default `https://keryx-labs.com/api/v1/ai/providers`) |
-| `KERYX_WEBHOOK` | Discord/Slack webhook URL for alerts (or enter it in the sidebar) |
+| `KERYX_WEBHOOK` | Discord/Slack webhook URL for alerts (or enter it in the start menu) |
 | `KERYX_AI_URL` | URL of the AI gateway for the “Ask Keryx AI” tab |
 | `KERYX_DB` | path of the history database |
 
@@ -103,21 +105,22 @@ Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run ap
 
 ## Pool mining (e.g. Suprnova)
 
-Switch the sidebar to **Pool**. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Set the pool fee (Suprnova: 1 %). Shares and the reject rate are read from the miner log.
+Switch the mining mode in the start menu to **Pool**. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Set the pool fee (Suprnova: 1 %). Shares and the reject rate are read from the miner log.
 
 ## Known limitations
 
 This is an early community beta. What has been tested and what has not:
 
-- **Tested:** Windows, one NVIDIA GPU, solo mining with `keryx-miner-supr` and a local node.
-- **Not tested on real hardware:** pool mode, Linux, several GPUs, AMD/Intel GPUs (the miner itself has AMD builds, but the Sentinel's GPU values show "n/a" for them), `install.bat` / `install.sh`, the own-window mode and the optional AI explanations.
+- **Tested on real hardware:** Windows, NVIDIA GPU, solo mining with `keryx-miner-supr` and a local node.
+- **Tested with simulated data only:** pool mode, Linux, several GPUs, AMD GPUs under Linux, the farm view with several rigs, `install.bat` / `install.sh` and the optional AI explanations. Feedback from real setups is very welcome.
+- **AMD under Windows:** hashrate per card via the miner API only; temperature, power and VRAM show "n/a".
 - **Logs:** hashrate, peers, orphans and shares are read from the miner and node logs. If a log format changes, values can be missing or wrong.
 - **Thresholds:** the limits used by the diagnosis and alerts (heat, hashrate drop, reject rate, orphans) are estimates and may need tuning.
 - **Network hashrate** is a rough estimate (formula unverified for Keryx).
 - **History and alerts** only work while the Sentinel is running.
 - **Ask Keryx AI** is a placeholder until an official query API is available.
 
-Found a problem? Please open an issue and, if you can, attach the anonymized support export (sidebar → Support export).
+Found a problem? Please open an issue and, if you can, attach the anonymized support export (start menu → Support export), or use the **🐞 Report a problem on GitHub** button in the tool. Developer on Discord: `raran88`.
 
 ## Diagnostics
 
@@ -128,7 +131,7 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 - Network hashrate and network share are estimates (formula unverified for Keryx).
 - The per-request price draft comes from the Keryx Discord and is not an official tariff.
 - Price data: Powered by [CoinPaprika](https://coinpaprika.com/coin/krx-keryx).
-- The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the sidebar) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
+- The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the start menu) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
 - Warnings and history only work while Streamlit is running.
 
 ## Building the standalone program (maintainers)
