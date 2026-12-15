@@ -47,6 +47,6 @@ Pick a tier (T2–T7) and ask. Under each answer you see the real cost in KRX, t
 ## SETTINGS & INFO
 
 - **Diagnosis:** a rule-based check that always runs (miner/node down, heat, hashrate drop, few peers, orphans, reject rate, old miner version, trends …). Optionally ask the [Diagnosis AI](Diagnosis-AI.md) a question.
-- **Forecast & milestone**, **network details**, **wallet history** (real, measured balance change), **trends & projection**, **node** details from the node log.
+- **Forecast & milestone**, **network details**, **wallet history** (real, measured balance change), **miner holder reward** (your bracket 5–100 %, holding ratio = balance ÷ daily production, 120× = full reward, KRX missing for the next bracket, and the last 24 h split into wallet, escrow, burned and inference), **inference service** (answered and paid requests, misses in a row, strikes, pending burns; both live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu), **trends & projection**, **node** details from the node log.
 - **Data sources:** where each value comes from and whether it works.
 - **Help & support:** the **🐞 Report a problem on GitHub** button.

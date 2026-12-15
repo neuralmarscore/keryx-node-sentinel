@@ -47,6 +47,6 @@ Wähle ein Tier (T2–T7) und frag los. Unter jeder Antwort siehst du die echten
 ## EINSTELLUNGEN & INFO
 
 - **Diagnose:** eine regelbasierte Prüfung, die immer läuft (Miner/Node aus, Hitze, Hashrate-Einbruch, wenige Peers, verwaiste Blöcke, Ablehnungsrate, alte Miner-Version, Trends …). Optional stellst du der [Diagnose-KI](Diagnosis-AI.md) eine Frage.
-- **Prognose & Meilenstein**, **Netzwerk-Details**, **Wallet-Verlauf** (echte, gemessene Änderung), **Trends & Hochrechnung**, **Node**-Details aus dem Node-Log.
+- **Prognose & Meilenstein**, **Netzwerk-Details**, **Wallet-Verlauf** (echte, gemessene Änderung), **Miner Holder Reward** (deine Klammer 5–100 %, Haltequote = Guthaben ÷ Tagesproduktion, 120× = volle Belohnung, fehlende KRX bis zur nächsten Klammer, Aufteilung der letzten 24 h in Wallet, Escrow, verbrannt und Inferenz), **Inferenzdienst** (beantwortete und bezahlte Anfragen, Fehlschüsse in Folge, Strikes, anstehende Verbrennungen; beides live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst), **Trends & Hochrechnung**, **Node**-Details aus dem Node-Log.
 - **Datenquellen:** woher jeder Wert kommt und ob es funktioniert.
 - **Hilfe & Support:** der Knopf **🐞 Problem auf GitHub melden**.

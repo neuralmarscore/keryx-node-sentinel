@@ -20,7 +20,7 @@ You can switch each of these off in the start menu under **Privacy: online looku
 | --- | --- | --- | --- |
 | KRX price and exchange rate | api.coinpaprika.com, api.nonkyc.io, api.frankfurter.dev | Nothing personal; a normal web request | on |
 | Keryx network data | keryx-labs.com (live block stream, AI provider list) | Nothing personal; your own blocks are recognized locally | on |
-| Wallet balance | keryx-labs.com | **Your wallet address** | on |
+| Wallet balance, holder reward, inference service standing | keryx-labs.com | **Your wallet address** | on |
 | Update check | api.github.com | Nothing personal; asks for the newest releases of node, miner and Sentinel | on |
 
 Like any web request, each of these servers sees your IP address. Their own privacy policies apply.
