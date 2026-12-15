@@ -16,6 +16,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 
 ## Features
 
+- **Languages:** English, Deutsch, Русский and 中文 – pick yours at the top of the start menu. All texts, alerts and the diagnosis switch over, and the diagnosis AI answers in the chosen language. The first start follows your system language. Technical terms such as hashrate, node and wallet stay as they are. Translations live in `i18n.py` – corrections from native speakers are welcome
 - **Mining & Rig:** hashrate, blocks, escrow, GPU temperature/VRAM/power, RAM, history (15 min to 24 h, stored in SQLite)
 - **Multiple GPUs:** all NVIDIA cards are detected; the cards show the hottest GPU, average VRAM and total power, and a table lists each GPU. Alerts and power costs use all cards together
 - **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed under "Advanced: miner API" in the sidebar. Without the API, hashrate comes from the miner log as before

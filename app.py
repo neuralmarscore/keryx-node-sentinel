@@ -15,6 +15,7 @@ import os
 import platform
 import re
 import socket
+import sys
 import sqlite3
 import threading
 import time
@@ -99,6 +100,42 @@ INFERENCE_TIERS = [
     ("T7", "--max", "DeepSeek-V4.1-Flash", 141, 540, 4.0),
 ]
 TIER_INFO = {t[0]: t for t in INFERENCE_TIERS}
+
+# --- LANGUAGE: every visible text goes through T(); translations live in i18n.py (English is the source) ---
+try:
+    if os.path.dirname(os.path.abspath(__file__)) not in sys.path:   # i18n.py sits next to app.py (also in the .exe)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from i18n import LANGS, TR
+except ImportError:   # i18n.py missing -> English only
+    LANGS, TR = {"en": "English"}, {}
+
+
+def _default_lang() -> str:
+    import locale
+    try:
+        code = (locale.getlocale()[0] or os.getenv("LANG", "") or "").lower()
+    except Exception:
+        code = ""
+    for k in ("de", "ru", "zh"):
+        if code.startswith(k) or code.startswith({"de": "german", "ru": "russian", "zh": "chinese"}[k]):
+            return k
+    return "en"
+
+
+LANG = "en"
+_I18N_MISS = os.environ.get("KERYX_I18N_MISS", "")
+
+
+def T(text: str, **kw) -> str:
+    """Translated text (falls back to English). Placeholders like {n} are filled after translating."""
+    out = text
+    if LANG != "en" and text:
+        out = TR.get(text, {}).get(LANG) or text
+        if _I18N_MISS and text not in TR:   # developer aid: KERYX_I18N_MISS=file lists untranslated texts
+            with open(_I18N_MISS, "a", encoding="utf-8") as f:
+                f.write(repr(text) + "\n")
+    return out.format(**kw) if kw else out
+
 
 # Online lookups the Sentinel makes on its own (see PRIVACY.md). Each can be switched off in the start menu;
 # KERYX_OFFLINE=1 switches all of them off. Connections you configure yourself (pool, webhook, AI) are not listed here.
@@ -561,7 +598,7 @@ def local_version(log_path, kind: str, override: str):
 
 # A riddle for people who read code: some doors open with a question mark in the URL,
 # others with a slash and a short word, and the shield on top likes to be hovered.
-APP_VERSION = "0.21.1"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.22.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -909,13 +946,14 @@ def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
     miner_proc = any("keryx-miner" in n or n.startswith("keryx_miner") for n in names)
     age = file_age(miner_log_file)
     if not miner_proc and (age is None or age > 300):
-        alerts.append(("miner", "Miner is not running (no process, log unchanged for " + (f"{age / 60:.0f} min." if age else "?") + ")."))
+        alerts.append(("miner", T("Miner is not running (no process, log unchanged for {m} min.).", m=f"{age / 60:.0f}") if age
+                       else T("Miner is not running (no process, no log found).")))
     node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
     age = file_age(node_log_file)
     if not nd_fresh and not node_proc and (age is None or age > 300):
-        alerts.append(("node", "Node is not running (no wRPC response, no process, log is old)."))
+        alerts.append(("node", T("Node is not running (no wRPC response, no process, log is old).")))
     if have_gpu and gpu_temp >= 85:
-        alerts.append(("hot", f"GPU very hot: {gpu_temp:.0f} °C."))
+        alerts.append(("hot", T("GPU very hot: {t} °C.", t=f"{gpu_temp:.0f}")))
     return alerts
 
 
@@ -1157,7 +1195,7 @@ class Alerter:
     def send(self, text: str) -> str:
         """Returns "" on success, otherwise an error text."""
         if not self.valid_url(self.url):
-            return "Webhook URL must start with https://"
+            return T("Webhook URL must start with https://")
         try:
             body = json.dumps({"content": text, "text": text}).encode()   # Discord reads content, Slack reads text
             req = urllib.request.Request(self.url, data=body, method="POST",
@@ -1179,8 +1217,8 @@ class Alerter:
         if nb < 3 * 3600 / SAMPLE_SEK or nr < 60 or not base or base < 0.05:
             return None
         if rec_ is not None and rec_ < base * (1 - self.drop_pct / 100):
-            return ("drop", f"Hashrate dropped: {rec_:.2f} MH/s over the last 10 min vs. {base:.2f} MH/s usual "
-                            f"({(rec_ / base - 1) * 100:+.0f} %).")
+            return ("drop", T("Hashrate dropped: {now} MH/s over the last 10 min vs. {base} MH/s usual ({pct} %).",
+                              now=f"{rec_:.2f}", base=f"{base:.2f}", pct=f"{(rec_ / base - 1) * 100:+.0f}"))
         return None
 
     def _check(self):
@@ -1207,7 +1245,7 @@ class Alerter:
                 self._seen.pop(k)
                 if k in self._active:
                     self._active.pop(k)
-                    self.last_error = self.send(f"✅ Keryx Sentinel: problem resolved ({ALERT_NAMES.get(k, k)}).")
+                    self.last_error = self.send("✅ Keryx Sentinel: " + T("problem resolved ({what}).", what=T(ALERT_NAMES.get(k, k))))
 
     def _loop(self):
         while True:
@@ -1606,114 +1644,118 @@ def md_safe(text: str) -> str:
 
 # --- 8. SIDEBAR (settings) ---
 with st.sidebar:
-    st.markdown("### ⚙️ Settings")
-    goal_coins = st.number_input("Goal (KRX)", min_value=1, value=DEFAULT_GOAL, step=100_000)
-    reward = st.number_input("Reward / Block (KRX)", min_value=0.0, value=DEFAULT_REWARD,
+    _lang_saved = load_state().get("lang") or _default_lang()
+    LANG = st.selectbox("🌐 Language / Sprache / Язык / 语言", list(LANGS), format_func=LANGS.get,
+                        index=list(LANGS).index(_lang_saved) if _lang_saved in LANGS else 0, key="lang")
+    save_state(lang=LANG)
+    st.markdown("### ⚙️ " + T("Settings"))
+    goal_coins = st.number_input(T("Goal (KRX)"), min_value=1, value=DEFAULT_GOAL, step=100_000)
+    reward = st.number_input(T("Reward / Block (KRX)"), min_value=0.0, value=DEFAULT_REWARD,
                              step=0.0001, format="%.4f")
     wallet_address = st.text_input(
-        "Wallet address", value=load_state().get("address", WALLET_ADDRESS),
-        help="Starts with keryx: – the balance is fetched from the blockchain API for it. "
-             "A pool login like keryx:ADDRESS.rig01 also works – the worker name is ignored.",
+        T("Wallet address"), value=load_state().get("address", WALLET_ADDRESS),
+        help=T("Starts with keryx: – the balance is fetched from the blockchain API for it. "
+               "A pool login like keryx:ADDRESS.rig01 also works – the worker name is ignored."),
     ).strip()
     if wallet_address.startswith("keryx:") and "." in wallet_address:   # pool login "address.worker"
         wallet_address = wallet_address.split(".", 1)[0]
     if wallet_address and not wallet_address.startswith("keryx:"):
-        st.warning("Address should start with “keryx:”.")
+        st.warning(T("Address should start with “keryx:”."))
     manual_wallet = st.number_input(
-        "Wallet manual (KRX, fallback)", min_value=0.0,
+        T("Wallet manual (KRX, fallback)"), min_value=0.0,
         value=float(load_state().get("manual_wallet", 0.0)), step=1000.0,
-        help="Only used if the wallet API does not respond.",
+        help=T("Only used if the wallet API does not respond."),
     )
     _st = load_state()
-    mode = st.radio("Mining mode", ["Solo", "Pool"], index=1 if _st.get("mode") == "Pool" else 0,
-                    horizontal=True, help="Pool: rewards come via shares from the pool, not from your own blocks.")
+    mode = st.radio(T("Mining mode"), ["Solo", "Pool"], index=1 if _st.get("mode") == "Pool" else 0, format_func=T,
+                    horizontal=True, help=T("Pool: rewards come via shares from the pool, not from your own blocks."))
     pool_api = ""
     pool_fee = 0.0
     if mode == "Pool":
-        pool_api = st.text_input("Pool API URL (optional)", value=_st.get("pool_api", os.getenv("KERYX_POOL_API", "")),
-                                 help="JSON URL of your pool for your wallet, {address} is replaced. "
-                                      "Recognized e.g.: pending/unpaid, paid, hashrate.").strip()
-        pool_fee = st.number_input("Pool fee (%)", min_value=0.0, max_value=100.0,
+        pool_api = st.text_input(T("Pool API URL (optional)"), value=_st.get("pool_api", os.getenv("KERYX_POOL_API", "")),
+                                 help=T("JSON URL of your pool for your wallet, {address} is replaced. "
+                                        "Recognized e.g.: pending/unpaid, paid, hashrate.")).strip()
+        pool_fee = st.number_input(T("Pool fee (%)"), min_value=0.0, max_value=100.0,
                                    value=float(_st.get("pool_fee", 0.0)), step=0.1,
-                                   help="Suprnova (krx.suprnova.cc) charges 1 %.")
-    miner_build = st.radio("Miner build", ["Suprnova fork (keryx-miner-supr)", "Official (keryx-miner)"],
-                           index=1 if _st.get("miner_build") == "official" else 0,
-                           help="The two builds have different version numbers (fork 0.18.x, official 0.6.x). "
-                                "Pick yours so the update check and the diagnosis compare against the right releases.")
+                                   help=T("Suprnova (krx.suprnova.cc) charges 1 %."))
+    miner_build = st.radio(T("Miner build"), ["Suprnova fork (keryx-miner-supr)", "Official (keryx-miner)"],
+                           index=1 if _st.get("miner_build") == "official" else 0, format_func=T,
+                           help=T("The two builds have different version numbers (fork 0.18.x, official 0.6.x). "
+                                  "Pick yours so the update check and the diagnosis compare against the right releases."))
     official_miner = miner_build.startswith("Official")
     miner_version = st.text_input(
-        "Miner version (local)", value=_st.get("miner_version", os.getenv("KERYX_MINER_VERSION", "0.6.3" if official_miner else "0.18.4")),
-        help="Version of your miner (e.g. 0.18.4 for the fork, 0.6.3 for the official build). "
-             "The update banner only appears if GitHub has a higher version.",
+        T("Miner version (local)"), value=_st.get("miner_version", os.getenv("KERYX_MINER_VERSION", "0.6.3" if official_miner else "0.18.4")),
+        help=T("Version of your miner (e.g. 0.18.4 for the fork, 0.6.3 for the official build). "
+               "The update banner only appears if GitHub has a higher version."),
     ).strip().lstrip("vV")
-    with st.expander("⛏ Advanced: miner API (optional)"):
-        st.caption("Start the miner with --api-bind 127.0.0.1:4067 to get live hashrate per GPU. "
-                   "If the API does not answer, the values come from the log as before.")
-        miner_api = st.text_input("Miner API URL", value=_st.get("miner_api", MINER_API_DEFAULT),
-                                  help="mmpOS-format JSON of keryx-miner. Leave empty to disable.").strip()
+    with st.expander("⛏ " + T("Advanced: miner API (optional)")):
+        st.caption(T("Start the miner with --api-bind 127.0.0.1:4067 to get live hashrate per GPU. "
+                     "If the API does not answer, the values come from the log as before."))
+        miner_api = st.text_input(T("Miner API URL"), value=_st.get("miner_api", MINER_API_DEFAULT),
+                                  help=T("mmpOS-format JSON of keryx-miner. Leave empty to disable.")).strip()
     st.session_state.setdefault("currency", _st.get("currency", "USD") if _st.get("currency", "USD") in CURRENCIES else "USD")
-    currency = st.selectbox("Currency", list(CURRENCIES), key="currency",
-                            help="Currency for balances and earnings. The KRX price is quoted in USD and converted.")
-    kwh_price = st.number_input("Electricity price (per kWh, in your currency)", min_value=0.0,
+    currency = st.selectbox(T("Currency"), list(CURRENCIES), key="currency",
+                            help=T("Currency for balances and earnings. The KRX price is quoted in USD and converted."))
+    kwh_price = st.number_input(T("Electricity price (per kWh, in your currency)"), min_value=0.0,
                                 value=float(_st.get("kwh_price", 0.0)), step=0.01, format="%.3f",
-                                help="Used for the power-cost and net-profit estimate. 0 = hide costs.")
-    with st.expander("🔔 Advanced: webhook alerts (optional)"):
-        st.caption("Leave empty to disable. Works with any Discord or Slack webhook URL.")
-        webhook_url = st.text_input("Webhook URL", value=_st.get("webhook_url", os.getenv("KERYX_WEBHOOK", "")),
+                                help=T("Used for the power-cost and net-profit estimate. 0 = hide costs."))
+    with st.expander("🔔 " + T("Advanced: webhook alerts (optional)")):
+        st.caption(T("Leave empty to disable. Works with any Discord or Slack webhook URL."))
+        webhook_url = st.text_input(T("Webhook URL"), value=_st.get("webhook_url", os.getenv("KERYX_WEBHOOK", "")),
                                     type="password", placeholder="https://discord.com/api/webhooks/…",
-                                    help="You get a message when the miner/node stops, the GPU gets too hot or the hashrate drops. "
-                                         "Treat the URL like a password.").strip()
-        drop_on = st.checkbox("Hashrate-drop alert", value=bool(_st.get("drop_on", True)),
-                              help="Compares the last 10 min with the 24 h before. Needs at least 3 h of recorded history.")
-        drop_pct = st.slider("Alert if hashrate is lower by (%)", 10, 80, int(_st.get("drop_pct", 30)), 5, disabled=not drop_on)
-        if st.button("Send test message"):
+                                    help=T("You get a message when the miner/node stops, the GPU gets too hot or the hashrate drops. "
+                                           "Treat the URL like a password.")).strip()
+        drop_on = st.checkbox(T("Hashrate-drop alert"), value=bool(_st.get("drop_on", True)),
+                              help=T("Compares the last 10 min with the 24 h before. Needs at least 3 h of recorded history."))
+        drop_pct = st.slider(T("Alert if hashrate is lower by (%)"), 10, 80, int(_st.get("drop_pct", 30)), 5, disabled=not drop_on)
+        if st.button(T("Send test message")):
             _t = Alerter.__new__(Alerter)
             _t.url = webhook_url
-            st.session_state["wh_test"] = Alerter.send(_t, "🔔 Keryx Sentinel: test message – alerts are working.")
+            st.session_state["wh_test"] = Alerter.send(_t, "🔔 Keryx Sentinel: " + T("test message – alerts are working."))
         if "wh_test" in st.session_state:
-            st.caption("✅ Sent." if not st.session_state["wh_test"] else f"❌ Failed: {st.session_state['wh_test']}")
-        st.caption("Sent by a background thread, only while Streamlit is running. The URL is stored in sentinel_state.json (kept out of git).")
-    with st.expander("🧠 AI gateway (beta)"):
-        st.caption("Endpoint for the “Ask Keryx AI” tab. The Keryx query API is not published yet – "
-                   "enter its URL here once it is available.")
-        ai_url = st.text_input("Gateway URL", value=_st.get("ai_url", os.getenv("KERYX_AI_URL", "")),
+            st.caption("✅ " + T("Sent.") if not st.session_state["wh_test"] else "❌ " + T("Failed: {err}", err=st.session_state['wh_test']))
+        st.caption(T("Sent by a background thread, only while Streamlit is running. The URL is stored in sentinel_state.json (kept out of git)."))
+    with st.expander("🧠 " + T("AI gateway (beta)")):
+        st.caption(T("Endpoint for the “Ask Keryx AI” tab. The Keryx query API is not published yet – "
+                     "enter its URL here once it is available."))
+        ai_url = st.text_input(T("Gateway URL"), value=_st.get("ai_url", os.getenv("KERYX_AI_URL", "")),
                                placeholder="https://…").strip()
-        ai_token = st.text_input("Bearer token (optional)", type="password",
-                                 help="Not saved to disk – you have to enter it again after a restart.")
-        ai_fmt = st.radio("Request format", ["OpenAI-compatible", "Custom JSON"], horizontal=True,
+        ai_token = st.text_input(T("Bearer token (optional)"), type="password",
+                                 help=T("Not saved to disk – you have to enter it again after a restart."))
+        ai_fmt = st.radio(T("Request format"), ["OpenAI-compatible", "Custom JSON"], horizontal=True, format_func=T,
                           index=1 if _st.get("ai_fmt") == "custom" else 0,
-                          help="OpenAI-compatible fits a local keryx-gateway (…/v1/chat/completions). Use Custom for anything else.")
+                          help=T("OpenAI-compatible fits a local keryx-gateway (…/v1/chat/completions). Use Custom for anything else."))
         if ai_fmt == "OpenAI-compatible":
-            ai_model = st.text_input("Model name", value=_st.get("ai_model", "keryx"),
-                                     help="Sent as the “model” field. Ask the gateway's docs which names it accepts.")
+            ai_model = st.text_input(T("Model name"), value=_st.get("ai_model", "keryx"),
+                                     help=T("Sent as the “model” field. Ask the gateway's docs which names it accepts."))
             ai_body = json.dumps({"model": ai_model, "messages": [{"role": "user", "content": "{question}"}]})
         else:
             ai_model = _st.get("ai_model", "keryx")
-            ai_body = st.text_area("Request body (JSON template)",
+            ai_body = st.text_area(T("Request body (JSON template)"),
                                    value=_st.get("ai_body", AI_BODY_DEFAULT), height=110,
-                                   help="Placeholders {question}, {tier} and {context} are replaced in all string values.")
+                                   help=T("Placeholders {question}, {tier} and {context} are replaced in all string values."))
     ai_url_call = ai_url
     if ai_fmt == "OpenAI-compatible" and ai_url and not ai_url.rstrip("/").endswith("/chat/completions"):
         ai_url_call = ai_url.rstrip("/") + ("/chat/completions" if ai_url.rstrip("/").endswith("/v1") else "/v1/chat/completions")
-    with st.expander("🩺 Diagnosis AI (optional)"):
-        st.caption("The rule-based diagnosis always runs. This optionally lets a language model explain it in plain words. "
-                   "Default is a local Ollama – the data (anonymized) never leaves your PC. "
-                   "Note: a model on the mining GPU competes with the miner; use the CPU or another PC if the hashrate drops.")
-        llm_url = st.text_input("Endpoint (OpenAI-compatible)", value=_st.get("llm_url", "http://localhost:11434"))
-        llm_model = st.text_input("Model", value=_st.get("llm_model", "qwen3:8b"),
-                                  help="Any model you have pulled, e.g. qwen3:8b, llama3.1:8b. 7–14 B parameters give useful answers.")
-        llm_token = st.text_input("API key (only for cloud services)", type="password",
-                                  help="Not saved to disk. If you use a cloud endpoint, the anonymized facts are sent to that provider.")
+    with st.expander("🩺 " + T("Diagnosis AI (optional)")):
+        st.caption(T("The rule-based diagnosis always runs. This optionally lets a language model explain it in plain words. "
+                     "Default is a local Ollama – the data (anonymized) never leaves your PC. "
+                     "Note: a model on the mining GPU competes with the miner; use the CPU or another PC if the hashrate drops."))
+        llm_url = st.text_input(T("Endpoint (OpenAI-compatible)"), value=_st.get("llm_url", "http://localhost:11434"))
+        llm_model = st.text_input(T("Model"), value=_st.get("llm_model", "qwen3:8b"),
+                                  help=T("Any model you have pulled, e.g. qwen3:8b, llama3.1:8b. 7–14 B parameters give useful answers."))
+        llm_token = st.text_input(T("API key (only for cloud services)"), type="password",
+                                  help=T("Not saved to disk. If you use a cloud endpoint, the anonymized facts are sent to that provider."))
     save_state(llm_url=llm_url, llm_model=llm_model, miner_build="official" if official_miner else "fork")
     save_state(address=wallet_address, manual_wallet=manual_wallet, mode=mode,
                pool_api=pool_api, pool_fee=pool_fee, miner_version=miner_version, miner_api=miner_api,
                ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
                ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, currency=currency,
                webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price)
-    hist_label = st.radio("History (charts)", ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
-                          help="Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser).")
+    hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
+                          help=T("Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser)."))
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
-    st.caption(f"Refreshes every {REFRESH_SEK} s")
+    st.caption(T("Refreshes every {n} s", n=REFRESH_SEK))
 
 SYM_PLAIN = CURRENCIES[currency]                  # for plain text / tables
 SYM = SYM_PLAIN.replace("$", "&#36;")             # for HTML cards (a bare $ would trigger LaTeX)
@@ -1840,30 +1882,30 @@ def build_export(include_logs: bool, extra_terms) -> tuple:
 
 with st.sidebar:
     st.markdown("---")
-    st.markdown("### 🔒 Privacy: online lookups")
-    st.caption("Everything else runs locally. Switch off what you do not want; details in PRIVACY.md.")
+    st.markdown("### 🔒 " + T("Privacy: online lookups"))
+    st.caption(T("Everything else runs locally. Switch off what you do not want; details in PRIVACY.md."))
     _ps = load_state()
     _labels = {"price": ("KRX price and exchange rate", "CoinPaprika, nonkyc.io, frankfurter.dev – no personal data is sent."),
                "keryx": ("Keryx network data", "keryx-labs.com live block stream and AI provider list – no personal data is sent."),
                "wallet": ("Wallet balance via keryx-labs.com", "Sends your wallet address to keryx-labs.com. Off: the balance comes from your own node."),
                "updates": ("Update check", "Asks api.github.com for new Node, Miner and Sentinel releases – no personal data is sent.")}
     for _k, (_lbl, _hlp) in _labels.items():
-        ONLINE[_k] = st.checkbox(_lbl, value=bool(_ps.get(f"online_{_k}", True)) and not _OFF, disabled=_OFF, help=_hlp, key=f"online_{_k}")
+        ONLINE[_k] = st.checkbox(T(_lbl), value=bool(_ps.get(f"online_{_k}", True)) and not _OFF, disabled=_OFF, help=T(_hlp), key=f"online_{_k}")
     save_state(**{f"online_{_k}": ONLINE[_k] for _k in _labels})
     st.markdown("---")
-    st.markdown("### 📦 Support export")
-    st.caption("Creates a ZIP **locally only** on your computer. Nothing is uploaded. "
-               "Wallet address, IPs, user name and computer name are removed.")
-    exp_logs = st.checkbox("Include log excerpts (last 300 lines each)", value=True)
-    exp_terms = [t.strip() for t in st.text_input("Redact more terms (comma-separated)", value="",
-                                                   help="e.g. your Discord name or pool account").split(",") if t.strip()]
-    if st.button("Create ZIP"):
+    st.markdown("### 📦 " + T("Support export"))
+    st.caption(T("Creates a ZIP **locally only** on your computer. Nothing is uploaded. "
+                 "Wallet address, IPs, user name and computer name are removed."))
+    exp_logs = st.checkbox(T("Include log excerpts (last 300 lines each)"), value=True)
+    exp_terms = [t.strip() for t in st.text_input(T("Redact more terms (comma-separated)"), value="",
+                                                   help=T("e.g. your Discord name or pool account")).split(",") if t.strip()]
+    if st.button(T("Create ZIP")):
         st.session_state["export"] = build_export(exp_logs, [*exp_terms, wallet_address.split(":")[-1] if wallet_address else ""])
         st.session_state["export_name"] = f"keryx_sentinel_export_{datetime.now():%Y%m%d_%H%M}.zip"
     if "export" in st.session_state:
-        st.download_button("⬇ Download ZIP", st.session_state["export"][0],
+        st.download_button("⬇ " + T("Download ZIP"), st.session_state["export"][0],
                            file_name=st.session_state["export_name"], mime="application/zip")
-        with st.expander("Preview: report.json"):
+        with st.expander(T("Preview: report.json")):
             st.code(st.session_state["export"][1], language="json")
 
 # --- 8c. DIAGNOSIS (rules always; optional local LLM only explains the facts) ---
@@ -1908,78 +1950,77 @@ def diagnose(f: dict):
     out = []
     add = lambda lvl, t, d: out.append((lvl, t, d))  # noqa: E731
     if f.get("miner_down"):
-        add("bad", "Miner is not running", "No miner process and the miner log has not changed for several minutes. Check the miner window for errors and restart it.")
+        add("bad", T("Miner is not running"), T("No miner process and the miner log has not changed for several minutes. Check the miner window for errors and restart it."))
     if f.get("node_down"):
-        add("bad", "Node is not running", "No wRPC answer, no node process and an old log. Start the node; the miner needs it.")
+        add("bad", T("Node is not running"), T("No wRPC answer, no node process and an old log. Start the node; the miner needs it."))
     elif f.get("node_fresh") is False:
-        add("warn", "Node not reachable via wRPC", "The node process seems to run, but the dashboard gets no answer on the wRPC port. Check the node's wRPC settings (default port 24110).")
+        add("warn", T("Node not reachable via wRPC"), T("The node process seems to run, but the dashboard gets no answer on the wRPC port. Check the node's wRPC settings (default port 24110)."))
     idle = f.get("ai_req_idle_h")
     if f.get("ai_req_7d") and idle is not None and idle >= 6 and not f.get("miner_down"):
-        add("info", f"No AI request for {idle:.0f} h", "Your miner served AI requests in the last 7 days, but none recently. Demand may just be low; "
-            "if it lasts, check that the miner still runs with the right tier flag and that the model is loaded.")
+        add("info", T("No AI request for {h} h", h=f"{idle:.0f}"), T("Your miner served AI requests in the last 7 days, but none recently. Demand may just be low; "
+            "if it lasts, check that the miner still runs with the right tier flag and that the model is loaded."))
     t = f.get("gpu_temp") or 0
     if t >= 85:
-        add("bad", f"GPU is very hot ({t:.0f} °C)", "Clean the dust filter, raise the fan curve or lower the power limit. Sustained heat above ~85 °C throttles the card and shortens its life.")
+        add("bad", T("GPU is very hot ({t} °C)", t=f"{t:.0f}"), T("Clean the dust filter, raise the fan curve or lower the power limit. Sustained heat above ~85 °C throttles the card and shortens its life."))
     elif t >= 80:
-        add("warn", f"GPU is warm ({t:.0f} °C)", "Still OK, but little headroom. A slightly lower power limit often costs almost no hashrate.")
+        add("warn", T("GPU is warm ({t} °C)", t=f"{t:.0f}"), T("Still OK, but little headroom. A slightly lower power limit often costs almost no hashrate."))
     if f.get("vram_pct", 0) >= 95:
-        add("warn", "VRAM almost full", "Other programs on the GPU can make mining or AI inference unstable. Close games, browsers with GPU acceleration, etc.")
+        add("warn", T("VRAM almost full"), T("Other programs on the GPU can make mining or AI inference unstable. Close games, browsers with GPU acceleration, etc."))
     now, base, nb = f.get("mhs_10m"), f.get("mhs_24h"), f.get("mhs_24h_samples", 0)
     if not f.get("miner_down"):
         if f.get("mhs_now") == 0 and f.get("miner_log_ok"):
-            add("warn", "Hashrate reads 0", "The miner process runs, but the log shows no hashrate. After a start it downloads its AI model first "
-                        "(minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node.")
+            add("warn", T("Hashrate reads 0"), T("The miner process runs, but the log shows no hashrate. After a start it downloads its AI model first "
+                        "(minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node."))
         elif now is not None and base and nb >= 720 and base > 0.05:
             drop = (1 - now / base) * 100
             if drop >= 30:
-                add("bad", f"Hashrate dropped {drop:.0f} %", f"{now:.2f} MH/s over the last 10 min vs. {base:.2f} MH/s usual. Typical causes: GPU throttling, another program using the GPU, node problems or a driver issue.")
+                add("bad", T("Hashrate dropped {p} %", p=f"{drop:.0f}"), T("{now} MH/s over the last 10 min vs. {base} MH/s usual. Typical causes: GPU throttling, another program using the GPU, node problems or a driver issue.", now=f"{now:.2f}", base=f"{base:.2f}"))
             elif drop >= 15:
-                add("warn", f"Hashrate is {drop:.0f} % below normal", f"{now:.2f} MH/s now vs. {base:.2f} MH/s usual. Watch temperature and other GPU load.")
+                add("warn", T("Hashrate is {p} % below normal", p=f"{drop:.0f}"), T("{now} MH/s now vs. {base} MH/s usual. Watch temperature and other GPU load.", now=f"{now:.2f}", base=f"{base:.2f}"))
     op, om, ip, im = f.get("out_peers"), f.get("out_max"), f.get("in_peers"), f.get("in_max")
     if op is not None and om:
         if op == 0:
-            add("bad", "Node has no peers", "Without peers the node cannot sync. Check your internet connection, firewall and that the node was started with its normal settings.")
+            add("bad", T("Node has no peers"), T("Without peers the node cannot sync. Check your internet connection, firewall and that the node was started with its normal settings."))
         elif op < om * 0.5:
-            add("warn", f"Few outbound peers ({op}/{om})", "The node finds fewer peers than usual. Often temporary; if it stays, check firewall/router and restart the node.")
+            add("warn", T("Few outbound peers ({op}/{om})", op=op, om=om), T("The node finds fewer peers than usual. Often temporary; if it stays, check firewall/router and restart the node."))
     if ip is not None and im and ip == 0:
-        add("info", "No inbound peers", "Normal behind a home router (NAT). Only if you want to help the network: forward the node's P2P port to this PC.")
+        add("info", T("No inbound peers"), T("Normal behind a home router (NAT). Only if you want to help the network: forward the node's P2P port to this PC."))
     if (f.get("orphans") or 0) >= 5:
-        add("warn", f"{f['orphans']} orphaned blocks in the node log", "Orphans can point to high latency or an out-of-sync node. A few are normal.")
+        add("warn", T("{n} orphaned blocks in the node log", n=f['orphans']), T("Orphans can point to high latency or an out-of-sync node. A few are normal."))
     if (f.get("net_errors") or 0) >= 20:
-        add("warn", f"{f['net_errors']} network errors in the node log", "Frequent connection errors: check your internet connection and any VPN or firewall.")
+        add("warn", T("{n} network errors in the node log", n=f['net_errors']), T("Frequent connection errors: check your internet connection and any VPN or firewall."))
     age = f.get("last_block_age")
     if age is not None and not f.get("node_down"):
         if age > 600:
-            add("bad", f"No new block for {age / 60:.0f} min", "The node is probably stuck or disconnected. Restart it and check the peers.")
+            add("bad", T("No new block for {m} min", m=f"{age / 60:.0f}"), T("The node is probably stuck or disconnected. Restart it and check the peers."))
         elif age > 120:
-            add("warn", f"Last block {age:.0f} s ago", "The node is receiving blocks slowly. Watch the peers.")
+            add("warn", T("Last block {s} s ago", s=f"{age:.0f}"), T("The node is receiving blocks slowly. Watch the peers."))
     if f.get("pool_mode"):
         ok_, bad_ = f.get("shares_ok", 0), f.get("shares_bad", 0)
         if ok_ + bad_ >= 20:
             rate = 100 * bad_ / (ok_ + bad_)
             if rate >= 10:
-                add("bad", f"High reject rate ({rate:.1f} %)", "Many rejected/stale shares: check the connection to the pool, latency, and whether the miner is overloaded.")
+                add("bad", T("High reject rate ({r} %)", r=f"{rate:.1f}"), T("Many rejected/stale shares: check the connection to the pool, latency, and whether the miner is overloaded."))
             elif rate >= 5:
-                add("warn", f"Reject rate {rate:.1f} %", "A bit high. Stale shares grow with latency; try a closer pool server.")
+                add("warn", T("Reject rate {r} %", r=f"{rate:.1f}"), T("A bit high. Stale shares grow with latency; try a closer pool server."))
     tp = f.get("trend_mhs_pct")
     if tp is not None and tp <= -10 and not f.get("miner_down"):
-        add("warn", f"Hashrate trend: {tp:.0f} % per day", "The hashrate is slowly sinking over the last day. Typical causes: rising GPU temperature (throttling), "
-                    "dust, another program using the GPU, or a driver issue.")
+        add("warn", T("Hashrate trend: {p} % per day", p=f"{tp:.0f}"), T("The hashrate is slowly sinking over the last day. Typical causes: rising GPU temperature (throttling), "
+                    "dust, another program using the GPU, or a driver issue."))
     td = f.get("trend_temp")
     if td is not None and td >= 4 and (f.get("gpu_temp") or 0) >= 65:
-        add("warn", f"GPU temperature is creeping up (+{td:.0f} °C per day)", "Check fans and dust filter and the room temperature before it reaches the throttling range.")
+        add("warn", T("GPU temperature is creeping up (+{t} °C per day)", t=f"{td:.0f}"), T("Check fans and dust filter and the room temperature before it reaches the throttling range."))
     for name in f.get("updates") or []:
-        add("info", f"Update available: {name}", "See the update banner at the top of the dashboard.")
+        add("info", T("Update available: {name}", name=name), T("See the update banner at the top of the dashboard."))
     mv = f.get("miner_version")
     need = (0, 6, 3) if f.get("official_miner") else (0, 18, 0)
     if mv and mv < need:
-        add("bad", "Miner version too old", "Since the H18 hard fork you need "
-            + ("the official keryx-miner v0.6.3 or newer" if f.get("official_miner") else "keryx-miner-supr v0.18.0 or newer")
-            + ". Older miners produce invalid work. Update the miner.")
+        add("bad", T("Miner version too old"), T("Since the H18 hard fork you need {what}. Older miners produce invalid work. Update the miner.",
+            what=T("the official keryx-miner v0.6.3 or newer") if f.get("official_miner") else "keryx-miner-supr v0.18.0 " + T("or newer")))
     if f.get("recorder_error"):
-        add("warn", "History database problem", "The history could not be written: " + str(f["recorder_error"])[:120])
+        add("warn", T("History database problem"), T("The history could not be written:") + " " + str(f["recorder_error"])[:120])
     if not f.get("have_gpu"):
-        add("info", "No NVIDIA GPU detected", "GPU temperature, VRAM, power and efficiency are not available. Everything else works.")
+        add("info", T("No NVIDIA GPU detected"), T("GPU temperature, VRAM, power and efficiency are not available. Everything else works."))
     return out
 
 
@@ -2043,10 +2084,12 @@ def llm_explain(url: str, model: str, token: str, facts: str, question: str = ""
     """Calls an OpenAI-compatible chat endpoint (Ollama, LM Studio, llama.cpp, cloud). Returns dict(answer | error)."""
     url = (url or "").strip().rstrip("/")
     if not url.startswith(("http://", "https://")):
-        return {"error": "URL must start with http:// or https://"}
+        return {"error": T("URL must start with http:// or https://")}
     if not url.endswith("/chat/completions"):
         url += "/v1/chat/completions"
-    msgs = [{"role": "system", "content": LLM_SYSTEM},
+    lang_hint = {"de": "German", "ru": "Russian", "zh": "Simplified Chinese"}.get(LANG)
+    system = LLM_SYSTEM.replace("in plain English", "in plain " + lang_hint) + f" Answer in {lang_hint}." if lang_hint else LLM_SYSTEM
+    msgs = [{"role": "system", "content": system},
             {"role": "user", "content": "Facts:\n" + facts + ("\n\nUser question: " + question[:500] if question else "")}]
     headers = {"Content-Type": "application/json", "User-Agent": "KeryxSentinel"}
     if token:
@@ -2059,14 +2102,14 @@ def llm_explain(url: str, model: str, token: str, facts: str, question: str = ""
         txt = d["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="replace")[:200]
-        hint = f" – is the model installed? Try: ollama pull {model}" if e.code == 404 else ""
+        hint = " – " + T("is the model installed? Try: ollama pull {model}", model=model) if e.code == 404 else ""
         return {"error": f"HTTP {e.code}{hint} {body}"}
     except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
-        return {"error": f"Cannot reach {url} ({type(e).__name__}). Is Ollama running? (start it, then: ollama pull {model})"}
+        return {"error": T("Cannot reach {url} ({err}). Is Ollama running? (start it, then: ollama pull {model})", url=url, err=type(e).__name__, model=model)}
     except (KeyError, IndexError, TypeError, json.JSONDecodeError):
-        return {"error": "Unexpected answer format (expected an OpenAI-compatible /v1/chat/completions response)."}
+        return {"error": T("Unexpected answer format (expected an OpenAI-compatible /v1/chat/completions response).")}
     txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip()   # reasoning models (e.g. Qwen3) add this
-    return {"answer": txt or "(empty answer)"}
+    return {"answer": txt or T("(empty answer)")}
 
 
 # --- 9. DARSTELLUNG: Bausteine ---
@@ -2113,6 +2156,7 @@ def icon(name: str) -> str:
 
 
 def card(label: str, value: str, sub: str = "", ic: str = "cube", tip: str = "") -> str:
+    label, sub, tip = T(label), T(sub) if sub else sub, T(tip) if tip else tip   # fixed texts are translated here
     sub_html = f'<div class="sub">{sub}</div>' if sub else ""
     return (f'<div class="cw" title="{esc(tip)}"><div class="card"><div class="in"><div class="ico">{icon(ic)}</div>'
             f'<div class="cbody"><div class="lbl">{label}</div><div class="val">{value}</div>{sub_html}</div></div></div></div>')
@@ -2127,7 +2171,7 @@ def html_table(headers, rows, highlight=None) -> str:
     """Dark HTML table (independent of the Streamlit theme). '$' is escaped (otherwise LaTeX)."""
     def cell(x):
         return esc(x).replace("$", "&#36;")
-    head = "".join(f"<th>{cell(h)}</th>" for h in headers)
+    head = "".join(f"<th>{cell(T(h))}</th>" for h in headers)
     body = "".join(
         f'<tr class="{"me" if highlight == i else ""}">'
         + "".join(f'<td class="{"t" if j == 0 else ""}">{cell(c)}</td>' for j, c in enumerate(r)) + "</tr>"
@@ -2141,12 +2185,13 @@ def fmt_min(v: float) -> str:
 
 
 def panel(title: str, inner: str, cls: str = "") -> str:
-    return f'<div class="pw"><section class="panel {cls}"><div class="in"><h4>// {title}</h4>{inner}</div></section></div>'
+    return f'<div class="pw"><section class="panel {cls}"><div class="in"><h4>// {T(title)}</h4>{inner}</div></section></div>'
 
 
 def srow(state: str, text: str, raw: bool = False) -> str:
     """state: ok | warn | bad"""
     led = "" if state == "ok" else f" {state}"
+    text = T(text)
     return f'<div class="srow"><span class="led{led}"></span><span>{text if raw else esc(text)}</span></div>'
 
 
@@ -2205,7 +2250,7 @@ def time_labels(hist, count: int = 5):
 
 def legend(items) -> str:
     return '<div class="legend">' + "".join(
-        f'<span><span class="dot" style="background:{c};box-shadow:0 0 6px {c}"></span>{esc(n)}</span>'
+        f'<span><span class="dot" style="background:{c};box-shadow:0 0 6px {c}"></span>{esc(T(n))}</span>'
         for n, c in items) + "</div>"
 
 
@@ -2251,12 +2296,13 @@ ANIM_GLOBE = ('<svg class="aglobe" viewBox="0 0 200 112" fill="none" aria-hidden
 
 def header_html(active: bool, now: datetime) -> str:
     led = "" if active else " warn"
-    text = "System active" if active else "Limited"
+    text = T("System active") if active else T("Limited")
+    wd = T(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[now.weekday()])
     logo = ANIM_LOGO   # the status (LED, text, clock) lives in the tray at the bottom right
     return (f'<div class="pw"><div class="panel hdrp"><div class="in"><div class="hdr"><div class="brand">{logo}<div><h1>KERYX NODE SENTINEL</h1>'
             f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div></div></div></div></div>'
             f'<div class="tray"><span class="led{led}"></span><span>{text}</span>'
-            f'<span class="d">{now:%a %d.%m.%Y}</span><span>{now:%H:%M}</span></div>')
+            f'<span class="d">{wd} {now:%d.%m.%Y}</span><span>{now:%H:%M}</span></div>')
 
 
 # --- 10. LIVE DASHBOARD (refreshes itself, does not block the app) ---
@@ -2338,11 +2384,11 @@ def dashboard():
     watts = avg_w or (power if gpu and power else 0.0)
     eff_cards = []
     if watts and my_mhs:
-        eff_cards.append(card("EFFICIENCY", f"{num(my_mhs / watts * 1000, 2)} <span class=\"u\">kH/s per W</span>", f"{num(watts, 0)} W avg (1 h)", "gauge",
+        eff_cards.append(card("EFFICIENCY", f"{num(my_mhs / watts * 1000, 2)} <span class=\"u\">kH/s per W</span>", T("{w} W avg (1 h)", w=num(watts, 0)), "gauge",
                               "Hashrate divided by average GPU power draw. Higher is better – compare before/after changing power limit or clocks."))
     if watts and kwh_price > 0:
         cost_day = watts * 24 / 1000 * kwh_price
-        eff_cards.append(card("POWER COST / DAY", f"{SYM}{num(cost_day)}", f"≈ {SYM}{num(cost_day * 30, 0)} / month (GPU only)", "bolt",
+        eff_cards.append(card("POWER COST / DAY", f"{SYM}{num(cost_day)}", "≈ " + T("{v} / month (GPU only)", v=f"{SYM}{num(cost_day * 30, 0)}"), "bolt",
                               "Only the GPU power draw is counted, not the rest of the PC."))
         eff_cards.append(card("NET / DAY", f"{'-' if fiat_day - cost_day < 0 else ''}{SYM}{num(abs(fiat_day - cost_day))}",
                               "estimate minus power", "coins", "Estimated earnings per day minus GPU power cost."))
@@ -2350,16 +2396,16 @@ def dashboard():
     st.markdown(header_html(nd["fresh"] or net["connected"], now), unsafe_allow_html=True)
     _egg_slot = st.container()   # always present, so the page layout never shifts when the egg toggles
     if st.session_state.get("egg_on") or st.query_params.get("egg") is not None:
-        _f = ["Blocks are found one hash at a time.", "A GPU that holds a whole model in VRAM is a proud GPU.",
+        _f = [T(x) for x in ["Blocks are found one hash at a time.", "A GPU that holds a whole model in VRAM is a proud GPU.",
               "Hashrate goes up, electricity bill goes up – the circle of mining.", "The best optimization is a clean dust filter.",
               "Every answer is a public on-chain transaction from a proven model.", "Patience is a proof-of-work too.",
-              "Today's forecast: 100 % chance of blocks (somewhere).", "Keep calm and keep mining."]
+              "Today's forecast: 100 % chance of blocks (somewhere).", "Keep calm and keep mining."]]
         _who = SENTINEL_REPO.split("/")[0]
         _egg_slot.markdown('<div class="alert" style="border-color:var(--neon);background:linear-gradient(180deg,rgba(61,255,95,.14),rgba(2,14,7,.9));'
                     'box-shadow:0 0 22px rgba(61,255,95,.3)"><h4 style="color:var(--neon)">// EASTER EGG</h4>'
                     '<div style="font-family:Orbitron,sans-serif;font-size:26px;letter-spacing:.2em;color:var(--neon);text-shadow:0 0 12px var(--neon);margin:2px 0 8px">⛏ K R X ⛏</div>'
                     f'{esc(_f[int(time.time() // 10) % len(_f)])}<br><span style="color:var(--mute)">'
-                    f'Keryx Node Sentinel v{esc(APP_VERSION)} · made by RaRan88 (GitHub: {esc(_who)}) with too much coffee ☕</span></div>', unsafe_allow_html=True)
+                    f'Keryx Node Sentinel v{esc(APP_VERSION)} · {esc(T("made by RaRan88 (GitHub: {who}) with too much coffee ☕", who=_who))}</span></div>', unsafe_allow_html=True)
     radar = radar_entries(miner_ver, official_miner)
     news = [r for r in radar if r["newer"]]
     _keys = {k for k, _ in health_items(nd["fresh"], gpu_temp, bool(gpu))}
@@ -2384,13 +2430,13 @@ def dashboard():
     findings = diagnose(facts)
     if news:
         lines = "<br>".join(
-            f'{esc(r["name"])}: local v{esc(r["local"])} → new {esc(r["rel"]["tag"])}'
-            f'<a href="{esc(r["rel"]["url"])}" target="_blank" rel="noopener">Open release</a>' for r in news)
-        st.markdown(f'<div class="update"><h4>// UPDATE AVAILABLE</h4>{lines}</div>', unsafe_allow_html=True)
+            esc(T("{name}: local v{local} → new {new}", name=r["name"], local=r["local"], new=r["rel"]["tag"])) + " "
+            f'<a href="{esc(r["rel"]["url"])}" target="_blank" rel="noopener">{esc(T("Open release"))}</a>' for r in news)
+        st.markdown(f'<div class="update"><h4>// {esc(T("UPDATE AVAILABLE"))}</h4>{lines}</div>', unsafe_allow_html=True)
     if alerts:
-        st.markdown('<div class="alert"><h4>// WARNING</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
+        st.markdown(f'<div class="alert"><h4>// {esc(T("WARNING"))}</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
                     unsafe_allow_html=True)
-    tab1, tab2, tab_ask, tab3 = st.tabs(["MINING & RIG", "AI & INFERENCE", "ASK KERYX AI", "SETTINGS & INFO"])
+    tab1, tab2, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("AI & INFERENCE"), T("ASK KERYX AI"), T("SETTINGS & INFO")])
 
     # ---------- Tab 1: Mining & Rig ----------
     with tab1:
@@ -2404,22 +2450,22 @@ def dashboard():
 
         p_net = panel("NETWORK &amp; WALLET", cards(
             card("WALLET BALANCE", f'{num(wallet_coins)} <span class="u">KRX</span>',
-                 f"≈ {SYM}{num(wallet_coins * fiat_per_krx)}", "wallet", f"Source: {wallet_src}"),
+                 f"≈ {SYM}{num(wallet_coins * fiat_per_krx)}", "wallet", T("Source: {src}", src=T(wallet_src))),
             (card("POOL PENDING", (f'{num(pool["pending"])} <span class="u">KRX</span>' if pool and pool["pending"] is not None else "–"),
                   (f"≈ {SYM}{num(pool['pending'] * fiat_per_krx)}" if pool and pool["pending"] is not None else ""), "coins",
-                  "Not yet paid out (per pool API). Unknown without an API URL in the sidebar.")
+                  "Not yet paid out (per pool API). Unknown without an API URL in the start menu.")
              if pool_mode else
              card("ESCROW", f'{num(m["escrow"])} <span class="u">KRX</span>',
                   f"≈ {SYM}{num(m['escrow'] * fiat_per_krx)}", "coins", "Share not yet released (bond)")),
             card("DAA SCORE", num(daa_val, 0) if daa_val else "–", "", "cube",
-                 "Source: " + ("own node (wRPC)" if nd["fresh"] else "live stream keryx-labs.com")),
+                 T("Source: {src}", src=T("own node (wRPC)") if nd["fresh"] else T("live stream keryx-labs.com"))),
             card("NETWORK DIFF", f"{num(diff_val / 1e6)} M" if diff_val else "–", "", "gauge")))
 
         bpm_vals = [h["bpm"] for h in hist]
         chart_net = svg_chart([("Blocks/min", NEON, bpm_vals)], nice_ymax(max(bpm_vals or [0])), time_labels(hist))
         p_live = panel("LIVE NETWORK", (
             '<div class="netwrap"><div class="chartbox">' + legend([("Blocks/min", NEON)]) + chart_net + "</div>"
-            f'<div class="cur"><div class="lbl">Current</div><div class="val">{num(bpm_now, 1) if net["bps"] else "–"}</div></div></div>'
+            f'<div class="cur"><div class="lbl">{esc(T("Current"))}</div><div class="val">{num(bpm_now, 1) if net["bps"] else "–"}</div></div></div>'
             + (f'<div class="nodeline">NODE · Peers {nl["out_peers"] if nl["out_peers"] is not None else "–"}/{nl["out_max"] or "–"} · '
                f'{num(nl["blocks_s"], 1) if nl["blocks_s"] else "–"} Blk/s · {num(nl["tpb"], 2) if nl["tpb"] else "–"} TPB · '
                f'Orphans {nl["orphans"]}</div>' if nl["ok"] else "")))
@@ -2434,7 +2480,7 @@ def dashboard():
         p_miner = panel("MINER STATISTICS", cards(
             card("HASHRATE", hr_html, "live (miner API)" if mapi else "", "pick",
                  "From the miner API" if mapi else "From the miner log"),
-            *((card("SHARES (LOG)", str(m["shares_ok"]), f'{m["shares_bad"]} rejected', "cube",
+            *((card("SHARES (LOG)", str(m["shares_ok"]), T("{n} rejected", n=m["shares_bad"]), "cube",
                     "Accepted shares in the log window read"),
                card("REJECT-RATE", f"{num(100 * m['shares_bad'] / max(m['shares_ok'] + m['shares_bad'], 1), 1)} %", "", "clock",
                     "Share of rejected/stale shares"))
@@ -2457,19 +2503,19 @@ def dashboard():
 
         def stat(state, label, word):
             return (f'<div class="stat {"" if state == "ok" else state}"><span class="led {"" if state == "ok" else state}"></span>'
-                    f'<div>{label}<br><b>{word}</b></div></div>')
+                    f'<div>{esc(T(label))}<br><b>{esc(T(word))}</b></div></div>')
 
-        log_name = os.path.basename(miner_log_file) if miner_log_file else "not found"
+        log_name = os.path.basename(miner_log_file) if miner_log_file else T("not found")
         foot_status = panel("SYSTEM STATUS", '<div class="stats">' + "".join([
-            f'<div class="stat {"" if m["ok"] else "bad"}">{icon("file")}<div>Miner Log:<br><b>{esc(log_name)}</b></div></div>',
+            f'<div class="stat {"" if m["ok"] else "bad"}">{icon("file")}<div>{esc(T("Miner Log:"))}<br><b>{esc(log_name)}</b></div></div>',
             stat("ok" if nd["fresh"] else "bad", "Node connection:", "Connected" if nd["fresh"] else "Disconnected"),
             stat("ok" if net["connected"] else "bad", "Feed connection:", "Connected" if net["connected"] else "Disconnected"),
         ]) + "</div>")
         foot_earn = panel("EARNINGS ESTIMATE", '<div class="earn">' +
-                          (f'<div class="e">{icon("coins_gold")}<div>≈ {num(share * 100, 3)} % network share<br>≈ {num(blocks_per_day, 0)} blocks/day (pro rata)</div></div>'
+                          (f'<div class="e">{icon("coins_gold")}<div>≈ {esc(T("{p} % network share", p=num(share * 100, 3)))}<br>≈ {esc(T("{n} blocks/day (pro rata)", n=num(blocks_per_day, 0)))}</div></div>'
                            if pool_mode else
-                           f'<div class="e">{icon("coins_gold")}<div>≈ {reward:.4f} KRX/block<br>≈ {SYM}{num(fiat_block, 2 if fiat_block >= 1 else 4)} / block</div></div>') +
-                          f'<div class="e">{icon("cal")}<div>≈ {num(krx_day, 1)} KRX/day<br>≈ {SYM}{num(fiat_day)} / day</div></div></div>')
+                           f'<div class="e">{icon("coins_gold")}<div>≈ {reward:.4f} {T("KRX/block")}<br>≈ {SYM}{num(fiat_block, 2 if fiat_block >= 1 else 4)} {T("/ block")}</div></div>') +
+                          f'<div class="e">{icon("cal")}<div>≈ {num(krx_day, 1)} {T("KRX/day")}<br>≈ {SYM}{num(fiat_day)} {T("/ day")}</div></div></div>')
         foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in">' + ANIM_GLOBE + '<div class="brandbox"><div>'
                       '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
                       '</div></div></div></section></div>')
@@ -2478,16 +2524,16 @@ def dashboard():
             v = max(v * 1.2, 0.5)
             mag = 10 ** math.floor(math.log10(v))
             return next(m_ * mag for m_ in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if m_ * mag >= v)
-        hp_note = '<div class="srow" style="color:#8fb59a">Recorded every 5 s while Streamlit runs. Averaged over the selected history range.</div>'
+        hp_note = f'<div class="srow" style="color:#8fb59a">{esc(T("Recorded every 5 s while Streamlit runs. Averaged over the selected history range."))}</div>'
         hp_panel = '<div style="height:12px"></div><div class="layout">'
         hr_vals = [h["mhs"] or 0.0 for h in hist]
         pw_vals = [h.get("power") or 0.0 for h in hist]
         hp_panel += panel("HASHRATE (MH/S)", legend([("MH/s", NEON)]) + (
             svg_chart([("MH/s", NEON, hr_vals)], _nice(max(hr_vals)), time_labels(hist), nd=1) if len(hist) > 1 and max(hr_vals) > 0
-            else '<div class="srow">Not enough data yet.</div>'))
+            else f'<div class="srow">{esc(T("Not enough data yet."))}</div>'))
         hp_panel += panel("POWER DRAW (W)", legend([("Watt", BLUE)]) + (
             svg_chart([("W", BLUE, pw_vals)], _nice(max(pw_vals)), time_labels(hist)) if len(hist) > 1 and max(pw_vals) > 0
-            else '<div class="srow">No power data (NVIDIA GPU needed) or not enough history yet.</div>'))
+            else f'<div class="srow">{esc(T("No power data (NVIDIA GPU needed) or not enough history yet."))}</div>'))
         hp_panel += "</div>"
 
         gpu_table = ""
@@ -2502,21 +2548,21 @@ def dashboard():
                     used.add(a)
                 rows.append([g["index"], g["name"].replace("NVIDIA GeForce ", ""),
                              f'{num(api_gpus[a]["mhs"], 3)} MH/s' if a is not None else "–", f'{g["temp"]:.0f} °C',
-                             f'{g["vram_pct"]:.0f} % of {g["vram_gib"]:.0f} GiB', f'{g["power"]:.0f} W'])
+                             T("{p} % of {g} GiB", p=f'{g["vram_pct"]:.0f}', g=f'{g["vram_gib"]:.0f}'), f'{g["power"]:.0f} W'])
             for k, x in enumerate(api_gpus):   # cards the miner uses but NVML does not see (e.g. AMD)
                 if k not in used:
                     rows.append([k, f'Bus {x["busid"]}' if x["busid"] is not None else f"GPU {k}", f'{num(x["mhs"], 3)} MH/s', "n/a", "n/a", "n/a"])
-            gpu_table = ('<div style="height:12px"></div>' + panel(f"GPUS ({len(rows)})", html_table(
+            gpu_table = ('<div style="height:12px"></div>' + panel(T("GPUS ({n})", n=len(rows)), html_table(
                 ["#", "GPU", "Hashrate", "Temp", "VRAM", "Power"], rows)
-                + '<div class="srow" style="color:#8fb59a">The cards above show the hottest GPU, average VRAM and total power. '
-                  + ('Hashrate per GPU comes from the miner API.</div>' if mapi else
-                     'Hashrate per GPU needs the miner API (start the miner with --api-bind 127.0.0.1:4067).</div>')))
+                + '<div class="srow" style="color:#8fb59a">' + esc(T("The cards above show the hottest GPU, average VRAM and total power.")) + ' '
+                  + esc(T("Hashrate per GPU comes from the miner API.") if mapi else
+                        T("Hashrate per GPU needs the miner API (start the miner with --api-bind 127.0.0.1:4067).")) + '</div>'))
         st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{hp_panel}{gpu_table}'
                     f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab 2: KI & Inference ----------
     with tab2:
-        st.markdown('<div class="sec">// YOUR TIER (by VRAM)</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sec">// {esc(T("YOUR TIER (by VRAM)"))}</div>', unsafe_allow_html=True)
         st.markdown(cards(
             card("GPU", esc(gi[0].replace("NVIDIA GeForce ", "")) if gi else "n/a", "", "chip",
                  f"{gi[1]:.1f} GiB VRAM" if gi else ""),
@@ -2528,15 +2574,15 @@ def dashboard():
             card("INFERENCE REQUESTS", str(m["ai_requests"]), "", "pick", "In the log window")), unsafe_allow_html=True)
         st.markdown(html_table(
             ["Tier", "Flag", "Model", "VRAM", "Tier reward", "Minimum price (current)"],
-            [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %", f"{t[5]:.2f} KRX + 0.3 fee"] for t in INFERENCE_TIERS],
+            [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %", T("{p} KRX + 0.3 fee", p=f"{t[5]:.2f}")] for t in INFERENCE_TIERS],
             highlight=next((i for i, t in enumerate(INFERENCE_TIERS) if my_tier and t[0] == my_tier[0]), None)),
             unsafe_allow_html=True)
-        st.caption("Source: keryx-labs.com (as of integration, 2026-12-15).")
+        st.caption(T("Source: keryx-labs.com (as of integration, 2026-12-15)."))
         if ai_rec is not None:
             _last = ai_rec["last"]
             _ago = time.time() - _last if _last else None
-            _ago_txt = ("–" if _ago is None else f"{_ago / 60:.0f} min ago" if _ago < 3600
-                        else f"{_ago / 3600:.1f} h ago" if _ago < 172800 else f"{_ago / 86400:.0f} days ago")
+            _ago_txt = ("–" if _ago is None else T("{n} min ago", n=f"{_ago / 60:.0f}") if _ago < 3600
+                        else T("{n} h ago", n=f"{_ago / 3600:.1f}") if _ago < 172800 else T("{n} days ago", n=f"{_ago / 86400:.0f}"))
             _hrs = ai_rec["hours"]
             _now_h = datetime.now()
             _xl = [(k / 4, (_now_h.replace(minute=0, second=0) - timedelta(hours=24 - 6 * k)).strftime("%H:%M")) for k in range(5)]
@@ -2547,8 +2593,7 @@ def dashboard():
                 card("LAST REQUEST", _ago_txt, "", "clock", "Time of the newest completed inference in the miner log")) +
                 ('<div style="height:9px"></div>' + legend([("Requests per hour (24 h)", NEON)]) +
                  svg_chart([("req/h", NEON, _hrs)], _nice_int(max(_hrs)), _xl) if any(_hrs) else
-                 '<div class="srow">No AI requests recorded in the last 24 hours yet. Every completed inference in the miner log is stored '
-                 'with its time (never its content) while the Sentinel runs.</div>')), unsafe_allow_html=True)
+                 srow("ok", "No AI requests recorded in the last 24 hours yet. Every completed inference in the miner log is stored with its time (never its content) while the Sentinel runs."))), unsafe_allow_html=True)
         _g = lambda lvl, t: srow(lvl, t)  # noqa: E731
         st.markdown(panel("GOOD TO KNOW", "".join([
             _g("ok", "Proof-of-model: your GPU must hold a full model in VRAM to win blocks. Your tier is set by your VRAM."),
@@ -2562,32 +2607,28 @@ def dashboard():
         ])), unsafe_allow_html=True)
 
         prov = fetch_providers(ONLINE["keryx"])
-        st.markdown('<div class="sec">// AI PROVIDERS ONLINE (LIVE)</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sec">// {esc(T("AI PROVIDERS ONLINE (LIVE)"))}</div>', unsafe_allow_html=True)
         if prov:
             st.markdown(cards(
                 card("MINERS SERVING AI", str(prov["miners"]), "", "chip", "Unique miner identities in the current provider cohort"),
                 card("PROVIDER SLOTS", str(prov["slots"]), "", "cube", "One miner can serve several tiers/models"),
-                card("YOUR TIER", (f"{prov['tiers'].get(int(my_tier[0][1:]), {}).get('miners', 0)} miners" if my_tier else "–"), "", "target",
+                card("YOUR TIER", (T("{n} miners", n=prov['tiers'].get(int(my_tier[0][1:]), {}).get('miners', 0)) if my_tier else "–"), "", "target",
                      "Miners currently serving the model of your tier (by VRAM)")), unsafe_allow_html=True)
             st.markdown(html_table(
                 ["Tier", "Model", "Miners", "Provider slots"],
                 [[f"T{k}", v["model"], v["miners"], v["slots"]] for k, v in sorted(prov["tiers"].items())],
                 highlight=next((i for i, k in enumerate(sorted(prov["tiers"])) if my_tier and f"T{k}" == my_tier[0]), None)),
                 unsafe_allow_html=True)
-            st.caption("Source: keryx-labs.com/api/v1/ai/providers (public, read-only). Refreshed every 60 s. "
-                       "Only counts are shown – no identities or keys.")
+            st.caption(T("Source: keryx-labs.com/api/v1/ai/providers (public, read-only). Refreshed every 60 s. Only counts are shown – no identities or keys."))
         else:
-            st.info("Provider list not available right now (keryx-labs.com/api/v1/ai/providers did not answer).")
+            st.info(T("Provider list not available right now (keryx-labs.com/api/v1/ai/providers did not answer)."))
 
-        st.markdown('<div class="sec">// PRICE DRAFT PER REQUEST (FIXED USD PRICE)</div>', unsafe_allow_html=True)
-        st.caption("Draft from the Keryx Discord (2026-12-13), not an official tariff. "
-                   "The mapping of T0–T7 to the website tiers is assumed. "
-                   "Price per request incl. response. The USD prices are fixed, the KRX amount "
-                   "follows from the exchange rate.")
+        st.markdown(f'<div class="sec">// {esc(T("PRICE DRAFT PER REQUEST (FIXED USD PRICE)"))}</div>', unsafe_allow_html=True)
+        st.caption(T("Draft from the Keryx Discord (2026-12-13), not an official tariff. The mapping of T0–T7 to the website tiers is assumed. Price per request incl. response. The USD prices are fixed, the KRX amount follows from the exchange rate."))
         o = st.columns(2)
-        unit = o[0].radio("Display", ["KRX", "USD"] + ([currency] if currency != "USD" else []), horizontal=True, key="inf_unit")
-        basis = o[1].radio("KRX price", ["Live", f"Reference (${INFERENCE_REF_KRX_USD})"],
-                           horizontal=True, key="inf_price")
+        unit = o[0].radio(T("Display"), ["KRX", "USD"] + ([currency] if currency != "USD" else []), horizontal=True, key="inf_unit")
+        basis = o[1].radio(T("KRX price"), ["Live", f"Reference (${INFERENCE_REF_KRX_USD})"],
+                           horizontal=True, key="inf_price", format_func=lambda v: T("Live") if v == "Live" else T("Reference") + f" (${INFERENCE_REF_KRX_USD})")
         price_inf = price_usd if basis == "Live" else INFERENCE_REF_KRX_USD
 
         def preis(usd: float) -> str:
@@ -2603,51 +2644,45 @@ def dashboard():
             [[f"{t} · {TIER_INFO[t][2]}"] + [preis(u) for u in INFERENCE_USD[t]] for t in tiers]),
             unsafe_allow_html=True)
 
-        st.markdown('<div class="sec">// COST CALCULATOR</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sec">// {esc(T("COST CALCULATOR"))}</div>', unsafe_allow_html=True)
         r = st.columns(3)
-        tier_sel = r[0].selectbox("Tier", tiers, key="inf_tier",
+        tier_sel = r[0].selectbox(T("Tier"), tiers, key="inf_tier",
                                   format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
-        ctx_sel = r[1].selectbox("Context", INFERENCE_CONTEXTS, key="inf_ctx")
-        n_req = r[2].number_input("Requests / day", min_value=0, value=1000, step=100, key="inf_n")
+        ctx_sel = r[1].selectbox(T("Context"), INFERENCE_CONTEXTS, key="inf_ctx")
+        n_req = r[2].number_input(T("Requests / day"), min_value=0, value=1000, step=100, key="inf_n")
         usd_day_inf = INFERENCE_USD[tier_sel][INFERENCE_CONTEXTS.index(ctx_sel)] * n_req
         r = st.columns(3 if currency != "USD" else 2)
-        r[0].metric("Per day (KRX)", f"{usd_day_inf / price_inf:,.2f}")
-        r[1].metric("Per day (USD)", f"${usd_day_inf:,.4f}")
+        r[0].metric(T("Per day ({c})", c="KRX"), f"{usd_day_inf / price_inf:,.2f}")
+        r[1].metric(T("Per day ({c})", c="USD"), f"${usd_day_inf:,.4f}")
         if currency != "USD":
-            r[2].metric(f"Per day ({currency})", f"{SYM_PLAIN}{usd_day_inf * fx_rate:,.4f}")
-        st.info("The x402 gateway (Base/Solana) will be shown here later.")
+            r[2].metric(T("Per day ({c})", c=currency), f"{SYM_PLAIN}{usd_day_inf * fx_rate:,.4f}")
+        st.info(T("The x402 gateway (Base/Solana) will be shown here later."))
 
     # ---------- Tab: Ask Keryx AI ----------
     with tab_ask:
-        st.markdown('<div class="sec">// ASK KERYX AI</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sec">// {esc(T("ASK KERYX AI"))}</div>', unsafe_allow_html=True)
         if not ai_url:
-            st.info("Sending a Keryx AI request means signing a transaction with your wallet key. "
-                    "Sentinel never handles private keys, so it cannot send one for you. Use the official "
-                    "keryx-agent (github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine. "
-                    "If you run the keryx-gateway locally (it offers an OpenAI-compatible endpoint) or know another HTTP gateway, "
-                    "enter its URL in the sidebar (🧠 AI gateway). "
-                    "The official model query API is on the Keryx roadmap but not live yet. "
-                    "Live providers and prices are in the “AI & INFERENCE” tab.")
+            st.info(T("Sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so it cannot send one for you. Use the official keryx-agent (github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine. If you run the keryx-gateway locally (it offers an OpenAI-compatible endpoint) or know another HTTP gateway, enter its URL in the start menu (🧠 AI gateway). The official model query API is on the Keryx roadmap but not live yet. Live providers and prices are in the “AI & INFERENCE” tab."))
         with st.form("ask_form", clear_on_submit=False):
             c = st.columns(2)
-            ask_tier = c[0].selectbox("Tier", list(INFERENCE_USD), key="ask_tier",
+            ask_tier = c[0].selectbox(T("Tier"), list(INFERENCE_USD), key="ask_tier",
                                       format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
-            ask_ctx = c[1].selectbox("Context", INFERENCE_CONTEXTS, key="ask_ctx")
-            question = st.text_area("Your question", key="ask_q", height=110,
-                                    placeholder="Ask the Keryx AI anything…")
+            ask_ctx = c[1].selectbox(T("Context"), INFERENCE_CONTEXTS, key="ask_ctx")
+            question = st.text_area(T("Your question"), key="ask_q", height=110,
+                                    placeholder=T("Ask the Keryx AI anything…"))
             ask_usd = INFERENCE_USD[ask_tier][INFERENCE_CONTEXTS.index(ask_ctx)]
-            st.caption(f"Estimated price per request: {ask_usd / price_usd:,.2f} KRX · {SYM_MD if currency == 'USD' else chr(92) + '$'}{ask_usd:.4f}"
+            st.caption(T("Estimated price per request:") + f" {ask_usd / price_usd:,.2f} KRX · {SYM_MD if currency == 'USD' else chr(92) + '$'}{ask_usd:.4f}"
                        + (f" · {SYM_MD}{ask_usd * fx_rate:.4f}" if currency != "USD" else "")
-                       + " (draft price list, not an official tariff)")
-            go = st.form_submit_button("Ask", disabled=not ai_url)
+                       + " (" + T("draft price list, not an official tariff") + ")")
+            go = st.form_submit_button(T("Ask"), disabled=not ai_url)
         hist_ai = st.session_state.setdefault("ask_hist", [])
         if go and question.strip():
-            with st.spinner("Waiting for the answer…"):
+            with st.spinner(T("Waiting for the answer…")):
                 res = ask_ai(ai_url_call, ai_token, ai_body, question.strip(), ask_tier, ask_ctx)
             hist_ai.insert(0, {"q": question.strip(), "tier": ask_tier, "t": datetime.now(), **res})
             del hist_ai[20:]
         elif go:
-            st.warning("Please enter a question.")
+            st.warning(T("Please enter a question."))
         for h in hist_ai:
             with st.container(border=True):
                 st.caption(f"{h['t']:%H:%M:%S} · {h['tier']}")
@@ -2657,11 +2692,11 @@ def dashboard():
                 else:
                     st.markdown(h["answer"])
                     if h.get("sources"):
-                        st.markdown("**Sources**\n\n" + "\n".join(
+                        st.markdown("**" + T("Sources") + "**\n\n" + "\n".join(
                             (f"{i}. [{md_safe(t)[:120]}]({u})" if u else f"{i}. {md_safe(t)[:160]}")
                             for i, (t, u) in enumerate(h["sources"], 1)))
                     else:
-                        st.caption("The gateway returned no sources.")
+                        st.caption(T("The gateway returned no sources."))
 
     # ---------- Tab 3: Settings & Info ----------
     with tab3:
@@ -2670,21 +2705,21 @@ def dashboard():
             "".join(srow(_ic[lvl], f"{t} – {d}") for lvl, t, d in findings)
             if findings else srow("ok", "No problems found – everything looks normal.")))
         st.markdown(diag_panel, unsafe_allow_html=True)
-        dq = st.text_input("Question for the diagnosis AI (optional)", key="diag_q", on_change=_egg_command,
-                           placeholder="e.g. Why is my hashrate lower than yesterday? Was last night stable?")
-        st.caption("Optional. Needs a local model: run setup-ai.bat (Windows) or setup-ai.sh (Linux) once, or install Ollama yourself.")
+        dq = st.text_input(T("Question for the diagnosis AI (optional)"), key="diag_q", on_change=_egg_command,
+                           placeholder=T("e.g. Why is my hashrate lower than yesterday? Was last night stable?"))
+        st.caption(T("Optional. Needs a local model: run setup-ai.bat (Windows) or setup-ai.sh (Linux) once, or install Ollama yourself."))
         _llm_up = llm_reachable(llm_url)
         if not _llm_up:
-            st.caption("⚪ No AI endpoint reachable right now – start Ollama (or run setup-ai) to enable the button.")
-        if st.button("🩺 Explain with AI", disabled=not _llm_up, help="Sends the anonymized facts above to the endpoint set in the sidebar (default: local Ollama)."):
-            with st.spinner(f"Asking {llm_model}… (can take a minute on a CPU)"):
+            st.caption("⚪ " + T("No AI endpoint reachable right now – start Ollama (or run setup-ai) to enable the button."))
+        if st.button("🩺 " + T("Explain with AI"), disabled=not _llm_up, help=T("Sends the anonymized facts above to the endpoint set in the start menu (default: local Ollama).")):
+            with st.spinner(T("Asking {m}… (can take a minute on a CPU)", m=llm_model)):
                 st.session_state["diag_ai"] = {"t": datetime.now(), "model": llm_model,
                                                **llm_explain(llm_url, llm_model, llm_token,
                                                              facts_text(facts, findings, [wallet_address.split(":")[-1] if wallet_address else ""]), dq)}
         _d = st.session_state.get("diag_ai")
         if _d:
             with st.container(border=True):
-                st.caption(f"{_d['t']:%H:%M:%S} · {_d['model']} · AI-generated, may be wrong")
+                st.caption(f"{_d['t']:%H:%M:%S} · {_d['model']} · " + T("AI-generated, may be wrong"))
                 if _d.get("error"):
                     st.error(_d["error"])
                 else:
@@ -2695,8 +2730,8 @@ def dashboard():
             card("KRX / DAY", num(krx_day), "", "coins"),
             card("BLOCKS / DAY", num(blocks_per_day, 1), "", "cube"),
             card("TOTAL BALANCE", f"{SYM}{num(total_fiat)}", f"{num(total_coins)} KRX", "wallet"),
-            card(f"TIME TO {goal_txt} KRX", "–" if days_to_goal is None else f"{num(days_to_goal, 1)} days",
-                 f"{num(prog * 100, 1)} % reached", "target"))
+            card(T("TIME TO {n} KRX", n=goal_txt), "–" if days_to_goal is None else T("{n} days", n=num(days_to_goal, 1)),
+                 T("{p} % reached", p=num(prog * 100, 1)), "target"))
             + f'<div class="bar"><i style="width:{prog * 100:.1f}%"></i></div>')
         netz = panel("NETWORK DETAILS", cards(
             card("BLOCKS / SEC.", num(net["bps"], 1) if net["bps"] else "–", "", "clock"),
@@ -2707,44 +2742,44 @@ def dashboard():
                   "Paid out so far (per pool API)")
              if pool_mode else
              card("OWN BLOCKS (SINCE START)", str(net["own_blocks"]) if net["pubkey_ok"] else "n/a",
-                  f"{net['own_age']:.0f} s ago" if net["own_age"] is not None else "", "pick",
+                  T("{n} s ago", n=f"{net['own_age']:.0f}") if net["own_age"] is not None else "", "pick",
                   "Blocks in the stream whose coinbase payload contains your address."))))
 
         def state(ok, warn=False):
             return "ok" if ok else ("warn" if warn else "bad")
 
         quellen = panel("DATA SOURCES", "".join([
-            srow(state(bool(miner_log_file)), f"Miner log: {miner_log_file}" if miner_log_file
-                 else "Miner log not found (set the path via the KERYX_MINER_LOG environment variable)"),
-            srow(state(bool(node_log_file)), f"Node log: {node_log_file}" if node_log_file
-                 else "Node log not found (set the path via the KERYX_NODE_LOG environment variable)"),
-            srow(state(price_live, True), f"KRX price live ({price_src}): {price_usd:.6f} USD" + (f" ({price_chg:+.2f} % / 24 h)" if price_chg is not None else "") if price_live
-                 else f"KRX price unavailable – last/default value {price_usd:.6f} USD"),
-            srow(state(fx_live, True), f"{currency} per USD live: {fx_rate:.4f}" if fx_live
-                 else f"Exchange rate unavailable – last/default value {fx_rate:.4f}"),
-            srow(state(bool(gpu), True), "NVIDIA GPU detected" if gpu else "No NVIDIA GPU / pynvml not available"),
-            srow(state(api_wallet is not None, True), f"Wallet balance via API – {wallet_info}" if api_wallet is not None
-                 else f"Wallet API failed (source now: {wallet_src}): {wallet_info}"),
-            srow(state(nd["fresh"], True), f"Node wRPC connected ({NODE_WS_URL}) – {nd['sub_info']}" if nd["fresh"]
-                 else f"Node wRPC unavailable: {nd['error'] or 'no response to getBlockDagInfo'}"
-                      + (f" | last response: {nd['last_raw']}" if nd["connected"] and nd["last_raw"] else "")),
-            (srow("warn", f"Node balance: {nd['balance_error']} (node started with UTXO index?)")
+            srow(state(bool(miner_log_file)), T("Miner log: {p}", p=miner_log_file) if miner_log_file
+                 else T("Miner log not found (set the path via the KERYX_MINER_LOG environment variable)")),
+            srow(state(bool(node_log_file)), T("Node log: {p}", p=node_log_file) if node_log_file
+                 else T("Node log not found (set the path via the KERYX_NODE_LOG environment variable)")),
+            srow(state(price_live, True), T("KRX price live ({src}): {v} USD", src=price_src, v=f"{price_usd:.6f}") + (f" ({price_chg:+.2f} % / 24 h)" if price_chg is not None else "") if price_live
+                 else T("KRX price unavailable – last/default value {v} USD", v=f"{price_usd:.6f}")),
+            srow(state(fx_live, True), T("{c} per USD live: {v}", c=currency, v=f"{fx_rate:.4f}") if fx_live
+                 else T("Exchange rate unavailable – last/default value {v}", v=f"{fx_rate:.4f}")),
+            srow(state(bool(gpu), True), T("NVIDIA GPU detected") if gpu else T("No NVIDIA GPU / pynvml not available")),
+            srow(state(api_wallet is not None, True), T("Wallet balance via API – {i}", i=wallet_info) if api_wallet is not None
+                 else T("Wallet API failed (source now: {s}): {i}", s=T(wallet_src), i=wallet_info)),
+            srow(state(nd["fresh"], True), T("Node wRPC connected ({u}) – {i}", u=NODE_WS_URL, i=nd['sub_info']) if nd["fresh"]
+                 else T("Node wRPC unavailable: {e}", e=nd['error'] or T('no response to getBlockDagInfo'))
+                      + (" | " + T("last response:") + f" {nd['last_raw']}" if nd["connected"] and nd["last_raw"] else "")),
+            (srow("warn", T("Node balance: {e} (node started with UTXO index?)", e=nd['balance_error']))
              if nd["connected"] and nd["balance"] is None and nd["balance_error"] else ""),
             *[srow("warn" if r["newer"] else state(bool(r["rel"] and r["local"]), True),
-                   f'{r["name"]}: local {r["local"] or "unknown (set KERYX_" + r["name"].upper() + "_VERSION)"}'
-                   f' · GitHub {("check off" if r["rel"].get("off") else r["rel"]["tag"] or "no release yet") if r["rel"] else "unavailable"} ({r["repo"]})'
-                   + (" → update available" if r["newer"] else "")) for r in radar],
-            srow("ok", f'Info: original miner <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
-                       f' · Fork releases <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
-            srow(state(prov is not None, True), f"AI providers: {prov['miners']} miners / {prov['slots']} slots (keryx-labs.com)"
-                 if prov else "AI providers: keryx-labs.com/api/v1/ai/providers did not answer"),
-            srow("ok", 'Price data: <a href="https://coinpaprika.com/coin/krx-keryx" target="_blank" rel="noopener">Powered by CoinPaprika</a>', raw=True),
-            srow(state(not recorder.error, True), f"History: {DB_FILE}" if not recorder.error else f"History database error: {recorder.error}"),
-            *([srow(state(pool is not None, True), f"Pool API: {pool_info}")] if pool_mode else []),
-            srow(state(net["connected"], True), "Live stream connected" if net["connected"]
-                 else f"Live stream not connected{': ' + net['error'] if net['error'] else ' (waiting for data)'}"),
-            f'<div class="srow" style="color:#8fb59a">Last update: {now:%H:%M:%S} · Settings (wallet address, goal, reward) '
-            f'are in the start menu (button at the bottom left).</div>',
+                   f'{r["name"]}: {T("local")} {r["local"] or T("unknown (set {v})", v="KERYX_" + r["name"].upper() + "_VERSION")}'
+                   f' · GitHub {(T("check off") if r["rel"].get("off") else r["rel"]["tag"] or T("no release yet")) if r["rel"] else T("unavailable")} ({r["repo"]})'
+                   + (" → " + T("update available") if r["newer"] else "")) for r in radar],
+            srow("ok", f'Info: {esc(T("original miner"))} <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
+                       f' · {esc(T("Fork releases"))} <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
+            srow(state(prov is not None, True), T("AI providers: {m} miners / {s} slots (keryx-labs.com)", m=prov['miners'], s=prov['slots'])
+                 if prov else T("AI providers: keryx-labs.com/api/v1/ai/providers did not answer")),
+            srow("ok", esc(T('Price data')) + ': <a href="https://coinpaprika.com/coin/krx-keryx" target="_blank" rel="noopener">Powered by CoinPaprika</a>', raw=True),
+            srow(state(not recorder.error, True), T("History: {p}", p=DB_FILE) if not recorder.error else T("History database error: {e}", e=recorder.error)),
+            *([srow(state(pool is not None, True), T("Pool API: {i}", i=pool_info))] if pool_mode else []),
+            srow(state(net["connected"], True), T("Live stream connected") if net["connected"]
+                 else T("Live stream not connected") + (': ' + net['error'] if net['error'] else ' (' + T("waiting for data") + ')')),
+            f'<div class="srow" style="color:#8fb59a">{esc(T("Last update: {t}", t=f"{now:%H:%M:%S}"))} · '
+            f'{esc(T("Settings (wallet address, goal, reward) are in the start menu (button at the bottom left)."))}</div>',
         ]))
         def pr(a, b):
             return f"{a}/{b}" if a is not None and b else "–"
@@ -2755,20 +2790,20 @@ def dashboard():
                   card("BLOCKS / SEC.", num(nl["blocks_s"], 1) if nl["blocks_s"] else "–", "", "cube", "Processed, average of the last 10 s"),
                   card("TX / BLOCK (TPB)", num(nl["tpb"], 2) if nl["tpb"] else "–", "", "clock"))
             + '<div style="height:9px"></div>' +
-            cards(card("LAST BLOCK", f'{nl["last_block_age"]:.0f} s ago' if nl["last_block_age"] is not None else "–", "", "clock",
+            cards(card("LAST BLOCK", T("{n} s ago", n=f'{nl["last_block_age"]:.0f}') if nl["last_block_age"] is not None else "–", "", "clock",
                        "Time since the last 'Accepted' line in the log. If it rises above 30 s, the node is stuck."),
                   card("ORPHANS (LOG WINDOW)", str(nl["orphans"]), "", "cube", "Briefly orphaned blocks, normal in small numbers"),
                   card("ADDRESSES / BANNED", f'{nl["addresses"] if nl["addresses"] is not None else "–"} / {nl["banned"] if nl["banned"] is not None else "–"}',
                        "", "chip", "Known peer addresses / banned peers"),
                   card("NETWORK ERRORS", str(nl["net_errors"]), "", "bolt", "Connection drops in the log window, a few are normal"))
-        ) if nl["ok"] else '<div class="srow">Node log not found – set the path via the KERYX_NODE_LOG environment variable.</div>')
+        ) if nl["ok"] else srow("warn", "Node log not found – set the path via the KERYX_NODE_LOG environment variable."))
         w24, w7 = recorder.wallet_stats(wallet_address, 86400), recorder.wallet_stats(wallet_address, 7 * 86400)
 
         def wsub(w):
             if not w:
                 return ""
             return (f"≈ {SYM}{num(abs(w['change']) * fiat_per_krx)}" if w["full"]
-                    else f"since {datetime.fromtimestamp(w['since']):%d.%m. %H:%M}")
+                    else T("since {t}", t=f"{datetime.fromtimestamp(w['since']):%d.%m. %H:%M}"))
         wb = recorder.balance_series(wallet_address, 7 * 86400)
         wb_chart = ""
         if wb:
@@ -2788,29 +2823,27 @@ def dashboard():
                   card("ESTIMATE / DAY", f"{num(krx_day)} <span class=\"u\">KRX</span>", "", "cal",
                        "The forecast from your hashrate, for comparison with the measured change"))
             + wb_chart
-            + '<div class="srow" style="color:#8fb59a">Measured from the wallet balance, stored locally every time it changes. '
-              'Rewards may arrive late (bond/escrow release), so short periods can look off. '
-              'Spending or sending coins lowers the change.</div>')
+            + '<div class="srow" style="color:#8fb59a">' + esc(T("Measured from the wallet balance, stored locally every time it changes. Rewards may arrive late (bond/escrow release), so short periods can look off. Spending or sending coins lowers the change.")) + '</div>')
             if w7 or w24 else
-            '<div class="srow">No balance history yet. It builds up while Streamlit runs and the node or wallet API reports your balance.</div>')
+            srow("ok", "No balance history yet. It builds up while Streamlit runs and the node or wallet API reports your balance."))
         # projection from the MEASURED balance change (not from the hashrate estimate)
         _days = (time.time() - w7["since"]) / 86400 if w7 else 0
         if w7 and _days >= 1 and w7["change"] > 0:
             _per_day = w7["change"] / _days
             _left = max(goal_coins - total_coins, 0)
             _d_left = _left / _per_day if _per_day > 0 else None
-            _eta = "–" if _d_left is None else (f"{num(_d_left, 1)} days" if _d_left < 365 else f"{num(_d_left / 365, 1)} years")
-            _vs = f"{(_per_day / krx_day - 1) * 100:+.0f} % vs. estimate" if krx_day > 0 else ""
+            _eta = "–" if _d_left is None else (T("{n} days", n=num(_d_left, 1)) if _d_left < 365 else T("{n} years", n=num(_d_left / 365, 1)))
+            _vs = T("{p} % vs. estimate", p=f"{(_per_day / krx_day - 1) * 100:+.0f}") if krx_day > 0 else ""
             proj_cards = cards(
-                card("MEASURED / DAY", f"{num(_per_day)} <span class=\"u\">KRX</span>", f"over {num(_days, 1)} days", "coins",
+                card("MEASURED / DAY", f"{num(_per_day)} <span class=\"u\">KRX</span>", T("over {n} days", n=num(_days, 1)), "coins",
                      "Balance change per day since tracking started (max. 7 days). Spending lowers it."),
                 card("≈ 30 DAYS", f"{num(_per_day * 30, 0)} <span class=\"u\">KRX</span>", f"≈ {SYM}{num(_per_day * 30 * fiat_per_krx, 0)}", "cal",
                      "Projection if the rate stays the same. Not a promise: difficulty, price and your uptime change."),
-                card("TIME TO GOAL", _eta, f"{num(goal_coins, 0)} KRX goal", "target", "Based on the measured rate"),
-                card("MEASURED vs ESTIMATE", _vs or "–", f"estimate {num(krx_day)} KRX/day", "gauge",
+                card("TIME TO GOAL", _eta, T("{n} KRX goal", n=num(goal_coins, 0)), "target", "Based on the measured rate"),
+                card("MEASURED vs ESTIMATE", _vs or "–", T("estimate {n} KRX/day", n=num(krx_day)), "gauge",
                      "Compares real earnings with the forecast from your hashrate"))
         else:
-            proj_cards = '<div class="srow">Projection from measured earnings needs at least 1 day of wallet history with a positive change.</div>'
+            proj_cards = srow("ok", "Projection from measured earnings needs at least 1 day of wallet history with a positive change.")
         _tr_row = ""
         if _tr["mhs_pct"] is not None or _tr["temp_delta"] is not None:
             _tr_row = cards(
@@ -2819,7 +2852,7 @@ def dashboard():
                 card("GPU TEMP TREND", f"{_tr['temp_delta']:+.1f} °C" if _tr["temp_delta"] is not None else "–", "per 24 h", "thermo",
                      "Straight line through the last 24 h"))
         else:
-            _tr_row = '<div class="srow">Trends need at least 6 hours of recorded history.</div>'
+            _tr_row = srow("ok", "Trends need at least 6 hours of recorded history.")
         trend_panel = panel("TRENDS & PROJECTION (MEASURED)", proj_cards + '<div style="height:9px"></div>' + _tr_row)
         st.markdown(f'<div class="layout">{prognose}{netz}</div><div style="height:12px"></div>{wallet_hist}'
                     f'<div style="height:12px"></div>{trend_panel}'
@@ -2830,11 +2863,8 @@ def dashboard():
 
 if not load_state().get("privacy_ack"):   # one-time privacy notice on the first start
     with st.container(border=True):
-        st.markdown("**🔒 Privacy in short:** Keryx Node Sentinel runs on your computer – no account, no telemetry, no private keys. "
-                    "It looks up the KRX price, Keryx network data, your wallet balance (sends your wallet address to keryx-labs.com) "
-                    "and new releases on GitHub. You can switch each of these off in the start menu (button at the bottom left). "
-                    "Details: PRIVACY.md in the program folder.")
-        if st.button("Got it"):
+        st.markdown("**🔒 " + T("Privacy in short:") + "** " + T("Keryx Node Sentinel runs on your computer – no account, no telemetry, no private keys. It looks up the KRX price, Keryx network data, your wallet balance (sends your wallet address to keryx-labs.com) and new releases on GitHub. You can switch each of these off in the start menu (button at the bottom left). Details: PRIVACY.md in the program folder."))
+        if st.button(T("Got it")):
             save_state(privacy_ack=True)
             st.rerun()
 
