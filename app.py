@@ -984,7 +984,7 @@ class Recorder:
         end = start + data.rfind(b"\n") + 1          # only complete lines; the rest is read next time
         if end <= start:
             return
-        rows, now, pos = [], time.time(), start
+        rows, now, pos, seen = [], time.time(), start, {}
         for raw in data[:end - start].split(b"\n"):
             line = raw.decode("utf-8", errors="ignore")
             if "OPoI: inference complete" in line:
@@ -996,7 +996,8 @@ class Recorder:
                     except ValueError:
                         ts = None
                 if ts is not None:   # line has its own time -> same key every time it is seen
-                    rows.append((hashlib.sha1(line.encode()).hexdigest(), ts))
+                    n = seen[line] = seen.get(line, -1) + 1   # two identical lines in the same second still count twice
+                    rows.append((hashlib.sha1(f"{line}#{n}".encode()).hexdigest(), ts))
                 elif not first:      # no time in the line: only count lines that are really new
                     rows.append((hashlib.sha1(f"{path}|{size}|{pos}|{line}".encode()).hexdigest(), now))
             pos += len(raw) + 1
