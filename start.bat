@@ -14,6 +14,10 @@ if not exist venv (
 )
 call venv\Scripts\activate.bat
 python -m pip install -q -r requirements.txt
-echo Starting Keryx Node Sentinel - your browser opens at http://localhost:8501
-python -m streamlit run app.py
+echo Starting Keryx Node Sentinel - it opens in its own window. Keep THIS window open; closing it stops the Sentinel
+echo (and with it the history recording and alerts). Set KERYX_BROWSER_TAB=1 to open a normal browser tab instead.
+set "TABARG="
+if "%KERYX_BROWSER_TAB%"=="1" set "TABARG=-Tab"
+start "" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0open_window.ps1" %TABARG%
+python -m streamlit run app.py --server.headless true --server.port 8501
 pause

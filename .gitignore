@@ -3,3 +3,7 @@ keryx_data.db
 __pycache__/
 venv/
 .venv/
+build/
+dist/
+*.spec
+KeryxNodeSentinel-*.zip

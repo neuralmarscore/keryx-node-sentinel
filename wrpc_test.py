@@ -1,3 +1,4 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """Diagnostics for the JSON wRPC connection to the Keryx node.
 Start:  python wrpc_test.py            (or: python wrpc_test.py ws://127.0.0.1:24110)
 Please send back the complete output."""

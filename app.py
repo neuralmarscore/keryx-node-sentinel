@@ -1,3 +1,4 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """Keryx Node Sentinel – dashboard for miners & nodes.
 
 Start:  streamlit run app.py
@@ -6,6 +7,7 @@ Requires: streamlit>=1.37, psutil, nvidia-ml-py (pynvml), websocket-client
 import base64
 import html as htmlmod
 import json
+import math
 import getpass
 import hashlib
 import io
@@ -536,15 +538,17 @@ def local_version(log_path, kind: str, override: str):
     return None
 
 
-APP_VERSION = "0.11.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+# A riddle for people who read code: some doors open with a question mark in the URL,
+# others with a slash and a short word, and the shield on top likes to be hovered.
+APP_VERSION = "0.19.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
 
-def radar_entries(miner_ver: str = ""):
+def radar_entries(miner_ver: str = "", official_miner: bool = False):
     out = []
     for name, repo, log, env in (("Node", NODE_REPO, node_log_file, "KERYX_NODE_VERSION"),
-                                 ("Miner", MINER_REPO, None, "KERYX_MINER_VERSION"),
+                                 ("Miner", UPSTREAM_MINER_REPO if official_miner else MINER_REPO, None, "KERYX_MINER_VERSION"),
                                  ("Sentinel", SENTINEL_REPO, None, "")):
         rel = latest_release(repo)
         # Miner: the log often names the original's base version (e.g. 0.16.9) -> only the manual entry counts.
@@ -568,6 +572,34 @@ def parse_mhs(text: str) -> float:
         return 0.0
     factor = {"": 1e-6, "K": 1e-3, "M": 1.0, "G": 1e3, "T": 1e6}[m.group(2).upper()]
     return float(m.group(1)) * factor
+
+
+MINER_API_DEFAULT = "http://127.0.0.1:4067/mmpos"
+_HASH_UNITS = {"hs": 1e-6, "khs": 1e-3, "mhs": 1.0, "ghs": 1e3}
+
+
+@st.cache_data(ttl=4, show_spinner=False)
+def fetch_miner_api(url: str):
+    """Local miner API in mmpOS format (keryx-miner --api-bind 127.0.0.1:4067).
+    Example: {"busid":[0],"hash":[1718630.4],"units":"hs","air":["3","0","0"],"miner_name":"keryx-miner-supr","miner_version":"0.18.4"}
+    Returns None if the API is off or unreadable, so the dashboard falls back to the log."""
+    if not url:
+        return None
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            d = json.loads(r.read().decode("utf-8", errors="replace"))
+        f = _HASH_UNITS.get(str(d.get("units", "hs")).lower(), 1e-6)
+        hashes = [float(h or 0) * f for h in (d.get("hash") or [])]
+        bus = list(d.get("busid") or [])
+        bus += [None] * (len(hashes) - len(bus))
+        air = [int(float(x)) for x in (d.get("air") or [])[:3]] + [0, 0, 0]
+        return {"per_gpu": [{"busid": b, "mhs": h} for b, h in zip(bus, hashes)],
+                "total_mhs": sum(hashes),
+                "accepted": air[0], "invalid": air[1], "rejected": air[2],   # mmpOS order: accepted, invalid, rejected
+                "name": str(d.get("miner_name") or ""), "version": str(d.get("miner_version") or "").lstrip("vV")}
+    except Exception:
+        return None
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -644,7 +676,11 @@ def gpu_readings():
     """One dict per GPU: index, name, temp, vram_pct, vram_gib, power (W). Broken readings become 0 instead of failing."""
     out = []
     for i, h in enumerate(init_nvml()):
-        d = {"index": i, "name": f"GPU {i}", "temp": 0.0, "vram_pct": 0.0, "vram_gib": 0.0, "power": 0.0}
+        d = {"index": i, "name": f"GPU {i}", "temp": 0.0, "vram_pct": 0.0, "vram_gib": 0.0, "power": 0.0, "bus": None}
+        try:
+            d["bus"] = int(pynvml.nvmlDeviceGetPciInfo(h).bus)
+        except Exception:
+            pass
         try:
             d["name"] = _txt(pynvml.nvmlDeviceGetName(h))
         except Exception:
@@ -867,7 +903,9 @@ def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
 
 
 # --- 6c. HISTORY IN SQLITE (background thread, independent of the browser) ---
-DB_FILE = os.getenv("KERYX_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "keryx_data.db"))
+# Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it to its own folder).
+HOME_DIR = os.getenv("KERYX_HOME") or os.path.dirname(os.path.abspath(__file__))
+DB_FILE = os.getenv("KERYX_DB", os.path.join(HOME_DIR, "keryx_data.db"))
 DB_KEEP_DAYS = 7
 SAMPLE_SEK = 5
 
@@ -972,7 +1010,7 @@ class Recorder:
     def series(self, seconds: int, maxpts: int = 120):
         try:
             with self._conn() as c:
-                rows = c.execute("SELECT ts,temp,vram,ram,bpm,mhs FROM metrics WHERE ts >= ? ORDER BY ts",
+                rows = c.execute("SELECT ts,temp,vram,ram,bpm,mhs,COALESCE(power,0) FROM metrics WHERE ts >= ? ORDER BY ts",
                                  (time.time() - seconds,)).fetchall()
         except Exception:
             return []
@@ -980,8 +1018,28 @@ class Recorder:
             size = len(rows) / maxpts
             rows = [tuple(sum(col) / len(col) for col in zip(*rows[int(i * size):int((i + 1) * size)]))
                     for i in range(maxpts)]
-        return [{"t": datetime.fromtimestamp(r[0]), "temp": r[1], "vram": r[2], "ram": r[3], "bpm": r[4], "mhs": r[5]}
+        return [{"t": datetime.fromtimestamp(r[0]), "temp": r[1], "vram": r[2], "ram": r[3], "bpm": r[4], "mhs": r[5], "power": r[6]}
                 for r in rows]
+
+    def balance_series(self, address: str, seconds: int, points: int = 96):
+        """Balance over time as a step curve on an even time grid: [(datetime, krx)]. Empty if fewer than 2 data points."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, krx FROM balance WHERE addr = ? AND ts >= ? ORDER BY ts",
+                                 (addr_key(address), time.time() - seconds - 86400)).fetchall()
+        except Exception:
+            return []
+        if len(rows) < 2:
+            return []
+        end = time.time()
+        start = max(end - seconds, rows[0][0])
+        out, j = [], 0
+        for k in range(points):
+            t = start + (end - start) * k / (points - 1)
+            while j + 1 < len(rows) and rows[j + 1][0] <= t:
+                j += 1
+            out.append((datetime.fromtimestamp(t), rows[j][1]))
+        return out
 
 
 # --- 6d. WEBHOOK ALERTS (background thread, works without an open browser) ---
@@ -1213,6 +1271,26 @@ div[data-testid="stMetricLabel"] p { color:#dcefe1; letter-spacing:.06em; font-w
 div[data-testid="stMetricValue"] { color:var(--neon); font-weight:700; text-shadow:0 0 8px rgba(61,255,95,.4); }
 @media (max-width:1050px) { .layout, .foot { grid-template-columns:minmax(0,1fr); } .cards, .cards.n3, .cards.n5 { grid-template-columns:repeat(2, minmax(0,1fr)); } .hdr { flex-wrap:wrap; } .brandbox { justify-content:flex-start; } }
 @media (max-width:620px) { .cards, .cards.n3, .cards.n5 { grid-template-columns:minmax(0,1fr); } .netwrap { flex-direction:column; } }
+
+/* ---- OS look: taskbar at the bottom (tabs), tray with clock, window title bars on panels ---- */
+.block-container { padding-bottom:96px; }
+.stTabs { margin-top:2px; }
+.stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { position:fixed; left:0; right:0; bottom:0; z-index:999; gap:8px; height:62px; box-sizing:border-box; align-items:center; padding:0 300px 0 84px; border-bottom:none; border-top:1px solid var(--neon); background:linear-gradient(180deg, rgba(4,26,12,.97), rgba(1,9,4,.99)); box-shadow:0 -8px 32px rgba(61,255,95,.16); overflow-x:auto; }
+.stTabs [role="tablist"]::before { content:""; position:fixed; left:18px; bottom:9px; width:44px; height:44px; border-radius:12px; border:1px solid rgba(61,255,95,.55); background:rgba(61,255,95,.10) var(--logo, none) center/72% no-repeat; box-shadow:0 0 14px rgba(61,255,95,.35); }
+.stTabs [role="tab"] { position:relative; clip-path:none; border-radius:10px; border:1px solid transparent; padding:6px 18px 6px 12px; background:transparent; height:46px; }
+.stTabs [role="tab"]::before { width:26px; height:26px; }
+.stTabs [role="tab"] p { font-size:16px; }
+.stTabs [role="tab"]:hover { background:rgba(61,255,95,.08); border-color:rgba(61,255,95,.25); }
+.stTabs [role="tab"][aria-selected="true"] { background:linear-gradient(180deg, rgba(61,255,95,.22), rgba(61,255,95,.06)); border-color:rgba(61,255,95,.6); box-shadow:0 0 14px rgba(61,255,95,.25); }
+.stTabs [role="tab"][aria-selected="true"]::after { content:""; position:absolute; left:22%; right:22%; bottom:-1px; height:3px; border-radius:3px; background:var(--neon); box-shadow:0 0 8px var(--neon); }
+.tray { position:fixed; right:18px; bottom:9px; z-index:1000; height:44px; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:0 16px; border:1px solid rgba(61,255,95,.40); border-radius:12px; background:rgba(2,16,7,.92); font-weight:700; font-size:15px; letter-spacing:.04em; color:#d3ecd9; white-space:nowrap; }
+.tray .led { width:9px; height:9px; }
+.tray .d { color:var(--mute); font-weight:600; }
+.panel h4 { display:flex; align-items:center; padding-bottom:7px; margin:0 0 10px; border-bottom:1px solid rgba(61,255,95,.20); }
+.panel h4::after { content:""; margin-left:auto; flex:none; width:46px; height:10px; opacity:.9;
+  background:radial-gradient(circle at 5px 5px, #ff4f86 4px, transparent 4.6px), radial-gradient(circle at 23px 5px, #ffc247 4px, transparent 4.6px), radial-gradient(circle at 41px 5px, #3dff5f 4px, transparent 4.6px); }
+[data-testid="stSidebarContent"] { padding-bottom:84px; }
+@media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
 
@@ -1220,6 +1298,8 @@ st.markdown(CSS, unsafe_allow_html=True)
 _dyn = "".join(
     f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{uri}"); }}'
     for i, n in enumerate(("tab_k", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
+if (_logo := asset_uri("logo")):
+    _dyn += f':root {{ --logo:url("{_logo}"); }}'
 if (_globe := asset_uri("globe")):
     _dyn += (f'.brandp > .in {{ background-image:url("{_globe}"), '
              'linear-gradient(180deg, rgba(5,32,15,.93), rgba(2,14,7,.95)); }')
@@ -1227,7 +1307,7 @@ if _dyn:
     st.markdown(f"<style>{_dyn}</style>", unsafe_allow_html=True)
 
 # --- Saved settings (address, manual value) ---
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sentinel_state.json")
+STATE_FILE = os.path.join(HOME_DIR, "sentinel_state.json")
 
 
 def load_state() -> dict:
@@ -1364,8 +1444,11 @@ with st.sidebar:
                              step=0.0001, format="%.4f")
     wallet_address = st.text_input(
         "Wallet address", value=load_state().get("address", WALLET_ADDRESS),
-        help="Starts with keryx: – the balance is fetched from the blockchain API for it.",
+        help="Starts with keryx: – the balance is fetched from the blockchain API for it. "
+             "A pool login like keryx:ADDRESS.rig01 also works – the worker name is ignored.",
     ).strip()
+    if wallet_address.startswith("keryx:") and "." in wallet_address:   # pool login "address.worker"
+        wallet_address = wallet_address.split(".", 1)[0]
     if wallet_address and not wallet_address.startswith("keryx:"):
         st.warning("Address should start with “keryx:”.")
     manual_wallet = st.number_input(
@@ -1383,11 +1466,23 @@ with st.sidebar:
                                  help="JSON URL of your pool for your wallet, {address} is replaced. "
                                       "Recognized e.g.: pending/unpaid, paid, hashrate.").strip()
         pool_fee = st.number_input("Pool fee (%)", min_value=0.0, max_value=100.0,
-                                   value=float(_st.get("pool_fee", 0.0)), step=0.1)
+                                   value=float(_st.get("pool_fee", 0.0)), step=0.1,
+                                   help="Suprnova (krx.suprnova.cc) charges 1 %.")
+    miner_build = st.radio("Miner build", ["Suprnova fork (keryx-miner-supr)", "Official (keryx-miner)"],
+                           index=1 if _st.get("miner_build") == "official" else 0,
+                           help="The two builds have different version numbers (fork 0.18.x, official 0.6.x). "
+                                "Pick yours so the update check and the diagnosis compare against the right releases.")
+    official_miner = miner_build.startswith("Official")
     miner_version = st.text_input(
-        "Miner version (local)", value=_st.get("miner_version", os.getenv("KERYX_MINER_VERSION", "0.18.4")),
-        help="Version of your keryx-miner-supr (e.g. 0.18.4). The update banner only appears if GitHub has a higher version.",
+        "Miner version (local)", value=_st.get("miner_version", os.getenv("KERYX_MINER_VERSION", "0.6.3" if official_miner else "0.18.4")),
+        help="Version of your miner (e.g. 0.18.4 for the fork, 0.6.3 for the official build). "
+             "The update banner only appears if GitHub has a higher version.",
     ).strip().lstrip("vV")
+    with st.expander("⛏ Advanced: miner API (optional)"):
+        st.caption("Start the miner with --api-bind 127.0.0.1:4067 to get live hashrate per GPU. "
+                   "If the API does not answer, the values come from the log as before.")
+        miner_api = st.text_input("Miner API URL", value=_st.get("miner_api", MINER_API_DEFAULT),
+                                  help="mmpOS-format JSON of keryx-miner. Leave empty to disable.").strip()
     st.session_state.setdefault("currency", _st.get("currency", "USD") if _st.get("currency", "USD") in CURRENCIES else "USD")
     currency = st.selectbox("Currency", list(CURRENCIES), key="currency",
                             help="Currency for balances and earnings. The KRX price is quoted in USD and converted.")
@@ -1417,12 +1512,35 @@ with st.sidebar:
                                placeholder="https://…").strip()
         ai_token = st.text_input("Bearer token (optional)", type="password",
                                  help="Not saved to disk – you have to enter it again after a restart.")
-        ai_body = st.text_area("Request body (JSON template)",
-                               value=_st.get("ai_body", AI_BODY_DEFAULT), height=110,
-                               help="Placeholders {question}, {tier} and {context} are replaced in all string values.")
+        ai_fmt = st.radio("Request format", ["OpenAI-compatible", "Custom JSON"], horizontal=True,
+                          index=1 if _st.get("ai_fmt") == "custom" else 0,
+                          help="OpenAI-compatible fits a local keryx-gateway (…/v1/chat/completions). Use Custom for anything else.")
+        if ai_fmt == "OpenAI-compatible":
+            ai_model = st.text_input("Model name", value=_st.get("ai_model", "keryx"),
+                                     help="Sent as the “model” field. Ask the gateway's docs which names it accepts.")
+            ai_body = json.dumps({"model": ai_model, "messages": [{"role": "user", "content": "{question}"}]})
+        else:
+            ai_model = _st.get("ai_model", "keryx")
+            ai_body = st.text_area("Request body (JSON template)",
+                                   value=_st.get("ai_body", AI_BODY_DEFAULT), height=110,
+                                   help="Placeholders {question}, {tier} and {context} are replaced in all string values.")
+    ai_url_call = ai_url
+    if ai_fmt == "OpenAI-compatible" and ai_url and not ai_url.rstrip("/").endswith("/chat/completions"):
+        ai_url_call = ai_url.rstrip("/") + ("/chat/completions" if ai_url.rstrip("/").endswith("/v1") else "/v1/chat/completions")
+    with st.expander("🩺 Diagnosis AI (optional)"):
+        st.caption("The rule-based diagnosis always runs. This optionally lets a language model explain it in plain words. "
+                   "Default is a local Ollama – the data (anonymized) never leaves your PC. "
+                   "Note: a model on the mining GPU competes with the miner; use the CPU or another PC if the hashrate drops.")
+        llm_url = st.text_input("Endpoint (OpenAI-compatible)", value=_st.get("llm_url", "http://localhost:11434"))
+        llm_model = st.text_input("Model", value=_st.get("llm_model", "qwen3:8b"),
+                                  help="Any model you have pulled, e.g. qwen3:8b, llama3.1:8b. 7–14 B parameters give useful answers.")
+        llm_token = st.text_input("API key (only for cloud services)", type="password",
+                                  help="Not saved to disk. If you use a cloud endpoint, the anonymized facts are sent to that provider.")
+    save_state(llm_url=llm_url, llm_model=llm_model, miner_build="official" if official_miner else "fork")
     save_state(address=wallet_address, manual_wallet=manual_wallet, mode=mode,
-               pool_api=pool_api, pool_fee=pool_fee, miner_version=miner_version,
-               ai_url=ai_url, ai_body=ai_body, currency=currency,
+               pool_api=pool_api, pool_fee=pool_fee, miner_version=miner_version, miner_api=miner_api,
+               ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
+               ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, currency=currency,
                webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price)
     hist_label = st.radio("History (charts)", ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help="Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser).")
@@ -1441,7 +1559,8 @@ node.set_address(wallet_address)
 
 def _sample_metrics():
     tot = gpu_totals(gpu_readings()) or (0.0, 0.0, 0.0)
-    mhs = parse_mhs(get_miner_stats(miner_log_file)["hashrate"])
+    api = fetch_miner_api(miner_api)
+    mhs = api["total_mhs"] if api else parse_mhs(get_miner_stats(miner_log_file)["hashrate"])
     return tot[0], tot[1], psutil.virtual_memory().percent, feed.snapshot()["bps"] * 60, mhs, tot[2]
 
 
@@ -1568,6 +1687,205 @@ with st.sidebar:
         with st.expander("Preview: report.json"):
             st.code(st.session_state["export"][1], language="json")
 
+# --- 8c. DIAGNOSIS (rules always; optional local LLM only explains the facts) ---
+def linfit(xs, ys):
+    """Least squares line through (xs, ys). Returns (slope, intercept) or None if it cannot be fitted."""
+    n = len(xs)
+    if n < 3:
+        return None
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx <= 0:
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    return slope, my - slope * mx
+
+
+def trends(series):
+    """Trends of the last ~24 h from Recorder.series. Hashrate: % change over 24 h (only samples with hashrate).
+    Temperature: change in degrees over 24 h. Needs at least 6 h of data, otherwise the values are None."""
+    out = {"mhs_pct": None, "temp_delta": None, "hours": 0.0}
+    if len(series) < 3:
+        return out
+    t0 = series[0]["t"].timestamp()
+    hours = (series[-1]["t"].timestamp() - t0) / 3600
+    out["hours"] = hours
+    if hours < 6:
+        return out
+    day = lambda h: (h["t"].timestamp() - t0) / 86400  # noqa: E731
+    pts = [(day(h), h["mhs"]) for h in series if (h["mhs"] or 0) > 0.05]
+    fit = linfit([x for x, _ in pts], [y for _, y in pts]) if len(pts) >= 6 else None
+    if fit and fit[1] > 0.05:
+        out["mhs_pct"] = fit[0] * 1.0 / fit[1] * 100          # slope per day relative to the start value = % per 24 h
+    pts = [(day(h), h["temp"]) for h in series if (h["temp"] or 0) > 0]
+    fit = linfit([x for x, _ in pts], [y for _, y in pts]) if len(pts) >= 6 else None
+    if fit:
+        out["temp_delta"] = fit[0]                              # degrees per 24 h
+    return out
+
+
+def diagnose(f: dict):
+    """Rule-based findings from a facts dict. Returns a list of (level, title, detail); level is bad | warn | info."""
+    out = []
+    add = lambda lvl, t, d: out.append((lvl, t, d))  # noqa: E731
+    if f.get("miner_down"):
+        add("bad", "Miner is not running", "No miner process and the miner log has not changed for several minutes. Check the miner window for errors and restart it.")
+    if f.get("node_down"):
+        add("bad", "Node is not running", "No wRPC answer, no node process and an old log. Start the node; the miner needs it.")
+    elif f.get("node_fresh") is False:
+        add("warn", "Node not reachable via wRPC", "The node process seems to run, but the dashboard gets no answer on the wRPC port. Check the node's wRPC settings (default port 24110).")
+    t = f.get("gpu_temp") or 0
+    if t >= 85:
+        add("bad", f"GPU is very hot ({t:.0f} °C)", "Clean the dust filter, raise the fan curve or lower the power limit. Sustained heat above ~85 °C throttles the card and shortens its life.")
+    elif t >= 80:
+        add("warn", f"GPU is warm ({t:.0f} °C)", "Still OK, but little headroom. A slightly lower power limit often costs almost no hashrate.")
+    if f.get("vram_pct", 0) >= 95:
+        add("warn", "VRAM almost full", "Other programs on the GPU can make mining or AI inference unstable. Close games, browsers with GPU acceleration, etc.")
+    now, base, nb = f.get("mhs_10m"), f.get("mhs_24h"), f.get("mhs_24h_samples", 0)
+    if not f.get("miner_down"):
+        if f.get("mhs_now") == 0 and f.get("miner_log_ok"):
+            add("warn", "Hashrate reads 0", "The miner process runs, but the log shows no hashrate. After a start it downloads its AI model first "
+                        "(minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node.")
+        elif now is not None and base and nb >= 720 and base > 0.05:
+            drop = (1 - now / base) * 100
+            if drop >= 30:
+                add("bad", f"Hashrate dropped {drop:.0f} %", f"{now:.2f} MH/s over the last 10 min vs. {base:.2f} MH/s usual. Typical causes: GPU throttling, another program using the GPU, node problems or a driver issue.")
+            elif drop >= 15:
+                add("warn", f"Hashrate is {drop:.0f} % below normal", f"{now:.2f} MH/s now vs. {base:.2f} MH/s usual. Watch temperature and other GPU load.")
+    op, om, ip, im = f.get("out_peers"), f.get("out_max"), f.get("in_peers"), f.get("in_max")
+    if op is not None and om:
+        if op == 0:
+            add("bad", "Node has no peers", "Without peers the node cannot sync. Check your internet connection, firewall and that the node was started with its normal settings.")
+        elif op < om * 0.5:
+            add("warn", f"Few outbound peers ({op}/{om})", "The node finds fewer peers than usual. Often temporary; if it stays, check firewall/router and restart the node.")
+    if ip is not None and im and ip == 0:
+        add("info", "No inbound peers", "Normal behind a home router (NAT). Only if you want to help the network: forward the node's P2P port to this PC.")
+    if (f.get("orphans") or 0) >= 5:
+        add("warn", f"{f['orphans']} orphaned blocks in the node log", "Orphans can point to high latency or an out-of-sync node. A few are normal.")
+    if (f.get("net_errors") or 0) >= 20:
+        add("warn", f"{f['net_errors']} network errors in the node log", "Frequent connection errors: check your internet connection and any VPN or firewall.")
+    age = f.get("last_block_age")
+    if age is not None and not f.get("node_down"):
+        if age > 600:
+            add("bad", f"No new block for {age / 60:.0f} min", "The node is probably stuck or disconnected. Restart it and check the peers.")
+        elif age > 120:
+            add("warn", f"Last block {age:.0f} s ago", "The node is receiving blocks slowly. Watch the peers.")
+    if f.get("pool_mode"):
+        ok_, bad_ = f.get("shares_ok", 0), f.get("shares_bad", 0)
+        if ok_ + bad_ >= 20:
+            rate = 100 * bad_ / (ok_ + bad_)
+            if rate >= 10:
+                add("bad", f"High reject rate ({rate:.1f} %)", "Many rejected/stale shares: check the connection to the pool, latency, and whether the miner is overloaded.")
+            elif rate >= 5:
+                add("warn", f"Reject rate {rate:.1f} %", "A bit high. Stale shares grow with latency; try a closer pool server.")
+    tp = f.get("trend_mhs_pct")
+    if tp is not None and tp <= -10 and not f.get("miner_down"):
+        add("warn", f"Hashrate trend: {tp:.0f} % per day", "The hashrate is slowly sinking over the last day. Typical causes: rising GPU temperature (throttling), "
+                    "dust, another program using the GPU, or a driver issue.")
+    td = f.get("trend_temp")
+    if td is not None and td >= 4 and (f.get("gpu_temp") or 0) >= 65:
+        add("warn", f"GPU temperature is creeping up (+{td:.0f} °C per day)", "Check fans and dust filter and the room temperature before it reaches the throttling range.")
+    for name in f.get("updates") or []:
+        add("info", f"Update available: {name}", "See the update banner at the top of the dashboard.")
+    mv = f.get("miner_version")
+    need = (0, 6, 3) if f.get("official_miner") else (0, 18, 0)
+    if mv and mv < need:
+        add("bad", "Miner version too old", "Since the H18 hard fork you need "
+            + ("the official keryx-miner v0.6.3 or newer" if f.get("official_miner") else "keryx-miner-supr v0.18.0 or newer")
+            + ". Older miners produce invalid work. Update the miner.")
+    if f.get("recorder_error"):
+        add("warn", "History database problem", "The history could not be written: " + str(f["recorder_error"])[:120])
+    if not f.get("have_gpu"):
+        add("info", "No NVIDIA GPU detected", "GPU temperature, VRAM, power and efficiency are not available. Everything else works.")
+    return out
+
+
+@st.cache_data(ttl=15, show_spinner=False)
+def llm_reachable(url: str) -> bool:
+    """True if something answers at the endpoint (any HTTP answer counts, also 401/404)."""
+    url = (url or "").strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        return False
+    base = url.split("/v1/")[0] if "/v1/" in url else url
+    try:
+        urllib.request.urlopen(urllib.request.Request(base + "/v1/models", headers={"User-Agent": "KeryxSentinel"}), timeout=2).read(64)
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
+LLM_SYSTEM = ("You are a support assistant for Keryx (KRX) miners. You get a list of measured facts and the findings of a rule-based check "
+              "from a dashboard. Explain in plain English what is probably going on and what the user should do first. "
+              "Use ONLY the facts given; never invent numbers, ports or settings. If something is unclear, say what to check. "
+              "You also get a history table of the last 24 hours (2-hour averages) and the wallet balance change. "
+              "Use it to answer questions about trends, and say so if the data cannot answer the question (e.g. history is still short). "
+              "Be short: at most 6 bullet points, most important first. If there are no problems, say so in one sentence.")
+
+
+def history_text(series, w24=None, w7=None) -> str:
+    """Compact text table of the history (list of dicts from Recorder.series) plus the wallet change."""
+    if not series:
+        return "History: none recorded yet."
+    out = ["History of the last 24 h (2-hour averages; time, MH/s, GPU temp C, power W):"]
+    for h in series:
+        out.append(f"- {h['t']:%H:%M}  {h['mhs'] or 0:.2f}  {h['temp']:.0f}  {h.get('power') or 0:.0f}")
+    mh = [h["mhs"] or 0 for h in series]
+    out.append(f"MH/s min/avg/max: {min(mh):.2f} / {sum(mh) / len(mh):.2f} / {max(mh):.2f}")
+    if w24:
+        out.append(f"Wallet change 24 h: {w24['change']:+,.2f} KRX" + ("" if w24["full"] else " (tracking started later)"))
+    if w7:
+        out.append(f"Wallet change 7 d: {w7['change']:+,.2f} KRX" + ("" if w7["full"] else " (tracking started later)"))
+    return "\n".join(out)
+
+
+def facts_text(f: dict, findings, extra_terms=()) -> str:
+    keys = ["miner_down", "node_down", "node_fresh", "gpu_temp", "vram_pct", "power_w", "mhs_now", "mhs_10m", "mhs_24h",
+            "out_peers", "out_max", "in_peers", "in_max", "orphans", "net_errors", "last_block_age", "blocks_s",
+            "shares_ok", "shares_bad", "pool_mode", "gpu_count"]
+    lines = [f"{k}: {f[k]}" for k in keys if f.get(k) is not None]
+    if f.get("trend_mhs_pct") is not None:
+        lines.append(f"Hashrate trend over 24 h: {f['trend_mhs_pct']:+.1f} %")
+    if f.get("trend_temp") is not None:
+        lines.append(f"GPU temperature trend over 24 h: {f['trend_temp']:+.1f} C")
+    if f.get("history_text"):
+        lines.append(f["history_text"])
+    lines.append("Rule-based findings:")
+    lines += [f"- [{lvl}] {t}: {d}" for lvl, t, d in findings] or ["- none"]
+    return anonymize("\n".join(lines), extra_terms)
+
+
+def llm_explain(url: str, model: str, token: str, facts: str, question: str = ""):
+    """Calls an OpenAI-compatible chat endpoint (Ollama, LM Studio, llama.cpp, cloud). Returns dict(answer | error)."""
+    url = (url or "").strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        return {"error": "URL must start with http:// or https://"}
+    if not url.endswith("/chat/completions"):
+        url += "/v1/chat/completions"
+    msgs = [{"role": "system", "content": LLM_SYSTEM},
+            {"role": "user", "content": "Facts:\n" + facts + ("\n\nUser question: " + question[:500] if question else "")}]
+    headers = {"Content-Type": "application/json", "User-Agent": "KeryxSentinel"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        req = urllib.request.Request(url, headers=headers, method="POST",
+                                     data=json.dumps({"model": model, "messages": msgs, "stream": False, "temperature": 0.2}).encode())
+        with urllib.request.urlopen(req, timeout=240) as r:
+            d = json.loads(r.read().decode("utf-8", errors="replace"))
+        txt = d["choices"][0]["message"]["content"]
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")[:200]
+        hint = f" – is the model installed? Try: ollama pull {model}" if e.code == 404 else ""
+        return {"error": f"HTTP {e.code}{hint} {body}"}
+    except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+        return {"error": f"Cannot reach {url} ({type(e).__name__}). Is Ollama running? (start it, then: ollama pull {model})"}
+    except (KeyError, IndexError, TypeError, json.JSONDecodeError):
+        return {"error": "Unexpected answer format (expected an OpenAI-compatible /v1/chat/completions response)."}
+    txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip()   # reasoning models (e.g. Qwen3) add this
+    return {"answer": txt or "(empty answer)"}
+
+
 # --- 9. DARSTELLUNG: Bausteine ---
 NEON, BLUE, PINK = "#3dff5f", "#2db6ff", "#ff4f86"
 
@@ -1657,7 +1975,7 @@ def nice_ymax(vmax: float) -> float:
     return float(int(target / 1000 + 1) * 1000)
 
 
-def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: int = 118) -> str:
+def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: int = 118, ymin: float = 0.0, nd: int = 0) -> str:
     """series: [(name, color, [values])]; xlabels: [(anteil 0..1, text)]"""
     pl, pr, pt, pb = 46, 12, 12, 30
     iw, ih = w - pl - pr, h - pt - pb
@@ -1665,7 +1983,7 @@ def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: in
     for i in range(yticks + 1):
         y = pt + ih - ih * i / yticks
         out.append(f'<line class="grid" x1="{pl}" y1="{y:.1f}" x2="{w - pr}" y2="{y:.1f}"/>')
-        out.append(f'<text x="{pl - 8}" y="{y + 4:.1f}" text-anchor="end">{ymax * i / yticks:.0f}</text>')
+        out.append(f'<text x="{pl - 8}" y="{y + 4:.1f}" text-anchor="end">{ymin + (ymax - ymin) * i / yticks:.{nd}f}</text>')
     for frac, _t in xlabels:
         x = pl + iw * frac
         out.append(f'<line class="grid" x1="{x:.1f}" y1="{pt}" x2="{x:.1f}" y2="{pt + ih}"/>')
@@ -1674,7 +1992,7 @@ def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: in
         if n < 2:
             continue
         pts = " ".join(
-            f"{pl + iw * i / (n - 1):.1f},{pt + ih - min(max(v, 0), ymax) / ymax * ih:.1f}"
+            f"{pl + iw * i / (n - 1):.1f},{pt + ih - (min(max(v, ymin), ymax) - ymin) / (ymax - ymin) * ih:.1f}"
             for i, v in enumerate(vals))
         out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.2" '
                    f'stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 3px {color})"/>')
@@ -1704,7 +2022,7 @@ def legend(items) -> str:
 
 
 SHIELD = ('<svg class="logo" viewBox="0 0 64 72" fill="none" stroke="#3dff5f" stroke-width="3" '
-          'stroke-linejoin="round" stroke-linecap="round"><path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z"/>'
+          'stroke-linejoin="round" stroke-linecap="round"><title>psst… some URLs have secrets</title><path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z"/>'
           '<path d="M22 20v32M22 37l20-17M27 35l16 17"/></svg>')
 
 
@@ -1713,14 +2031,24 @@ def header_html(active: bool, now: datetime) -> str:
     text = "System active" if active else "Limited"
     bars = "".join(f'<i style="height:{h}px"></i>' for h in (8, 14, 21, 28))
     logo_uri = asset_uri("logo")
-    logo = f'<img class="logo" src="{logo_uri}" alt="">' if logo_uri else SHIELD
+    logo = f'<img class="logo" src="{logo_uri}" alt="" title="psst… some URLs have secrets">' if logo_uri else SHIELD
     return (f'<div class="pw"><div class="panel hdrp"><div class="in"><div class="hdr"><div class="brand">{logo}<div><h1>KERYX NODE SENTINEL</h1>'
             f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div>'
             f'<div class="pill"><span class="led{led}"></span><span>{text}</span><span class="sep">|</span>'
-            f'<span>{now:%H:%M:%S}</span><div class="bars">{bars}</div></div></div></div></div></div>')
+            f'<span>{now:%H:%M:%S}</span><div class="bars">{bars}</div></div></div></div></div></div>'
+            f'<div class="tray"><span class="led{led}"></span><span>{text}</span>'
+            f'<span class="d">{now:%a %d.%m.%Y}</span><span>{now:%H:%M}</span></div>')
 
 
 # --- 10. LIVE DASHBOARD (refreshes itself, does not block the app) ---
+def _egg_command():
+    """Handles the hidden /egg and /egg off commands before the page is drawn (no extra rerun needed)."""
+    v = st.session_state.get("diag_q", "").strip().lower()
+    if v in ("/egg", "/egg off"):
+        st.session_state["egg_on"] = v == "/egg"
+        st.session_state["diag_q"] = ""
+
+
 @st.fragment(run_every=REFRESH_SEK)
 def dashboard():
     now = datetime.now()
@@ -1730,6 +2058,8 @@ def dashboard():
     gpu_temp, vram_pct, power = gpu if gpu else (0, 0.0, 0.0)
     ram_pct = psutil.virtual_memory().percent
     m = get_miner_stats(miner_log_file)
+    mapi = fetch_miner_api(miner_api)
+    miner_ver = mapi["version"] if mapi and mapi["version"] else miner_version   # the API knows the real version
 
     price_raw, price_src, price_chg = fetch_krx_quote()
     price_ok = bool(price_src)
@@ -1758,7 +2088,7 @@ def dashboard():
     blocks_per_day = 86400 / m["sec_per_block"] if m["sec_per_block"] > 0 else 0.0
     krx_day = blocks_per_day * reward
     pool_mode = mode == "Pool"
-    my_mhs = parse_mhs(m["hashrate"])
+    my_mhs = mapi["total_mhs"] if mapi else parse_mhs(m["hashrate"])
     dv = nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"]
     net_mhs = dv * 2 * net["bps"] / 1e6 if dv and net["bps"] else 0.0
     share = my_mhs / net_mhs if my_mhs and net_mhs else 0.0
@@ -1798,8 +2128,38 @@ def dashboard():
                               "estimate minus power", "coins", "Estimated earnings per day minus GPU power cost."))
 
     st.markdown(header_html(nd["fresh"] or net["connected"], now), unsafe_allow_html=True)
-    radar = radar_entries(miner_version)
+    _egg_slot = st.container()   # always present, so the page layout never shifts when the egg toggles
+    if st.session_state.get("egg_on") or st.query_params.get("egg") is not None:
+        _f = ["Blocks are found one hash at a time.", "A GPU that holds a whole model in VRAM is a proud GPU.",
+              "Hashrate goes up, electricity bill goes up – the circle of mining.", "The best optimization is a clean dust filter.",
+              "Every answer is a public on-chain transaction from a proven model.", "Patience is a proof-of-work too.",
+              "Today's forecast: 100 % chance of blocks (somewhere).", "Keep calm and keep mining."]
+        _who = SENTINEL_REPO.split("/")[0]
+        _egg_slot.markdown('<div class="alert" style="border-color:var(--neon);background:linear-gradient(180deg,rgba(61,255,95,.14),rgba(2,14,7,.9));'
+                    'box-shadow:0 0 22px rgba(61,255,95,.3)"><h4 style="color:var(--neon)">// EASTER EGG</h4>'
+                    '<div style="font-family:Orbitron,sans-serif;font-size:26px;letter-spacing:.2em;color:var(--neon);text-shadow:0 0 12px var(--neon);margin:2px 0 8px">⛏ K R X ⛏</div>'
+                    f'{esc(_f[int(time.time() // 10) % len(_f)])}<br><span style="color:var(--mute)">'
+                    f'Keryx Node Sentinel v{esc(APP_VERSION)} · made by RaRan88 (GitHub: {esc(_who)}) with too much coffee ☕</span></div>', unsafe_allow_html=True)
+    radar = radar_entries(miner_ver, official_miner)
     news = [r for r in radar if r["newer"]]
+    _keys = {k for k, _ in health_items(nd["fresh"], gpu_temp, bool(gpu))}
+    _m10, _, _ = recorder.averages(600)
+    _m24, _, _n24 = recorder.averages(86400, offset=600)
+    _tr = trends(recorder.series(86400, 288))
+    facts = {"miner_down": "miner" in _keys, "node_down": "node" in _keys, "node_fresh": nd["fresh"],
+             "gpu_temp": gpu_temp if gpu else None, "vram_pct": round(vram_pct, 1) if gpu else 0, "power_w": round(power) if gpu else None,
+             "have_gpu": bool(gpu), "gpu_count": len(gpus), "mhs_now": round(my_mhs, 3), "miner_log_ok": m["ok"],
+             "mhs_10m": round(_m10, 3) if _m10 is not None else None, "mhs_24h": round(_m24, 3) if _m24 else None, "mhs_24h_samples": _n24,
+             "out_peers": nl["out_peers"], "out_max": nl["out_max"], "in_peers": nl["in_peers"], "in_max": nl["in_max"],
+             "orphans": nl["orphans"], "net_errors": nl["net_errors"], "last_block_age": nl["last_block_age"],
+             "blocks_s": round(nl["blocks_s"], 2) if nl["blocks_s"] else None,
+             "pool_mode": pool_mode, "shares_ok": m["shares_ok"], "shares_bad": m["shares_bad"],
+             "updates": [r["name"] for r in news], "recorder_error": recorder.error,
+             "miner_version": parse_ver(miner_ver), "miner_api": bool(mapi), "official_miner": official_miner,
+             "trend_mhs_pct": _tr["mhs_pct"], "trend_temp": _tr["temp_delta"],
+             "history_text": history_text(recorder.series(86400, 12), recorder.wallet_stats(wallet_address, 86400),
+                                          recorder.wallet_stats(wallet_address, 7 * 86400))}
+    findings = diagnose(facts)
     if news:
         lines = "<br>".join(
             f'{esc(r["name"])}: local v{esc(r["local"])} → new {esc(r["rel"]["tag"])}'
@@ -1816,6 +2176,8 @@ def dashboard():
         hr_val = hr_parts[0] if hr_parts and hr_parts[0] != "–" else "–"
         hr_unit = " ".join(hr_parts[1:]).replace("Mhash/s", "MH/s").replace("mhash/s", "MH/s")
         hr_html = f'{esc(hr_val)} <span class="u">{esc(hr_unit)}</span>' if hr_unit else esc(hr_val)
+        if mapi:
+            hr_html = f'{num(mapi["total_mhs"], 3)} <span class="u">MH/s</span>'
         blk_min = 60 / m["sec_per_block"] if m["sec_per_block"] > 0 else None
 
         p_net = panel("NETWORK &amp; WALLET", cards(
@@ -1848,7 +2210,8 @@ def dashboard():
             + (f'<div style="height:9px"></div>{cards(*eff_cards)}' if eff_cards else ""))
 
         p_miner = panel("MINER STATISTICS", cards(
-            card("HASHRATE", hr_html, "", "pick"),
+            card("HASHRATE", hr_html, "live (miner API)" if mapi else "", "pick",
+                 "From the miner API" if mapi else "From the miner log"),
             *((card("SHARES (LOG)", str(m["shares_ok"]), f'{m["shares_bad"]} rejected', "cube",
                     "Accepted shares in the log window read"),
                card("REJECT-RATE", f"{num(100 * m['shares_bad'] / max(m['shares_ok'] + m['shares_bad'], 1), 1)} %", "", "clock",
@@ -1889,15 +2252,44 @@ def dashboard():
                       '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
                       '</div></div></div></section></div>')
 
+        def _nice(v):  # chart ceiling with ~20 % headroom, in sensible steps
+            v = max(v * 1.2, 0.5)
+            mag = 10 ** math.floor(math.log10(v))
+            return next(m_ * mag for m_ in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if m_ * mag >= v)
+        hp_note = '<div class="srow" style="color:#8fb59a">Recorded every 5 s while Streamlit runs. Averaged over the selected history range.</div>'
+        hp_panel = '<div style="height:12px"></div><div class="layout">'
+        hr_vals = [h["mhs"] or 0.0 for h in hist]
+        pw_vals = [h.get("power") or 0.0 for h in hist]
+        hp_panel += panel("HASHRATE (MH/S)", legend([("MH/s", NEON)]) + (
+            svg_chart([("MH/s", NEON, hr_vals)], _nice(max(hr_vals)), time_labels(hist), nd=1) if len(hist) > 1 and max(hr_vals) > 0
+            else '<div class="srow">Not enough data yet.</div>'))
+        hp_panel += panel("POWER DRAW (W)", legend([("Watt", BLUE)]) + (
+            svg_chart([("W", BLUE, pw_vals)], _nice(max(pw_vals)), time_labels(hist)) if len(hist) > 1 and max(pw_vals) > 0
+            else '<div class="srow">No power data (NVIDIA GPU needed) or not enough history yet.</div>'))
+        hp_panel += "</div>"
+
         gpu_table = ""
-        if len(gpus) > 1:
-            gpu_table = ('<div style="height:12px"></div>' + panel(f"GPUS ({len(gpus)})", html_table(
-                ["#", "GPU", "Temp", "VRAM", "Power"],
-                [[g["index"], g["name"].replace("NVIDIA GeForce ", ""), f'{g["temp"]:.0f} °C',
-                  f'{g["vram_pct"]:.0f} % of {g["vram_gib"]:.0f} GiB', f'{g["power"]:.0f} W'] for g in gpus])
+        api_gpus = mapi["per_gpu"] if mapi else []
+        if len(gpus) > 1 or len(api_gpus) > 1:
+            rows, used = [], set()
+            for g in gpus:   # match miner API entries to NVML cards by PCI bus, else by order
+                a = next((k for k, x in enumerate(api_gpus) if k not in used and x["busid"] is not None and x["busid"] == g["bus"]), None)
+                if a is None and len(api_gpus) == len(gpus) and g["index"] not in used:
+                    a = g["index"]
+                if a is not None:
+                    used.add(a)
+                rows.append([g["index"], g["name"].replace("NVIDIA GeForce ", ""),
+                             f'{num(api_gpus[a]["mhs"], 3)} MH/s' if a is not None else "–", f'{g["temp"]:.0f} °C',
+                             f'{g["vram_pct"]:.0f} % of {g["vram_gib"]:.0f} GiB', f'{g["power"]:.0f} W'])
+            for k, x in enumerate(api_gpus):   # cards the miner uses but NVML does not see (e.g. AMD)
+                if k not in used:
+                    rows.append([k, f'Bus {x["busid"]}' if x["busid"] is not None else f"GPU {k}", f'{num(x["mhs"], 3)} MH/s', "n/a", "n/a", "n/a"])
+            gpu_table = ('<div style="height:12px"></div>' + panel(f"GPUS ({len(rows)})", html_table(
+                ["#", "GPU", "Hashrate", "Temp", "VRAM", "Power"], rows)
                 + '<div class="srow" style="color:#8fb59a">The cards above show the hottest GPU, average VRAM and total power. '
-                  'The miner log has one hashrate for the whole miner, so efficiency is calculated for all GPUs together.</div>'))
-        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{gpu_table}'
+                  + ('Hashrate per GPU comes from the miner API.</div>' if mapi else
+                     'Hashrate per GPU needs the miner API (start the miner with --api-bind 127.0.0.1:4067).</div>')))
+        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{hp_panel}{gpu_table}'
                     f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab 2: KI & Inference ----------
@@ -1917,8 +2309,18 @@ def dashboard():
             [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %", f"{t[5]:.2f} KRX + 0.3 fee"] for t in INFERENCE_TIERS],
             highlight=next((i for i, t in enumerate(INFERENCE_TIERS) if my_tier and t[0] == my_tier[0]), None)),
             unsafe_allow_html=True)
-        st.caption("Source: keryx-labs.com (as of integration). New identities get only the "
-                   "tier 0 rate (45 %) for about 14 h.")
+        st.caption("Source: keryx-labs.com (as of integration, 2026-12-15).")
+        _g = lambda lvl, t: srow(lvl, t)  # noqa: E731
+        st.markdown(panel("GOOD TO KNOW", "".join([
+            _g("ok", "Proof-of-model: your GPU must hold a full model in VRAM to win blocks. Your tier is set by your VRAM."),
+            _g("ok", "Block reward: 75 % miner, 20 % service bond (locked about 22 h / 792,000 blocks – this is why rewards arrive late), 5 % R&D."),
+            _g("warn", "New payout addresses start on probation: about 14 h at the tier 0 rate (45 %), whatever your tier."),
+            _g("warn", "Strikes: failing audits or refusing requests gives strikes. Three strikes suspend payouts for 24 h. "
+                       "Strikes do not appear in any log the Sentinel reads."),
+            _g("ok", "Tiers 5–7 pay more than 100 % from the tier reserve. The bonus shrinks if the reserve runs short."),
+            _g("ok", "100 % of transaction fees are burned. Every request costs at least its tier price plus 0.3 KRX network fee."),
+            _g("ok", "After the first start the miner downloads its model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing."),
+        ])), unsafe_allow_html=True)
 
         prov = fetch_providers()
         st.markdown('<div class="sec">// AI PROVIDERS ONLINE (LIVE)</div>', unsafe_allow_html=True)
@@ -1983,7 +2385,9 @@ def dashboard():
             st.info("Sending a Keryx AI request means signing a transaction with your wallet key. "
                     "Sentinel never handles private keys, so it cannot send one for you. Use the official "
                     "keryx-agent (github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine. "
-                    "If you run or know a plain HTTP gateway, enter its URL in the sidebar (🧠 AI gateway). "
+                    "If you run the keryx-gateway locally (it offers an OpenAI-compatible endpoint) or know another HTTP gateway, "
+                    "enter its URL in the sidebar (🧠 AI gateway). "
+                    "The official model query API is on the Keryx roadmap but not live yet. "
                     "Live providers and prices are in the “AI & INFERENCE” tab.")
         with st.form("ask_form", clear_on_submit=False):
             c = st.columns(2)
@@ -2000,7 +2404,7 @@ def dashboard():
         hist_ai = st.session_state.setdefault("ask_hist", [])
         if go and question.strip():
             with st.spinner("Waiting for the answer…"):
-                res = ask_ai(ai_url, ai_token, ai_body, question.strip(), ask_tier, ask_ctx)
+                res = ask_ai(ai_url_call, ai_token, ai_body, question.strip(), ask_tier, ask_ctx)
             hist_ai.insert(0, {"q": question.strip(), "tier": ask_tier, "t": datetime.now(), **res})
             del hist_ai[20:]
         elif go:
@@ -2022,6 +2426,30 @@ def dashboard():
 
     # ---------- Tab 3: Settings & Info ----------
     with tab3:
+        _ic = {"bad": "bad", "warn": "warn", "info": "ok"}
+        diag_panel = panel("DIAGNOSIS", (
+            "".join(srow(_ic[lvl], f"{t} – {d}") for lvl, t, d in findings)
+            if findings else srow("ok", "No problems found – everything looks normal.")))
+        st.markdown(diag_panel, unsafe_allow_html=True)
+        dq = st.text_input("Question for the diagnosis AI (optional)", key="diag_q", on_change=_egg_command,
+                           placeholder="e.g. Why is my hashrate lower than yesterday? Was last night stable?")
+        st.caption("Optional. Needs a local model: run setup-ai.bat (Windows) or setup-ai.sh (Linux) once, or install Ollama yourself.")
+        _llm_up = llm_reachable(llm_url)
+        if not _llm_up:
+            st.caption("⚪ No AI endpoint reachable right now – start Ollama (or run setup-ai) to enable the button.")
+        if st.button("🩺 Explain with AI", disabled=not _llm_up, help="Sends the anonymized facts above to the endpoint set in the sidebar (default: local Ollama)."):
+            with st.spinner(f"Asking {llm_model}… (can take a minute on a CPU)"):
+                st.session_state["diag_ai"] = {"t": datetime.now(), "model": llm_model,
+                                               **llm_explain(llm_url, llm_model, llm_token,
+                                                             facts_text(facts, findings, [wallet_address.split(":")[-1] if wallet_address else ""]), dq)}
+        _d = st.session_state.get("diag_ai")
+        if _d:
+            with st.container(border=True):
+                st.caption(f"{_d['t']:%H:%M:%S} · {_d['model']} · AI-generated, may be wrong")
+                if _d.get("error"):
+                    st.error(_d["error"])
+                else:
+                    st.markdown(_d["answer"].replace("$", "\\$").replace("![", "["))
         goal_txt = num(goal_coins, 0)
         prog = min(total_coins / goal_coins, 1.0) if goal_coins else 0.0
         prognose = panel("FORECAST &amp; MILESTONE", cards(
@@ -2102,6 +2530,16 @@ def dashboard():
                 return ""
             return (f"≈ {SYM}{num(abs(w['change']) * fiat_per_krx)}" if w["full"]
                     else f"since {datetime.fromtimestamp(w['since']):%d.%m. %H:%M}")
+        wb = recorder.balance_series(wallet_address, 7 * 86400)
+        wb_chart = ""
+        if wb:
+            _vals = [v for _, v in wb]
+            _lo, _hi = min(_vals), max(_vals)
+            _pad = max((_hi - _lo) * 0.1, 1.0)
+            _lo, _hi = max(_lo - _pad, 0.0), _hi + _pad
+            _lab = [(k / 4, wb[round(k / 4 * (len(wb) - 1))][0].strftime("%d.%m. %H:%M")) for k in range(5)]
+            wb_chart = ('<div style="height:10px"></div>' + legend([("Balance (KRX), last 7 days", NEON)])
+                        + svg_chart([("KRX", NEON, _vals)], _hi, _lab, ymin=_lo, nd=0))
         wallet_hist = panel("WALLET HISTORY (REAL, MEASURED)", (
             cards(card("CHANGE 24 H", f"{w24['change']:+,.2f} <span class=\"u\">KRX</span>" if w24 else "–", wsub(w24), "wallet",
                        "Balance now minus balance 24 h ago (or since tracking started)"),
@@ -2110,12 +2548,42 @@ def dashboard():
                   card("CHANGE 7 D", f"{w7['change']:+,.2f} <span class=\"u\">KRX</span>" if w7 else "–", wsub(w7), "wallet"),
                   card("ESTIMATE / DAY", f"{num(krx_day)} <span class=\"u\">KRX</span>", "", "cal",
                        "The forecast from your hashrate, for comparison with the measured change"))
+            + wb_chart
             + '<div class="srow" style="color:#8fb59a">Measured from the wallet balance, stored locally every time it changes. '
               'Rewards may arrive late (bond/escrow release), so short periods can look off. '
               'Spending or sending coins lowers the change.</div>')
             if w7 or w24 else
             '<div class="srow">No balance history yet. It builds up while Streamlit runs and the node or wallet API reports your balance.</div>')
+        # projection from the MEASURED balance change (not from the hashrate estimate)
+        _days = (time.time() - w7["since"]) / 86400 if w7 else 0
+        if w7 and _days >= 1 and w7["change"] > 0:
+            _per_day = w7["change"] / _days
+            _left = max(goal_coins - total_coins, 0)
+            _d_left = _left / _per_day if _per_day > 0 else None
+            _eta = "–" if _d_left is None else (f"{num(_d_left, 1)} days" if _d_left < 365 else f"{num(_d_left / 365, 1)} years")
+            _vs = f"{(_per_day / krx_day - 1) * 100:+.0f} % vs. estimate" if krx_day > 0 else ""
+            proj_cards = cards(
+                card("MEASURED / DAY", f"{num(_per_day)} <span class=\"u\">KRX</span>", f"over {num(_days, 1)} days", "coins",
+                     "Balance change per day since tracking started (max. 7 days). Spending lowers it."),
+                card("≈ 30 DAYS", f"{num(_per_day * 30, 0)} <span class=\"u\">KRX</span>", f"≈ {SYM}{num(_per_day * 30 * fiat_per_krx, 0)}", "cal",
+                     "Projection if the rate stays the same. Not a promise: difficulty, price and your uptime change."),
+                card("TIME TO GOAL", _eta, f"{num(goal_coins, 0)} KRX goal", "target", "Based on the measured rate"),
+                card("MEASURED vs ESTIMATE", _vs or "–", f"estimate {num(krx_day)} KRX/day", "gauge",
+                     "Compares real earnings with the forecast from your hashrate"))
+        else:
+            proj_cards = '<div class="srow">Projection from measured earnings needs at least 1 day of wallet history with a positive change.</div>'
+        _tr_row = ""
+        if _tr["mhs_pct"] is not None or _tr["temp_delta"] is not None:
+            _tr_row = cards(
+                card("HASHRATE TREND", f"{_tr['mhs_pct']:+.1f} %" if _tr["mhs_pct"] is not None else "–", "per 24 h", "pick",
+                     "Straight line through the last 24 h (only while the miner reports a hashrate)"),
+                card("GPU TEMP TREND", f"{_tr['temp_delta']:+.1f} °C" if _tr["temp_delta"] is not None else "–", "per 24 h", "thermo",
+                     "Straight line through the last 24 h"))
+        else:
+            _tr_row = '<div class="srow">Trends need at least 6 hours of recorded history.</div>'
+        trend_panel = panel("TRENDS & PROJECTION (MEASURED)", proj_cards + '<div style="height:9px"></div>' + _tr_row)
         st.markdown(f'<div class="layout">{prognose}{netz}</div><div style="height:12px"></div>{wallet_hist}'
+                    f'<div style="height:12px"></div>{trend_panel}'
                     f'<div style="height:12px"></div>{node_panel}'
                     f'<div style="height:12px"></div>{quellen}', unsafe_allow_html=True)
 

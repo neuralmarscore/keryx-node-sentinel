@@ -5,29 +5,55 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 
 ![Keryx Node Sentinel](docs/screenshot.png)
 
+## Why this tool
+
+Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is built around how Keryx works:
+
+- **Made for Keryx:** your own node, the wallet balance over time, the AI tiers, and how many miners currently serve AI per tier.
+- **Understands problems, not just numbers:** a rule-based diagnosis (and, if you want, a local AI that explains it in plain words) points at likely causes like heat, few peers or a sinking hashrate.
+- **Private by design:** it only reads your own logs and public data, never touches private keys, stores your wallet address only as a hash, and its support export strips addresses, IPs and user names.
+- **Runs on your machine:** one install script, no account, no cloud. The AI part is optional and can run fully local.
 
 ## Features
 
 - **Mining & Rig:** hashrate, blocks, escrow, GPU temperature/VRAM/power, RAM, history (15 min to 24 h, stored in SQLite)
 - **Multiple GPUs:** all NVIDIA cards are detected; the cards show the hottest GPU, average VRAM and total power, and a table lists each GPU. Alerts and power costs use all cards together
+- **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed under "Advanced: miner API" in the sidebar. Without the API, hashrate comes from the miner log as before
 - **GPU support:** GPU stats (temperature, VRAM, power) currently require an NVIDIA GPU. Without one, those values show "n/a" and everything else (miner log, node, wallet, price, history) keeps working. AMD/Intel support can be added if there is demand
+- **Diagnosis:** a rule-based check (miner/node down, GPU heat, hashrate drop, few peers, orphans, reject rate …) always runs on the SETTINGS & INFO tab. Optionally a language model explains it: point it to a local [Ollama](https://ollama.com) (default `http://localhost:11434`, e.g. `qwen3:8b`) or any OpenAI-compatible endpoint. You can also type your own question (e.g. “Was last night stable?”): the model then gets the last 24 hours of history (2-hour averages) and your wallet change as context. Only anonymized facts are sent; with a local model nothing leaves your PC. One-click setup for Ollama and a model: run `setup-ai.bat` (Windows) or `setup-ai.sh` (Linux) – optional, not needed for the rest. A model on the mining GPU competes with the miner – run it on the CPU or another PC
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
 - **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
+- **Desktop look:** tabs live in a taskbar at the bottom with a clock tray, panels have window title bars, and the dashboard runs in its own window
+- **Trends & projection:** from your recorded history the Sentinel computes the hashrate and GPU-temperature trend over 24 h and projects your earnings from the *measured* wallet change (per day, 30 days, time to your goal). Trends feed the diagnosis too ("hashrate sinking", "temperature creeping up"). No AI involved, just statistics
+- **Charts:** hashrate and power draw over the selected range (15 min – 24 h) and a 7-day wallet balance curve, all from the local history
 - **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)
 - **Alerts:** optional Discord/Slack webhook. Messages when the miner or node stops, the GPU exceeds 85 °C, or the hashrate drops (last 10 min vs. the 24 h before, threshold adjustable). Problems must persist ~1 min, repeat hourly, and a "resolved" message follows. Runs in a background thread, no browser needed (Streamlit must be running)
 - **Efficiency & costs:** kH/s per watt, GPU power cost per day/month and net profit per day (set your electricity price in the sidebar)
 - **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the sidebar
 - **AI & Inference:** the website's tier table, tier by VRAM, price calculator, and a live view of how many miners currently serve AI per tier (public read-only endpoint)
-- **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to a plain HTTP gateway if you enter one. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
+- **Ask Keryx AI (beta):** sending a Keryx AI request means signing a transaction with your wallet key. Sentinel never handles private keys, so this tab only explains the options and can talk to an HTTP gateway you enter in the sidebar – an OpenAI-compatible endpoint such as a locally running keryx-gateway (…/v1/chat/completions) or a custom JSON format. Keys stay in the gateway. For real requests use the official [keryx-agent](https://github.com/Keryx-Labs/keryx-gateway), which keeps the key on your machine.
 - **Update radar:** reports new GitHub releases for node, miner and Sentinel itself
 - **Warnings:** miner or node not running, GPU too hot
 - **Support export:** anonymized ZIP, created locally only
 
+## Download (no Python needed)
+
+Each release on the [Releases page](../../releases) comes with ready-made programs built automatically by GitHub: `KeryxNodeSentinel-windows.zip` and `KeryxNodeSentinel-linux.zip`. Unpack the ZIP anywhere, start `KeryxNodeSentinel` (`KeryxNodeSentinel.exe` on Windows) and the dashboard opens in its own window. Your settings and history are stored next to the program, so keep that folder.
+
+- Windows may show a SmartScreen or antivirus warning, because the program is not code-signed. Choose "More info" -> "Run anyway" if you trust it, or use the Python version below, which you can read in full.
+- The first start can take a few seconds while the program unpacks.
+
 ## Installation
+
+The dashboard opens in its own app-style window (no tabs or address bar) if Microsoft Edge or Chrome/Chromium is installed, otherwise in your default browser. Set the environment variable `KERYX_BROWSER_TAB=1` to get a normal browser tab. Keep the start window open – closing it stops the Sentinel, the history recording and the alerts.
 
 Requires Python 3.10 or newer. Works on Windows and Linux (developed on Windows; GPU stats need an NVIDIA driver).
 
-**Easiest:** double-click `start.bat` (Windows) or run `bash start.sh` (Linux/macOS). It creates a private Python environment, installs the packages and starts the dashboard.
+**Windows installer:** double-click `install.bat` once. It asks where to install (Enter keeps the current folder, a typed path or `?` for a folder picker copies everything there), installs Python if it is missing (via winget), sets up the packages and puts a shortcut on your desktop. Afterwards start the dashboard with the shortcut.
+
+**Linux installer:** run `bash install.sh` once (or `bash install.sh /path/to/folder`). It asks where to install, checks Python, sets up the packages and adds an entry to your application menu.
+
+**Or:** double-click `start.bat` (Windows) or run `bash start.sh` (Linux/macOS). It creates a private Python environment, installs the packages and starts the dashboard.
 
 Manual:
 
@@ -38,12 +64,12 @@ streamlit run app.py
 
 The browser opens at http://localhost:8501. If `streamlit` is not found, use `python -m streamlit run app.py`.
 
-Keep `app.py`, the `assets/` folder and `.streamlit/config.toml` together in the same folder.
+Keep `app.py`, the `assets/` folder and `.streamlit/config.toml` together in the same folder. Your settings (`sentinel_state.json`) and history (`keryx_data.db`) are created next to `app.py` and are not copied when you reinstall into another folder.
 
 ## Setup
 
 1. Open the sidebar (arrow at the top left) and enter your **wallet address** (`keryx:...`).
-2. Enter your **miner version** (e.g. 0.18.4) so the update radar compares correctly.
+2. Pick your **miner build** (Suprnova fork or official) and enter its version (e.g. 0.18.4 for the fork, 0.6.3 for the official miner) so the update check and the diagnosis compare against the right releases. After the H18 hard fork you need the fork v0.18.0+ or the official miner v0.6.3+ and node v1.6.9.
 3. If the logs are not found, set their paths via environment variables (see below).
 4. The node must run with wRPC enabled (`ws://127.0.0.1:24110`) and, for the balance, with the UTXO index.
 
@@ -69,6 +95,24 @@ Linux/macOS: `KERYX_NODE_LOG=/path/keryx.log streamlit run app.py`
 
 Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run app.py`
 
+## Pool mining (e.g. Suprnova)
+
+Switch the sidebar to **Pool**. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Set the pool fee (Suprnova: 1 %). Shares and the reject rate are read from the miner log.
+
+## Known limitations
+
+This is an early community beta. What has been tested and what has not:
+
+- **Tested:** Windows, one NVIDIA GPU, solo mining with `keryx-miner-supr` and a local node.
+- **Not tested on real hardware:** pool mode, Linux, several GPUs, AMD/Intel GPUs (the miner itself has AMD builds, but the Sentinel's GPU values show "n/a" for them), `install.bat` / `install.sh`, the own-window mode and the optional AI explanations.
+- **Logs:** hashrate, peers, orphans and shares are read from the miner and node logs. If a log format changes, values can be missing or wrong.
+- **Thresholds:** the limits used by the diagnosis and alerts (heat, hashrate drop, reject rate, orphans) are estimates and may need tuning.
+- **Network hashrate** is a rough estimate (formula unverified for Keryx).
+- **History and alerts** only work while the Sentinel is running.
+- **Ask Keryx AI** is a placeholder until an official query API is available.
+
+Found a problem? Please open an issue and, if you can, attach the anonymized support export (sidebar → Support export).
+
 ## Diagnostics
 
 `wrpc_test.py` checks the connection to the node (enter your address at the top of the file).
@@ -81,6 +125,10 @@ Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run ap
 - The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the sidebar) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
 - Warnings and history only work while Streamlit is running.
 
+## Building the standalone program (maintainers)
+
+`python build_exe.py` (after `pip install -r requirements.txt pyinstaller`) builds the program for the system you are on. GitHub Actions (`.github/workflows/build.yml`) does it for Windows and Linux whenever a release is published and attaches the ZIPs to it.
+
 ## Releasing an update (maintainers)
 
 The dashboard checks GitHub for newer releases of itself. To announce an update to everyone:
@@ -89,3 +137,7 @@ The dashboard checks GitHub for newer releases of itself. To announce an update 
 2. On GitHub create a **Release** with a higher tag (e.g. `v0.9.1`). Users then see an "UPDATE AVAILABLE" banner within about an hour.
 
 Plain commits without a release do not trigger the banner.
+
+## License
+
+MIT License – Copyright (c) 2026 RaRan88. See the `LICENSE` file. If you reuse or redistribute this code, the copyright notice and license text must stay with it.
