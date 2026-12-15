@@ -4,6 +4,10 @@
 SRC="$(cd "$(dirname "$0")" && pwd)" || exit 1
 
 echo "Keryx Node Sentinel - one-time setup"
+echo "Privacy: everything runs on your computer, no account, no telemetry, no private keys."
+echo "The Sentinel looks up the KRX price, Keryx network data, your wallet balance and new releases online."
+echo "Each can be switched off in its start menu. Details: PRIVACY.md"
+echo
 if ! command -v python3 >/dev/null 2>&1; then
   echo "python3 was not found. Install it first, e.g.:  sudo apt install python3 python3-venv python3-pip"
   exit 1

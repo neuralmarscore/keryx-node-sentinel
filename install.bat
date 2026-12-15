@@ -11,6 +11,10 @@ echo  2. checks for Python, installs it with winget if missing
 echo  3. creates a private environment and installs the required packages
 echo  4. puts a "Keryx Node Sentinel" shortcut on your desktop
 echo.
+echo  Privacy: everything runs on your computer, no account, no telemetry, no private keys.
+echo  The Sentinel looks up the KRX price, Keryx network data, your wallet balance and new
+echo  releases online. Each can be switched off in its start menu. Details: PRIVACY.md
+echo.
 
 rem ---- 1. install folder ----
 set "TARGET=%SRC%"

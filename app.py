@@ -100,6 +100,12 @@ INFERENCE_TIERS = [
 ]
 TIER_INFO = {t[0]: t for t in INFERENCE_TIERS}
 
+# Online lookups the Sentinel makes on its own (see PRIVACY.md). Each can be switched off in the start menu;
+# KERYX_OFFLINE=1 switches all of them off. Connections you configure yourself (pool, webhook, AI) are not listed here.
+_OFF = os.getenv("KERYX_OFFLINE", "") == "1"
+ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF}
+
+
 # --- 3. HILFSFUNKTIONEN (API) ---
 def api_call(url: str, timeout: int = 3):
     try:
@@ -111,8 +117,10 @@ def api_call(url: str, timeout: int = 3):
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def fetch_krx_quote():
-    """(price_usd, source, change_24h_%) – CoinPaprika first, then nonkyc. Cached for 60 s."""
+def fetch_krx_quote(on: bool = True):
+    """(price_usd, source, change_24h_%) – CoinPaprika first, then nonkyc. Cached for 60 s. on=False: no lookup."""
+    if not on:
+        return None, None, None
     d = api_call(PAPRIKA_URL)
     try:
         v = float(d["quotes"]["USD"]["price"])
@@ -130,7 +138,7 @@ def fetch_krx_quote():
 
 def fetch_krx_usd():
     """Returns (price, ok)."""
-    v, src, _ = fetch_krx_quote()
+    v, src, _ = fetch_krx_quote(ONLINE["price"])
     return v, bool(src)
 
 
@@ -150,8 +158,10 @@ def _fetch_nonkyc():
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def fetch_providers():
+def fetch_providers(on: bool = True):
     """AI providers currently online per tier (public endpoint, read-only). Returns dict or None."""
+    if not on:
+        return None
     d = api_call(PROVIDERS_URL, timeout=5)
     try:
         cohort = d["cohort"]
@@ -169,10 +179,12 @@ def fetch_providers():
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def fetch_fx_rate(code: str):
+def fetch_fx_rate(code: str, on: bool = True):
     """Units of `code` per 1 USD."""
     if code == "USD":
         return 1.0, True
+    if not on:
+        return None, False
     d = api_call(FX_URL.replace("{code}", code))
     try:
         return float(d["rates"][code]), True
@@ -181,8 +193,10 @@ def fetch_fx_rate(code: str):
 
 
 @st.cache_data(ttl=30, show_spinner=False)
-def fetch_wallet_balance(address: str):
+def fetch_wallet_balance(address: str, on: bool = True):
     """Returns (balance | None, info). info explains errors or shows the raw response."""
+    if not on:
+        return None, "Online wallet lookup is switched off (start menu → Privacy). The balance comes from your node."
     if not WALLET_API_URL:
         return None, "No wallet API configured."
     url = WALLET_API_URL.replace("{address}", urllib.parse.quote(address, safe=""))
@@ -293,6 +307,10 @@ class NetworkFeed:
 
     def _run(self):
         while True:
+            if not ONLINE["keryx"]:
+                self.connected, self.error = False, "switched off (Privacy settings)"
+                time.sleep(3)
+                continue
             try:
                 req = urllib.request.Request(EVENTS_URL, headers={
                     "User-Agent": "Mozilla/5.0", "Accept": "text/event-stream"})
@@ -494,6 +512,8 @@ def latest_release(repo: str):
     """Latest release per GitHub (unauthenticated: 60 requests/h).
     Success is cached for 1 h, failures only for 2 min (so a release published later is found quickly).
     Returns {"tag", "url"}, {"tag": None} if the repo has no release yet, or None if GitHub could not be reached."""
+    if not ONLINE["updates"]:
+        return {"tag": None, "url": "", "off": True}
     now = time.time()
     with _REL_LOCK:
         hit = _REL_CACHE.get(repo)
@@ -541,7 +561,7 @@ def local_version(log_path, kind: str, override: str):
 
 # A riddle for people who read code: some doors open with a question mark in the URL,
 # others with a slash and a short word, and the shield on top likes to be hovered.
-APP_VERSION = "0.20.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.21.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -1467,6 +1487,11 @@ def save_state(**updates) -> None:
         pass
 
 
+_ps0 = load_state()   # privacy switches apply from the very first start, before the start menu is drawn
+for _k in ONLINE:
+    ONLINE[_k] = bool(_ps0.get(f"online_{_k}", True)) and not _OFF
+
+
 # --- 7b. ASK KERYX AI (generic client; the official query API is not published yet) ---
 AI_BODY_DEFAULT = '{"prompt": "{question}", "tier": "{tier}", "context": "{context}"}'
 ANSWER_KEYS = ("answer", "text", "response", "output", "content", "result", "message")
@@ -1807,6 +1832,17 @@ def build_export(include_logs: bool, extra_terms) -> tuple:
 
 
 with st.sidebar:
+    st.markdown("---")
+    st.markdown("### 🔒 Privacy: online lookups")
+    st.caption("Everything else runs locally. Switch off what you do not want; details in PRIVACY.md.")
+    _ps = load_state()
+    _labels = {"price": ("KRX price and exchange rate", "CoinPaprika, nonkyc.io, frankfurter.dev – no personal data is sent."),
+               "keryx": ("Keryx network data", "keryx-labs.com live block stream and AI provider list – no personal data is sent."),
+               "wallet": ("Wallet balance via keryx-labs.com", "Sends your wallet address to keryx-labs.com. Off: the balance comes from your own node."),
+               "updates": ("Update check", "Asks api.github.com for new Node, Miner and Sentinel releases – no personal data is sent.")}
+    for _k, (_lbl, _hlp) in _labels.items():
+        ONLINE[_k] = st.checkbox(_lbl, value=bool(_ps.get(f"online_{_k}", True)) and not _OFF, disabled=_OFF, help=_hlp, key=f"online_{_k}")
+    save_state(**{f"online_{_k}": ONLINE[_k] for _k in _labels})
     st.markdown("---")
     st.markdown("### 📦 Support export")
     st.caption("Creates a ZIP **locally only** on your computer. Nothing is uploaded. "
@@ -2238,14 +2274,14 @@ def dashboard():
     ai_rec = recorder.ai_stats()
     miner_ver = mapi["version"] if mapi and mapi["version"] else miner_version   # the API knows the real version
 
-    price_raw, price_src, price_chg = fetch_krx_quote()
+    price_raw, price_src, price_chg = fetch_krx_quote(ONLINE["price"])
     price_ok = bool(price_src)
-    fx_raw, fx_ok = fetch_fx_rate(currency)
+    fx_raw, fx_ok = fetch_fx_rate(currency, ONLINE["price"])
     price_usd, price_live = last_good("last_krx_usd", price_raw, FALLBACK_KRX_USD)
     fx_rate, fx_live = last_good(f"last_fx_{currency}", fx_raw, FALLBACK_FX[currency])
     fiat_per_krx = price_usd * fx_rate
 
-    api_wallet, wallet_info = fetch_wallet_balance(wallet_address)
+    api_wallet, wallet_info = fetch_wallet_balance(wallet_address, ONLINE["wallet"])
     if api_wallet is not None:
         recorder.record_balance(wallet_address, api_wallet)
     net = feed.snapshot()
@@ -2518,7 +2554,7 @@ def dashboard():
             _g("ok", "After the first start the miner downloads its model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing."),
         ])), unsafe_allow_html=True)
 
-        prov = fetch_providers()
+        prov = fetch_providers(ONLINE["keryx"])
         st.markdown('<div class="sec">// AI PROVIDERS ONLINE (LIVE)</div>', unsafe_allow_html=True)
         if prov:
             st.markdown(cards(
@@ -2689,7 +2725,7 @@ def dashboard():
              if nd["connected"] and nd["balance"] is None and nd["balance_error"] else ""),
             *[srow("warn" if r["newer"] else state(bool(r["rel"] and r["local"]), True),
                    f'{r["name"]}: local {r["local"] or "unknown (set KERYX_" + r["name"].upper() + "_VERSION)"}'
-                   f' · GitHub {(r["rel"]["tag"] or "no release yet") if r["rel"] else "unavailable"} ({r["repo"]})'
+                   f' · GitHub {("check off" if r["rel"].get("off") else r["rel"]["tag"] or "no release yet") if r["rel"] else "unavailable"} ({r["repo"]})'
                    + (" → update available" if r["newer"] else "")) for r in radar],
             srow("ok", f'Info: original miner <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
                        f' · Fork releases <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
@@ -2783,5 +2819,16 @@ def dashboard():
                     f'<div style="height:12px"></div>{node_panel}'
                     f'<div style="height:12px"></div>{quellen}', unsafe_allow_html=True)
 
+
+
+if not load_state().get("privacy_ack"):   # one-time privacy notice on the first start
+    with st.container(border=True):
+        st.markdown("**🔒 Privacy in short:** Keryx Node Sentinel runs on your computer – no account, no telemetry, no private keys. "
+                    "It looks up the KRX price, Keryx network data, your wallet balance (sends your wallet address to keryx-labs.com) "
+                    "and new releases on GitHub. You can switch each of these off in the start menu (button at the bottom left). "
+                    "Details: PRIVACY.md in the program folder.")
+        if st.button("Got it"):
+            save_state(privacy_ack=True)
+            st.rerun()
 
 dashboard()

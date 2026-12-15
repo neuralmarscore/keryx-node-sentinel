@@ -18,7 +18,39 @@ def data(src: str, dest: str) -> str:
     return f"{os.path.join(HERE, src)}{SEP}{dest}"
 
 
-PyInstaller.__main__.run([
+def app_version() -> str:
+    import re
+    with open(os.path.join(HERE, "app.py"), encoding="utf-8") as f:
+        m = re.search(r'^APP_VERSION = "([\d.]+)"', f.read(), re.M)
+    return m.group(1) if m else "0.0.0"
+
+
+def version_file() -> str:
+    """Windows file properties (name, version, publisher) shown under Properties -> Details."""
+    v = (app_version().split(".") + ["0", "0", "0", "0"])[:4]
+    nums, dot = ", ".join(v), ".".join(v)
+    fields = {"CompanyName": "RaRan88", "FileDescription": "Keryx Node Sentinel - local dashboard for Keryx miners",
+              "FileVersion": dot, "InternalName": "KeryxNodeSentinel", "LegalCopyright": "Copyright (c) 2026 RaRan88 - MIT License",
+              "OriginalFilename": "KeryxNodeSentinel.exe", "ProductName": "Keryx Node Sentinel", "ProductVersion": dot}
+    strings = ",\n".join(f"        StringStruct({k!r}, {val!r})" for k, val in fields.items())
+    text = ("VSVersionInfo(\n"
+            f"  ffi=FixedFileInfo(filevers=({nums}), prodvers=({nums}), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),\n"
+            "  kids=[\n"
+            "    StringFileInfo([StringTable('040904B0', [\n"
+            f"{strings}])]),\n"
+            "    VarFileInfo([VarStruct('Translation', [1033, 1200])])\n"
+            "  ]\n"
+            ")\n")
+    path = os.path.join(HERE, "build", "version_info.txt")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+EXTRA = ["--version-file", version_file()] if platform.system() == "Windows" else []
+
+PyInstaller.__main__.run(EXTRA + [
     "--noconfirm", "--onedir", "--name", "KeryxNodeSentinel",
     "--distpath", os.path.join(HERE, "dist"), "--workpath", os.path.join(HERE, "build"), "--specpath", os.path.join(HERE, "build"),
     "--collect-all", "streamlit",
@@ -32,6 +64,8 @@ PyInstaller.__main__.run([
 system = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(platform.system(), platform.system().lower())
 out = os.path.join(HERE, "dist", "KeryxNodeSentinel")
 shutil.copy(os.path.join(HERE, "README.md"), out)
+for doc in ("PRIVACY.md", "CODE_SIGNING_POLICY.md"):
+    shutil.copy(os.path.join(HERE, doc), out)
 if os.path.exists(os.path.join(HERE, "LICENSE")):   # MIT requires the notice to travel with copies
     shutil.copy(os.path.join(HERE, "LICENSE"), out)
 # optional one-click setup for the local diagnosis AI (Ollama) – does not need Python

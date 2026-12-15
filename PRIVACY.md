@@ -1,0 +1,46 @@
+# Privacy policy – Keryx Node Sentinel
+
+Keryx Node Sentinel runs entirely on your own computer. It has no account, no analytics and no telemetry, and it never handles private keys. This page lists every connection the program makes and every file it stores.
+
+## What stays on your computer
+
+| What | Where | Contents |
+| --- | --- | --- |
+| Settings | `sentinel_state.json` next to the program | Your settings, including the wallet address you enter (plain text) |
+| History | `keryx_data.db` next to the program | GPU, hashrate and network samples, wallet balance history (wallet stored only as a hash), and the time of each completed AI request (never its content) |
+| Log files it reads | your miner and node folders | Read only, never changed or uploaded |
+
+Delete both files to remove all stored data.
+
+## Connections the Sentinel makes on its own
+
+You can switch each of these off in the start menu under **Privacy: online lookups**. Starting the program with the environment variable `KERYX_OFFLINE=1` switches all of them off.
+
+| Lookup | Server | What is sent | Default |
+| --- | --- | --- | --- |
+| KRX price and exchange rate | api.coinpaprika.com, api.nonkyc.io, api.frankfurter.dev | Nothing personal; a normal web request | on |
+| Keryx network data | keryx-labs.com (live block stream, AI provider list) | Nothing personal; your own blocks are recognized locally | on |
+| Wallet balance | keryx-labs.com | **Your wallet address** | on |
+| Update check | api.github.com | Nothing personal; asks for the newest releases of node, miner and Sentinel | on |
+
+Like any web request, each of these servers sees your IP address. Their own privacy policies apply.
+
+## Connections only when you set them up
+
+These are off until you enter an address for them:
+
+- **Local node and miner** (`127.0.0.1`): JSON wRPC of your node, the miner API. They never leave your computer.
+- **Pool API**: the URL you enter, with your wallet address if your URL contains `{address}`.
+- **Webhook alerts** (Discord, Slack): short status messages such as "miner stopped" or "GPU 87 °C".
+- **Diagnosis AI**: anonymized facts (hashrate, temperatures, peers, trends; no wallet address, no IP, no user name) go to the endpoint you choose. With a local model such as Ollama nothing leaves your computer.
+- **Ask Keryx AI**: your question goes to the gateway you enter.
+
+## Support export
+
+The support ZIP is created locally and never uploaded. Wallet addresses, IP addresses, user name and computer name are removed before it is written.
+
+## Contact
+
+Questions about privacy: open an issue at https://github.com/neuralmarscore/keryx-node-sentinel/issues.
+
+_Last updated: 2026-12-15_

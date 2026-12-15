@@ -83,6 +83,7 @@ Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_d
 | `KERYX_WALLET` | default wallet address |
 | `KERYX_MINER_LOG` / `KERYX_NODE_LOG` | path to `keryx-miner.log` / `keryx.log` |
 | `KERYX_NODE_WS` | wRPC address of the node (default `ws://127.0.0.1:24110`) |
+| `KERYX_OFFLINE` | `1` switches off all online lookups (price, Keryx network data, wallet balance, update check), see [PRIVACY.md](PRIVACY.md) |
 | `KERYX_MINER_VERSION` / `KERYX_NODE_VERSION` | local versions for the update radar |
 | `KERYX_MINER_REPO` / `KERYX_NODE_REPO` | GitHub repos for the update radar |
 | `KERYX_POOL_API` | pool API URL, `{address}` is replaced |
@@ -138,6 +139,10 @@ The dashboard checks GitHub for newer releases of itself. To announce an update 
 2. On GitHub create a **Release** with a higher tag (e.g. `v0.9.1`). Users then see an "UPDATE AVAILABLE" banner within about an hour.
 
 Plain commits without a release do not trigger the banner.
+
+## Privacy
+
+Everything runs on your computer: no account, no telemetry, no private keys. The few online lookups (price, Keryx network data, wallet balance, update check) are listed in [PRIVACY.md](PRIVACY.md) and can each be switched off in the start menu. See also the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 
