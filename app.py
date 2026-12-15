@@ -23,10 +23,11 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import psutil
 import streamlit as st
+import streamlit.components.v1 as components
 
 try:
     import websocket  # pip install websocket-client
@@ -540,7 +541,7 @@ def local_version(log_path, kind: str, override: str):
 
 # A riddle for people who read code: some doors open with a question mark in the URL,
 # others with a slash and a short word, and the shield on top likes to be hovered.
-APP_VERSION = "0.19.1"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.20.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -734,6 +735,7 @@ def detect_tier(vram_gib: float):
 
 # --- 6. LOG-PARSER ---
 RE_ESCROW = re.compile(r"Escrow pending:.*,\s+([\d.]+)\s+KRX")
+RE_ANY_TS = re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})")
 RE_TS = re.compile(r"Timestamp:\s+([\d\-]+\s+[\d:]+)")
 RE_HASH = re.compile(r"Current hashrate is ([\d.]+ \w*hash/s)", re.IGNORECASE)
 # Pool mode: shares (pool miner log format unverified, hence tolerant)
@@ -922,6 +924,7 @@ class Recorder:
         self._last_bal = {}            # addr_key -> (ts, krx)
         self._lock = threading.Lock()
         self.error = ""
+        self._ai_pos = None            # (path, byte offset) of the miner log already scanned for AI requests
         self._init_db()
         threading.Thread(target=self._loop, daemon=True).start()
 
@@ -938,6 +941,8 @@ class Recorder:
                     pass
                 c.execute("CREATE TABLE IF NOT EXISTS balance (ts REAL, addr TEXT, krx REAL)")
                 c.execute("CREATE INDEX IF NOT EXISTS balance_idx ON balance (addr, ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS ai_req (k TEXT PRIMARY KEY, ts REAL)")
+                c.execute("CREATE INDEX IF NOT EXISTS ai_req_ts ON ai_req (ts)")
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 
@@ -951,6 +956,7 @@ class Recorder:
                     if n % 720 == 0:  # roughly hourly: delete old data
                         c.execute("DELETE FROM metrics WHERE ts < ?", (time.time() - DB_KEEP_DAYS * 86400,))
                 self.error = ""
+                self.poll_ai_requests()
                 if self.balance_fn:
                     b = self.balance_fn()
                     if b:
@@ -959,6 +965,63 @@ class Recorder:
                 self.error = f"{type(e).__name__}: {e}"
             n += 1
             time.sleep(SAMPLE_SEK)
+
+    def poll_ai_requests(self):
+        """Writes every completed AI inference from the miner log into ai_req (time only, never any content).
+        Reads only the new part of the log each time; on the first run it back-fills lines that carry their own time."""
+        path = miner_log_file
+        if not path or not os.path.exists(path):
+            return
+        size = os.path.getsize(path)
+        first = self._ai_pos is None or self._ai_pos[0] != path or size < self._ai_pos[1]  # new file or log restarted
+        start = max(0, size - LOG_TAIL_BYTES) if first else self._ai_pos[1]
+        if start >= size:
+            self._ai_pos = (path, size)
+            return
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            data = fh.read(size - start)
+        end = start + data.rfind(b"\n") + 1          # only complete lines; the rest is read next time
+        if end <= start:
+            return
+        rows, now, pos = [], time.time(), start
+        for raw in data[:end - start].split(b"\n"):
+            line = raw.decode("utf-8", errors="ignore")
+            if "OPoI: inference complete" in line:
+                tm = RE_ANY_TS.search(line)
+                ts = None
+                if tm:
+                    try:
+                        ts = datetime.strptime(tm.group(1).replace("T", " "), "%Y-%m-%d %H:%M:%S").timestamp()
+                    except ValueError:
+                        ts = None
+                if ts is not None:   # line has its own time -> same key every time it is seen
+                    rows.append((hashlib.sha1(line.encode()).hexdigest(), ts))
+                elif not first:      # no time in the line: only count lines that are really new
+                    rows.append((hashlib.sha1(f"{path}|{size}|{pos}|{line}".encode()).hexdigest(), now))
+            pos += len(raw) + 1
+        self._ai_pos = (path, end)
+        if rows:
+            with self._conn() as c:
+                c.executemany("INSERT OR IGNORE INTO ai_req (k, ts) VALUES (?, ?)", rows)
+                c.execute("DELETE FROM ai_req WHERE ts < ?", (now - 90 * 86400,))
+
+    def ai_stats(self):
+        """Recorded AI requests: counts for 1 h / 24 h / 7 d, time of the last one, and 24 hourly buckets."""
+        now = time.time()
+        try:
+            with self._conn() as c:
+                rows = [r[0] for r in c.execute("SELECT ts FROM ai_req WHERE ts >= ? ORDER BY ts", (now - 7 * 86400,))]
+                last = c.execute("SELECT MAX(ts) FROM ai_req").fetchone()[0]
+        except Exception:
+            return None
+        hours = [0] * 24
+        for t in rows:
+            age = now - t
+            if 0 <= age < 86400:
+                hours[23 - int(age // 3600)] += 1
+        return {"h1": sum(1 for t in rows if now - t < 3600), "h24": sum(hours), "d7": len(rows),
+                "last": last, "hours": hours}
 
     def record_balance(self, address: str, krx: float):
         """Stores a balance point when it changed (or every 10 min as a heartbeat)."""
@@ -1187,6 +1250,21 @@ header[data-testid="stHeader"] { background:transparent; }
 .hdrp { --c:24px; --c2:23.4px; }
 .hdrp > .in { padding:5px 20px 5px 16px; }
 .hdr .brand { display:flex; align-items:center; gap:16px; min-width:0; }
+/* animated logo and globe */
+.hdr svg.logo.alogo { height:64px; overflow:visible; animation:ks-glow 3.2s ease-in-out infinite; }
+.alogo .ks-sweep { animation:ks-sweep 4.5s linear infinite; filter:drop-shadow(0 0 3px #b6ffc4); }
+.alogo .ks-scan { animation:ks-scan 3.6s ease-in-out infinite; }
+@keyframes ks-glow { 0%,100% { filter:drop-shadow(0 0 6px rgba(61,255,95,.55)); } 50% { filter:drop-shadow(0 0 14px rgba(61,255,95,.95)); } }
+@keyframes ks-sweep { to { stroke-dashoffset:-200; } }
+@keyframes ks-scan { 0% { transform:translateY(0); opacity:0; } 15% { opacity:1; } 85% { opacity:1; } 100% { transform:translateY(86px); opacity:0; } }
+.brandp > .in { position:relative; overflow:hidden; }
+.brandp .aglobe { position:absolute; left:10px; bottom:0; height:92%; width:auto; filter:drop-shadow(0 0 6px rgba(61,255,95,.55)); }
+.aglobe .gm { transform-box:fill-box; transform-origin:center; animation:ks-mer 12s linear infinite; }
+.aglobe .gn { animation:ks-node 7s ease-in-out infinite alternate; filter:drop-shadow(0 0 4px #b6ffc4); }
+@keyframes ks-mer { 0% { transform:scaleX(0); } 12.5% { transform:scaleX(.383); } 25% { transform:scaleX(.707); } 37.5% { transform:scaleX(.924); }
+  50% { transform:scaleX(1); } 62.5% { transform:scaleX(.924); } 75% { transform:scaleX(.707); } 87.5% { transform:scaleX(.383); } 100% { transform:scaleX(0); } }
+@keyframes ks-node { from { transform:translateX(calc(-1 * var(--rx))); } to { transform:translateX(var(--rx)); } }
+@media (prefers-reduced-motion: reduce) { .alogo, .alogo *, .aglobe * { animation:none !important; } }
 .hdr img.logo, .hdr svg.logo { height:58px; width:auto; flex:none; filter:drop-shadow(0 0 8px rgba(61,255,95,.6)); }
 .hdr h1 { margin:0; padding:0; font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(22px, 3vw, 42px); letter-spacing:.05em; line-height:1.05; color:var(--neon); text-shadow:0 0 14px rgba(61,255,95,.65); }
 .hdr .subt { margin-top:6px; font-weight:600; font-size:clamp(11px, 1.2vw, 16px); letter-spacing:.34em; color:#d3ecd9; }
@@ -1291,10 +1369,68 @@ div[data-testid="stMetricValue"] { color:var(--neon); font-weight:700; text-shad
 .panel h4 { display:flex; align-items:center; padding-bottom:7px; margin:0 0 10px; border-bottom:1px solid rgba(61,255,95,.20); }
 .panel h4::after { content:""; margin-left:auto; flex:none; width:46px; height:10px; opacity:.9;
   background:radial-gradient(circle at 5px 5px, #ff4f86 4px, transparent 4.6px), radial-gradient(circle at 23px 5px, #ffc247 4px, transparent 4.6px), radial-gradient(circle at 41px 5px, #3dff5f 4px, transparent 4.6px); }
-[data-testid="stSidebarContent"] { padding-bottom:84px; }
+/* ---- Start menu: the sidebar opens as a panel above the start button ---- */
+#ks-start { position:fixed; left:18px; bottom:9px; z-index:1002; width:44px; height:44px; padding:0; cursor:pointer; border-radius:12px;
+  border:1px solid rgba(61,255,95,.55); background:rgba(61,255,95,.10) var(--logo, none) center/72% no-repeat;
+  box-shadow:0 0 14px rgba(61,255,95,.35); transition:background-color .15s, box-shadow .15s, transform .1s; }
+#ks-start:hover { background-color:rgba(61,255,95,.22); box-shadow:0 0 20px rgba(61,255,95,.6); }
+#ks-start:active { transform:scale(.94); }
+body:has([data-testid="stSidebar"][data-collapsed="false"]) #ks-start { background-color:rgba(61,255,95,.28); border-color:var(--neon); box-shadow:0 0 22px rgba(61,255,95,.7); }
+.stTabs [role="tablist"]::before { display:none; }
+@media (min-width:821px) {
+  section[data-testid="stSidebar"] { position:fixed !important; left:12px !important; top:auto !important; bottom:70px !important; z-index:1001;
+    width:390px !important; min-width:390px !important; max-width:390px !important; height:min(78vh, 820px) !important;
+    border:1px solid var(--neon); border-radius:14px; overflow:hidden; background:linear-gradient(180deg, rgba(5,32,15,.98), rgba(1,10,4,.99));
+    box-shadow:0 0 34px rgba(61,255,95,.30), 0 18px 50px rgba(0,0,0,.6); transform-origin:bottom left; transition:opacity .16s ease, transform .16s ease !important; }
+  section[data-testid="stSidebar"][data-collapsed="true"] { opacity:0; transform:translateY(14px) scale(.97) !important; pointer-events:none; }
+  section[data-testid="stSidebar"] > div { width:100% !important; }
+  [data-testid="stSidebarHeader"], [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"],
+  [data-testid="stSidebarCollapseButton"], [data-testid="stSidebarResizeHandle"], section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] ~ div:empty { display:none !important; }
+  [data-testid="stSidebarContent"] { padding-bottom:12px; background:linear-gradient(180deg, #05200f, #010a04) !important; }
+  section[data-testid="stSidebar"] > div:first-child { background:#03150a !important; }
+  [data-testid="stSidebarContent"]::before { content:"// START"; display:block; padding:14px 18px 8px; font-family:'Orbitron', sans-serif; font-size:14px;
+    letter-spacing:.18em; color:var(--neon); text-shadow:0 0 8px rgba(61,255,95,.6); border-bottom:1px solid rgba(61,255,95,.25); }
+}
+[data-testid="stElementContainer"]:has(iframe[height="0"]), .element-container:has(iframe[height="0"]) { display:none; }
+@media (max-width:820px) { #ks-start { display:none; } [data-testid="stSidebarContent"] { padding-bottom:84px; } }
 @media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
+
+# Start button: a real button in the taskbar that opens / closes the sidebar as a start menu.
+# The script is copied into the page itself (not the component frame), so it keeps working when Streamlit redraws.
+_START_JS = r"""
+(function () {
+  const d = document;
+  if (d.getElementById('ks-start')) return;
+  const b = d.createElement('button');
+  b.id = 'ks-start'; b.type = 'button'; b.title = 'Start menu (settings)'; b.setAttribute('aria-label', 'Start menu');
+  d.body.appendChild(b);
+  const bar = () => d.querySelector('section[data-testid="stSidebar"]');
+  const isOpen = () => { const s = bar(); if (!s) return false;
+    const c = s.getAttribute('data-collapsed'); if (c !== null) return c === 'false';
+    return s.getBoundingClientRect().width > 60 && getComputedStyle(s).opacity !== '0'; };
+  const pick = (sel) => { for (const q of sel) { const e = d.querySelector(q); if (e) return e.tagName === 'BUTTON' ? e : (e.querySelector('button') || e); } return null; };
+  const toggle = () => { const t = isOpen()
+      ? pick(['[data-testid="stSidebarCollapseButton"]', '[data-testid="stSidebarHeader"] button'])
+      : pick(['[data-testid="stExpandSidebarButton"]', '[data-testid="stSidebarCollapsedControl"]']);
+    if (t) t.click(); };
+  b.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+  d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) toggle(); });
+  d.addEventListener('mousedown', (e) => {
+    if (!isOpen() || window.innerWidth <= 820) return;
+    const s = bar(); const t = e.target;
+    if ((s && s.contains(t)) || b.contains(t) || (t.closest && t.closest('[data-baseweb="popover"], [role="listbox"], [role="dialog"], [data-baseweb="tooltip"]'))) return;
+    toggle();
+  }, true);
+})();
+"""
+try:   # newer Streamlit runs the script directly in the page
+    st.html(f"<script>{_START_JS}</script>", unsafe_allow_javascript=True)
+except TypeError:   # older Streamlit: run it from a component frame and copy it into the page
+    components.html("<script>(function(){var d=window.parent.document;if(d.getElementById('ks-start-js'))return;"
+                    "var s=d.createElement('script');s.id='ks-start-js';s.textContent=" + json.dumps(_START_JS) + ";d.head.appendChild(s);})();</script>",
+                    height=0)
 
 # Dynamic CSS parts: tab icons and globe from the assets/ folder
 _dyn = "".join(
@@ -1302,9 +1438,6 @@ _dyn = "".join(
     for i, n in enumerate(("tab_k", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
 if (_logo := asset_uri("logo")):
     _dyn += f':root {{ --logo:url("{_logo}"); }}'
-if (_globe := asset_uri("globe")):
-    _dyn += (f'.brandp > .in {{ background-image:url("{_globe}"), '
-             'linear-gradient(180deg, rgba(5,32,15,.93), rgba(2,14,7,.95)); }')
 if _dyn:
     st.markdown(f"<style>{_dyn}</style>", unsafe_allow_html=True)
 
@@ -1736,6 +1869,10 @@ def diagnose(f: dict):
         add("bad", "Node is not running", "No wRPC answer, no node process and an old log. Start the node; the miner needs it.")
     elif f.get("node_fresh") is False:
         add("warn", "Node not reachable via wRPC", "The node process seems to run, but the dashboard gets no answer on the wRPC port. Check the node's wRPC settings (default port 24110).")
+    idle = f.get("ai_req_idle_h")
+    if f.get("ai_req_7d") and idle is not None and idle >= 6 and not f.get("miner_down"):
+        add("info", f"No AI request for {idle:.0f} h", "Your miner served AI requests in the last 7 days, but none recently. Demand may just be low; "
+            "if it lasts, check that the miner still runs with the right tier flag and that the model is loaded.")
     t = f.get("gpu_temp") or 0
     if t >= 85:
         add("bad", f"GPU is very hot ({t:.0f} °C)", "Clean the dust filter, raise the fan curve or lower the power limit. Sustained heat above ~85 °C throttles the card and shortens its life.")
@@ -2005,6 +2142,11 @@ def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: in
     return "".join(out)
 
 
+def _nice_int(v) -> int:
+    """Chart ceiling for small counts (at least 4, ~20 % headroom)."""
+    return max(4, math.ceil(v * 1.2))
+
+
 def time_labels(hist, count: int = 5):
     fmt = "%H:%M:%S" if hist_secs <= 900 else "%H:%M"
     if len(hist) < 2:
@@ -2028,12 +2170,46 @@ SHIELD = ('<svg class="logo" viewBox="0 0 64 72" fill="none" stroke="#3dff5f" st
           '<path d="M22 20v32M22 37l20-17M27 35l16 17"/></svg>')
 
 
+ANIM_LOGO = (
+    '<svg class="logo alogo" viewBox="0 0 64 72" fill="none" stroke-linejoin="round" stroke-linecap="round">'
+    '<title>psst… some URLs have secrets</title>'
+    '<defs><clipPath id="ks-shield"><path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z"/></clipPath>'
+    '<linearGradient id="ks-scan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3dff5f" stop-opacity="0"/>'
+    '<stop offset="1" stop-color="#b6ffc4" stop-opacity=".55"/></linearGradient></defs>'
+    '<path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z" fill="rgba(61,255,95,.07)" stroke="#3dff5f" stroke-width="3.2"/>'
+    '<path d="M32 9.5L54.5 18.3v19.7c0 12.8-9.6 21-22.5 25.2C19.1 59 9.5 50.8 9.5 38V18.3z" stroke="#3dff5f" stroke-width="1" opacity=".35"/>'
+    '<g clip-path="url(#ks-shield)"><rect class="ks-scan" x="0" y="-14" width="64" height="14" fill="url(#ks-scan)" stroke="none"/></g>'
+    '<path d="M23 20v32M23 37l19-17M28 35l15 17" stroke="#3dff5f" stroke-width="7.5"/>'
+    '<path d="M23 20v32M23 37l19-17M28 35l15 17" stroke="#03150a" stroke-width="3.2"/>'
+    '<path class="ks-sweep" d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z" pathLength="200" stroke="#eafff0" stroke-width="3.2" stroke-dasharray="22 178"/>'
+    '</svg>')
+
+
+ANIM_GLOBE = ('<svg class="aglobe" viewBox="0 0 200 112" fill="none" aria-hidden="true">'
+              '<circle cx="100" cy="112" r="100" fill="rgba(61,255,95,.05)" stroke="#3dff5f" stroke-width="2"/>'
+              '<ellipse cx="100" cy="77.8" rx="94.0" ry="11.3" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="47.7" rx="76.6" ry="9.2" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="25.4" rx="50.0" ry="6.0" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="15.4" rx="25.9" ry="3.1" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="112" rx="100" ry="12.0" stroke="#3dff5f" stroke-width="1.2" opacity=".7"/>'
+              '<ellipse class="gm" style="animation-delay:-0s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-2s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-4s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-6s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-8s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-10s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<circle class="gn" style="--rx:94px;animation-duration:7s;animation-delay:0s" cx="100" cy="77.8" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '<circle class="gn" style="--rx:77px;animation-duration:9s;animation-delay:-2.5s" cx="100" cy="47.7" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '<circle class="gn" style="--rx:50px;animation-duration:6s;animation-delay:-5s" cx="100" cy="25.4" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '<circle class="gn" style="--rx:99px;animation-duration:11s;animation-delay:-1s" cx="100" cy="98.1" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '</svg>')
+
+
 def header_html(active: bool, now: datetime) -> str:
     led = "" if active else " warn"
     text = "System active" if active else "Limited"
     bars = "".join(f'<i style="height:{h}px"></i>' for h in (8, 14, 21, 28))
-    logo_uri = asset_uri("logo")
-    logo = f'<img class="logo" src="{logo_uri}" alt="" title="psst… some URLs have secrets">' if logo_uri else SHIELD
+    logo = ANIM_LOGO
     return (f'<div class="pw"><div class="panel hdrp"><div class="in"><div class="hdr"><div class="brand">{logo}<div><h1>KERYX NODE SENTINEL</h1>'
             f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div>'
             f'<div class="pill"><span class="led{led}"></span><span>{text}</span><span class="sep">|</span>'
@@ -2061,6 +2237,7 @@ def dashboard():
     ram_pct = psutil.virtual_memory().percent
     m = get_miner_stats(miner_log_file)
     mapi = fetch_miner_api(miner_api)
+    ai_rec = recorder.ai_stats()
     miner_ver = mapi["version"] if mapi and mapi["version"] else miner_version   # the API knows the real version
 
     price_raw, price_src, price_chg = fetch_krx_quote()
@@ -2157,7 +2334,9 @@ def dashboard():
              "blocks_s": round(nl["blocks_s"], 2) if nl["blocks_s"] else None,
              "pool_mode": pool_mode, "shares_ok": m["shares_ok"], "shares_bad": m["shares_bad"],
              "updates": [r["name"] for r in news], "recorder_error": recorder.error,
-             "miner_version": parse_ver(miner_ver), "miner_api": bool(mapi), "official_miner": official_miner,
+             "miner_version": parse_ver(miner_ver), "miner_api": bool(mapi),
+             "ai_req_7d": ai_rec["d7"] if ai_rec else None,
+             "ai_req_idle_h": round((time.time() - ai_rec["last"]) / 3600, 1) if ai_rec and ai_rec["last"] else None, "official_miner": official_miner,
              "trend_mhs_pct": _tr["mhs_pct"], "trend_temp": _tr["temp_delta"],
              "history_text": history_text(recorder.series(86400, 12), recorder.wallet_stats(wallet_address, 86400),
                                           recorder.wallet_stats(wallet_address, 7 * 86400))}
@@ -2250,7 +2429,7 @@ def dashboard():
                            if pool_mode else
                            f'<div class="e">{icon("coins_gold")}<div>≈ {reward:.4f} KRX/block<br>≈ {SYM}{num(fiat_block, 2 if fiat_block >= 1 else 4)} / block</div></div>') +
                           f'<div class="e">{icon("cal")}<div>≈ {num(krx_day, 1)} KRX/day<br>≈ {SYM}{num(fiat_day)} / day</div></div></div>')
-        foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in"><div class="brandbox"><div>'
+        foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in">' + ANIM_GLOBE + '<div class="brandbox"><div>'
                       '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
                       '</div></div></div></section></div>')
 
@@ -2312,6 +2491,23 @@ def dashboard():
             highlight=next((i for i, t in enumerate(INFERENCE_TIERS) if my_tier and t[0] == my_tier[0]), None)),
             unsafe_allow_html=True)
         st.caption("Source: keryx-labs.com (as of integration, 2026-12-15).")
+        if ai_rec is not None:
+            _last = ai_rec["last"]
+            _ago = time.time() - _last if _last else None
+            _ago_txt = ("–" if _ago is None else f"{_ago / 60:.0f} min ago" if _ago < 3600
+                        else f"{_ago / 3600:.1f} h ago" if _ago < 172800 else f"{_ago / 86400:.0f} days ago")
+            _hrs = ai_rec["hours"]
+            _now_h = datetime.now()
+            _xl = [(k / 4, (_now_h.replace(minute=0, second=0) - timedelta(hours=24 - 6 * k)).strftime("%H:%M")) for k in range(5)]
+            st.markdown(panel("AI REQUESTS (RECORDED)", cards(
+                card("LAST HOUR", str(ai_rec["h1"]), "", "brain"),
+                card("LAST 24 H", str(ai_rec["h24"]), "", "brain"),
+                card("LAST 7 DAYS", str(ai_rec["d7"]), "", "cal"),
+                card("LAST REQUEST", _ago_txt, "", "clock", "Time of the newest completed inference in the miner log")) +
+                ('<div style="height:9px"></div>' + legend([("Requests per hour (24 h)", NEON)]) +
+                 svg_chart([("req/h", NEON, _hrs)], _nice_int(max(_hrs)), _xl) if any(_hrs) else
+                 '<div class="srow">No AI requests recorded in the last 24 hours yet. Every completed inference in the miner log is stored '
+                 'with its time (never its content) while the Sentinel runs.</div>')), unsafe_allow_html=True)
         _g = lambda lvl, t: srow(lvl, t)  # noqa: E731
         st.markdown(panel("GOOD TO KNOW", "".join([
             _g("ok", "Proof-of-model: your GPU must hold a full model in VRAM to win blocks. Your tier is set by your VRAM."),
@@ -2507,7 +2703,7 @@ def dashboard():
             srow(state(net["connected"], True), "Live stream connected" if net["connected"]
                  else f"Live stream not connected{': ' + net['error'] if net['error'] else ' (waiting for data)'}"),
             f'<div class="srow" style="color:#8fb59a">Last update: {now:%H:%M:%S} · Settings (wallet address, goal, reward) '
-            f'are in the sidebar (arrow at the top left).</div>',
+            f'are in the start menu (button at the bottom left).</div>',
         ]))
         def pr(a, b):
             return f"{a}/{b}" if a is not None and b else "–"
