@@ -72,7 +72,7 @@ streamlit run app.py
 
 The browser opens at http://localhost:8501. If `streamlit` is not found, use `python -m streamlit run app.py`.
 
-Keep `app.py`, the `assets/` folder and `.streamlit/config.toml` together in the same folder. Your settings (`sentinel_state.json`) and history (`keryx_data.db`) are created next to `app.py` and are not copied when you reinstall into another folder.
+Keep `app.py`, `i18n.py`, the `sentinel/` and `assets/` folders and `.streamlit/config.toml` together in the same folder. Your settings (`sentinel_state.json`) and history (`keryx_data.db`) are created next to `app.py` and are not copied when you reinstall into another folder.
 
 ## Setup
 
@@ -135,6 +135,17 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 - The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the start menu) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
 - Warnings and history only work while Streamlit is running.
 
+## Project layout (for contributors)
+
+- `app.py` – the dashboard itself: start menu and the tabs
+- `sentinel/core.py` – configuration, language switch `T()`, privacy switches, saved settings, `APP_VERSION`
+- `sentinel/sources.py` – price, keryx-labs.com explorer and live stream, node wRPC, GitHub releases, miner and pool APIs
+- `sentinel/hardware.py` – GPU sensors (NVIDIA, AMD on Linux)
+- `sentinel/monitor.py` – log parsers, SQLite history, webhook alerts, farm poller
+- `sentinel/ui.py` – CSS, cards, panels, tables, charts, header
+- `sentinel/assist.py` – Ask Keryx AI client, issue link, anonymizer, rule-based diagnosis and diagnosis AI
+- `i18n.py` – all translations (English is the source text)
+
 ## Building the standalone program (maintainers)
 
 `python build_exe.py` (after `pip install -r requirements.txt pyinstaller`) builds the program for the system you are on. GitHub Actions (`.github/workflows/build.yml`) does it for Windows and Linux whenever a release is published and attaches the ZIPs to it.
@@ -143,7 +154,7 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 
 The dashboard checks GitHub for newer releases of itself. To announce an update to everyone:
 
-1. Raise `APP_VERSION` in `app.py` (e.g. `0.9.1`) and upload the changed files.
+1. Raise `APP_VERSION` in `sentinel/core.py` (e.g. `0.9.1`) and upload the changed files.
 2. On GitHub create a **Release** with a higher tag (e.g. `v0.9.1`). Users then see an "UPDATE AVAILABLE" banner within about an hour.
 
 Plain commits without a release do not trigger the banner.

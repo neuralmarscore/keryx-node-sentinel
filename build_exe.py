@@ -20,7 +20,7 @@ def data(src: str, dest: str) -> str:
 
 def app_version() -> str:
     import re
-    with open(os.path.join(HERE, "app.py"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "sentinel", "core.py"), encoding="utf-8") as f:
         m = re.search(r'^APP_VERSION = "([\d.]+)"', f.read(), re.M)
     return m.group(1) if m else "0.0.0"
 
@@ -57,7 +57,7 @@ PyInstaller.__main__.run(EXTRA + [
     "--copy-metadata", "streamlit", "--copy-metadata", "psutil", "--copy-metadata", "nvidia-ml-py", "--copy-metadata", "websocket-client",
     "--hidden-import", "psutil", "--hidden-import", "pynvml", "--hidden-import", "websocket",
     "--hidden-import", "sqlite3", "--hidden-import", "getpass", "--hidden-import", "zipfile",
-    "--add-data", data("app.py", "."), "--add-data", data("i18n.py", "."), "--add-data", data("assets", "assets"), "--add-data", data(".streamlit", ".streamlit"),
+    "--add-data", data("app.py", "."), "--add-data", data("i18n.py", "."), "--add-data", data("sentinel", "sentinel"), "--add-data", data("assets", "assets"), "--add-data", data(".streamlit", ".streamlit"),
     os.path.join(HERE, "run_sentinel.py"),
 ])
 

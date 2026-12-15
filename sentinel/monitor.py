@@ -1,0 +1,669 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+"""Log parsers, SQLite history (Recorder), webhook alerts (Alerter) and the farm poller."""
+from sentinel.core import *  # noqa: F401,F403
+from sentinel.sources import *  # noqa: F401,F403
+from sentinel.hardware import *  # noqa: F401,F403
+
+
+# --- 6. LOG-PARSER ---
+RE_ESCROW = re.compile(r"Escrow pending:.*,\s+([\d.]+)\s+KRX")
+RE_ANY_TS = re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})")
+RE_TS = re.compile(r"Timestamp:\s+([\d\-]+\s+[\d:]+)")
+RE_HASH = re.compile(r"Current hashrate is ([\d.]+ \w*hash/s)", re.IGNORECASE)
+# Pool mode: shares (pool miner log format unverified, hence tolerant)
+RE_SHARE_OK = re.compile(r"share.*\baccepted\b|\baccepted\b.*share", re.IGNORECASE)
+RE_SHARE_BAD = re.compile(r"share.*\b(?:rejected|stale|invalid)\b|\b(?:rejected|stale|invalid)\b.*share", re.IGNORECASE)
+
+
+def read_tail(path: str, nbytes: int):
+    with open(path, "rb") as f:
+        try:
+            f.seek(-nbytes, os.SEEK_END)
+            partial = True
+        except OSError:
+            f.seek(0)
+            partial = False
+        lines = f.read().decode("utf-8", errors="ignore").splitlines()
+    return lines[1:] if partial and lines else lines  # discard the truncated first line
+
+
+def get_miner_stats(log_path):
+    stats = {"escrow": 0.0, "sec_per_block": 0.0, "blocks": 0,
+             "hashrate": "–", "ai_requests": 0, "shares_ok": 0, "shares_bad": 0, "ok": False}
+    if not log_path or not os.path.exists(log_path):
+        return stats
+    try:
+        lines = read_tail(log_path, LOG_TAIL_BYTES)
+    except OSError:
+        return stats
+
+    escrow, block_ts, found, submitted = None, [], 0, 0
+    for line in lines:
+        m = RE_ESCROW.search(line)
+        if m:
+            escrow = float(m.group(1))
+        if "Found a block:" in line:
+            found += 1
+        if "block submitted successfully!" in line:
+            submitted += 1
+        if "Found a block:" in line or "block submitted successfully!" in line:
+            tm = RE_TS.search(line)
+            if tm:
+                try:
+                    block_ts.append(datetime.strptime(tm.group(1), "%Y-%m-%d %H:%M:%S").timestamp())
+                except ValueError:
+                    pass
+        m = RE_HASH.search(line)
+        if m:
+            stats["hashrate"] = m.group(1)
+        if "OPoI: inference complete" in line:
+            stats["ai_requests"] += 1
+        if RE_SHARE_BAD.search(line):
+            stats["shares_bad"] += 1
+        elif RE_SHARE_OK.search(line):
+            stats["shares_ok"] += 1
+
+    # Both messages usually belong to the same block -> do not count twice
+    stats["blocks"] = max(found, submitted)
+    if escrow is not None:
+        stats["escrow"] = escrow
+    block_ts = sorted(set(block_ts))
+    diffs = [b - a for a, b in zip(block_ts, block_ts[1:]) if 0 < b - a < 3600]
+    if diffs:
+        stats["sec_per_block"] = sum(diffs) / len(diffs)
+    stats["ok"] = True
+    return stats
+
+
+# --- 6b. NODE-LOG (Peers, Blockrate, Orphans) ---
+RE_N_TS = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
+RE_N_PROC = re.compile(r"Processed (\d+) blocks and \d+ headers in the last ([\d.]+)s \((\d+) transactions;.*?([\d.]+) TPB")
+RE_N_HEALTH = re.compile(r"P2P health: outbound=(\d+)/(\d+).*?inbound=(\d+)/(\d+)\s*\|\s*addresses=(\d+) cooling_down=(\d+) banned=(\d+)")
+RE_N_CONN = re.compile(r"has (\d+)/(\d+) outgoing P2P connections")
+RE_N_ORPH = re.compile(r"Orphaned (\d+) block")
+
+
+def _line_ts(line):
+    m = RE_N_TS.match(line)
+    if m:
+        try:
+            return datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            pass
+    return None
+
+
+def get_node_log_stats(path):
+    """Parses the end of the node log. Returns a dict (ok=False if unreadable)."""
+    out = {"ok": False, "out_peers": None, "out_max": None, "in_peers": None, "in_max": None,
+           "addresses": None, "banned": None, "blocks_s": None, "tpb": None, "orphans": 0,
+           "net_errors": 0, "last_block_age": None}
+    if not path or not os.path.exists(path):
+        return out
+    try:
+        lines = read_tail(path, 80 * 1024)
+    except OSError:
+        return out
+    last_acc = None
+    for line in lines:
+        if "Accepted " in line and " blocks" in line:
+            last_acc = line
+            continue
+        m = RE_N_PROC.search(line)
+        if m:
+            secs = float(m.group(2)) or 1.0
+            out["blocks_s"], out["tpb"] = int(m.group(1)) / secs, float(m.group(4))
+            continue
+        m = RE_N_HEALTH.search(line)
+        if m:
+            out["out_peers"], out["out_max"], out["in_peers"], out["in_max"] = (int(m.group(i)) for i in range(1, 5))
+            out["addresses"], out["banned"] = int(m.group(5)), int(m.group(7))
+            continue
+        m = RE_N_CONN.search(line)
+        if m and out["out_peers"] is None:
+            out["out_peers"], out["out_max"] = int(m.group(1)), int(m.group(2))
+        m = RE_N_ORPH.search(line)
+        if m:
+            out["orphans"] += int(m.group(1))
+        if "network error" in line:
+            out["net_errors"] += 1
+    # the last "Connection manager" peers line does not override older health values (health is more precise)
+    if last_acc:
+        ts = _line_ts(last_acc)
+        if ts:
+            out["last_block_age"] = max((datetime.now() - ts).total_seconds(), 0.0)
+    out["ok"] = True
+    return out
+
+
+@st.cache_data(ttl=10, show_spinner=False)
+def running_process_names():
+    names = set()
+    for p in psutil.process_iter(["name"]):
+        try:
+            names.add((p.info["name"] or "").lower())
+        except Exception:
+            pass
+    return names
+
+
+def file_age(path):
+    try:
+        return time.time() - os.path.getmtime(path) if path else None
+    except OSError:
+        return None
+
+
+def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+    """List of (key, warning text). A process counts as stopped if it is not running AND its log is old."""
+    names = running_process_names()
+    alerts = []
+    miner_proc = any("keryx-miner" in n or n.startswith("keryx_miner") for n in names)
+    age = file_age(miner_log_file)
+    if not miner_proc and (age is None or age > 300):
+        alerts.append(("miner", T("Miner is not running (no process, log unchanged for {m} min.).", m=f"{age / 60:.0f}") if age
+                       else T("Miner is not running (no process, no log found).")))
+    node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
+    age = file_age(node_log_file)
+    if not nd_fresh and not node_proc and (age is None or age > 300):
+        alerts.append(("node", T("Node is not running (no wRPC response, no process, log is old).")))
+    if have_gpu and gpu_temp >= 85:
+        alerts.append(("hot", T("GPU very hot: {t} °C.", t=f"{gpu_temp:.0f}")))
+    return alerts
+
+
+def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+    """Only the texts (for the banner)."""
+    return [t for _, t in health_items(nd_fresh, gpu_temp, have_gpu)]
+
+
+# --- 6c. HISTORY IN SQLITE (background thread, independent of the browser) ---
+DB_FILE = os.getenv("KERYX_DB", os.path.join(HOME_DIR, "keryx_data.db"))
+DB_KEEP_DAYS = 7
+SAMPLE_SEK = 5
+
+
+def addr_key(address: str) -> str:
+    """Short hash of the address so the history never mixes wallets (the address itself is not stored)."""
+    return hashlib.sha256((address or "").encode()).hexdigest()[:12]
+
+
+class Recorder:
+    def __init__(self, sampler, balance_fn=None):
+        self.sampler = sampler
+        self.balance_fn = balance_fn   # returns (address, krx) or None
+        self._last_bal = {}            # addr_key -> (ts, krx)
+        self._lock = threading.Lock()
+        self.error = ""
+        self._ai_pos = None            # (path, byte offset) of the miner log already scanned for AI requests
+        self.gpu_sampler = None        # () -> [(idx, temp, power, mhs)], recorded every 30 s
+        self._init_db()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _conn(self):
+        return sqlite3.connect(DB_FILE, timeout=5)
+
+    def _init_db(self):
+        try:
+            with self._conn() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL PRIMARY KEY, temp REAL, vram REAL, ram REAL, bpm REAL, mhs REAL)")
+                try:  # older databases do not have the power column yet
+                    c.execute("ALTER TABLE metrics ADD COLUMN power REAL")
+                except sqlite3.OperationalError:
+                    pass
+                c.execute("CREATE TABLE IF NOT EXISTS balance (ts REAL, addr TEXT, krx REAL)")
+                c.execute("CREATE INDEX IF NOT EXISTS balance_idx ON balance (addr, ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS gpu (ts REAL, idx INTEGER, temp REAL, power REAL, mhs REAL)")
+                c.execute("CREATE INDEX IF NOT EXISTS gpu_ts ON gpu (ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS farm (ts REAL, rig TEXT, mhs REAL, ok INTEGER)")
+                c.execute("CREATE INDEX IF NOT EXISTS farm_ts ON farm (ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS ai_req (k TEXT PRIMARY KEY, ts REAL)")
+                c.execute("CREATE INDEX IF NOT EXISTS ai_req_ts ON ai_req (ts)")
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def _loop(self):
+        n = 0
+        while True:
+            try:
+                row = self.sampler()
+                with self._conn() as c:
+                    c.execute("INSERT OR REPLACE INTO metrics (ts,temp,vram,ram,bpm,mhs,power) VALUES (?,?,?,?,?,?,?)", (time.time(), *row))
+                    if self.gpu_sampler and n % 6 == 0:
+                        _t = time.time()
+                        c.executemany("INSERT INTO gpu (ts,idx,temp,power,mhs) VALUES (?,?,?,?,?)",
+                                      [(_t, *r) for r in self.gpu_sampler()])
+                    if n % 720 == 0:  # roughly hourly: delete old data
+                        _old = time.time() - DB_KEEP_DAYS * 86400
+                        c.execute("DELETE FROM metrics WHERE ts < ?", (_old,))
+                        c.execute("DELETE FROM gpu WHERE ts < ?", (_old,))
+                        c.execute("DELETE FROM farm WHERE ts < ?", (_old,))
+                self.error = ""
+                self.poll_ai_requests()
+                if self.balance_fn:
+                    b = self.balance_fn()
+                    if b:
+                        self.record_balance(*b)
+            except Exception as e:
+                self.error = f"{type(e).__name__}: {e}"
+            n += 1
+            time.sleep(SAMPLE_SEK)
+
+    def poll_ai_requests(self):
+        """Writes every completed AI inference from the miner log into ai_req (time only, never any content).
+        Reads only the new part of the log each time; on the first run it back-fills lines that carry their own time."""
+        path = miner_log_file
+        if not path or not os.path.exists(path):
+            return
+        size = os.path.getsize(path)
+        first = self._ai_pos is None or self._ai_pos[0] != path or size < self._ai_pos[1]  # new file or log restarted
+        start = max(0, size - LOG_TAIL_BYTES) if first else self._ai_pos[1]
+        if start >= size:
+            self._ai_pos = (path, size)
+            return
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            data = fh.read(size - start)
+        end = start + data.rfind(b"\n") + 1          # only complete lines; the rest is read next time
+        if end <= start:
+            return
+        rows, now, pos, seen = [], time.time(), start, {}
+        for raw in data[:end - start].split(b"\n"):
+            line = raw.decode("utf-8", errors="ignore")
+            if "OPoI: inference complete" in line:
+                tm = RE_ANY_TS.search(line)
+                ts = None
+                if tm:
+                    try:
+                        ts = datetime.strptime(tm.group(1).replace("T", " "), "%Y-%m-%d %H:%M:%S").timestamp()
+                    except ValueError:
+                        ts = None
+                if ts is not None:   # line has its own time -> same key every time it is seen
+                    n = seen[line] = seen.get(line, -1) + 1   # two identical lines in the same second still count twice
+                    rows.append((hashlib.sha1(f"{line}#{n}".encode()).hexdigest(), ts))
+                elif not first:      # no time in the line: only count lines that are really new
+                    rows.append((hashlib.sha1(f"{path}|{size}|{pos}|{line}".encode()).hexdigest(), now))
+            pos += len(raw) + 1
+        self._ai_pos = (path, end)
+        if rows:
+            with self._conn() as c:
+                c.executemany("INSERT OR IGNORE INTO ai_req (k, ts) VALUES (?, ?)", rows)
+                c.execute("DELETE FROM ai_req WHERE ts < ?", (now - 90 * 86400,))
+
+    def ai_stats(self):
+        """Recorded AI requests: counts for 1 h / 24 h / 7 d, time of the last one, and 24 hourly buckets."""
+        now = time.time()
+        try:
+            with self._conn() as c:
+                rows = [r[0] for r in c.execute("SELECT ts FROM ai_req WHERE ts >= ? ORDER BY ts", (now - 7 * 86400,))]
+                last = c.execute("SELECT MAX(ts) FROM ai_req").fetchone()[0]
+        except Exception:
+            return None
+        hours = [0] * 24
+        for t in rows:
+            age = now - t
+            if 0 <= age < 86400:
+                hours[23 - int(age // 3600)] += 1
+        return {"h1": sum(1 for t in rows if now - t < 3600), "h24": sum(hours), "d7": len(rows),
+                "last": last, "hours": hours}
+
+    def record_balance(self, address: str, krx: float):
+        """Stores a balance point when it changed (or every 10 min as a heartbeat)."""
+        if not address or krx is None:
+            return
+        key, now = addr_key(address), time.time()
+        with self._lock:
+            last = self._last_bal.get(key)
+            if last and abs(last[1] - krx) < 1e-9 and now - last[0] < 600:
+                return
+            self._last_bal[key] = (now, krx)
+        try:
+            with self._conn() as c:
+                c.execute("INSERT INTO balance VALUES (?,?,?)", (now, key, float(krx)))
+                c.execute("DELETE FROM balance WHERE ts < ?", (now - 90 * 86400,))
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def wallet_stats(self, address: str, seconds: int):
+        """Real balance change over the last `seconds`. Returns dict or None if there is no history yet.
+        change = latest - balance at window start; received = sum of all increases (includes any incoming transfer)."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, krx FROM balance WHERE addr = ? AND ts >= ? ORDER BY ts",
+                                 (addr_key(address), time.time() - seconds - 86400 * 7)).fetchall()
+        except Exception:
+            return None
+        if len(rows) < 1:
+            return None
+        start = time.time() - seconds
+        before = [r for r in rows if r[0] <= start]
+        base = before[-1] if before else rows[0]
+        window = [r for r in rows if r[0] >= base[0]]
+        received = sum(max(b[1] - a[1], 0.0) for a, b in zip(window, window[1:]))
+        return {"since": base[0], "full": bool(before), "start": base[1], "now": rows[-1][1],
+                "change": rows[-1][1] - base[1], "received": received, "points": len(window)}
+
+    def averages(self, seconds: int, offset: int = 0):
+        """(avg MH/s, avg power W, number of samples) for [now-offset-seconds, now-offset]. Power ignores samples without a reading."""
+        end = time.time() - offset
+        try:
+            with self._conn() as c:
+                r = c.execute("SELECT AVG(mhs), AVG(CASE WHEN power > 0 THEN power END), COUNT(*) FROM metrics WHERE ts >= ? AND ts < ?",
+                              (end - seconds, end)).fetchone()
+        except Exception:
+            return None, None, 0
+        return r[0], r[1], r[2] or 0
+
+    def series(self, seconds: int, maxpts: int = 120):
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts,temp,vram,ram,bpm,mhs,COALESCE(power,0) FROM metrics WHERE ts >= ? ORDER BY ts",
+                                 (time.time() - seconds,)).fetchall()
+        except Exception:
+            return []
+        if len(rows) > maxpts:  # split into equal blocks, average per block
+            size = len(rows) / maxpts
+            rows = [tuple(sum(col) / len(col) for col in zip(*rows[int(i * size):int((i + 1) * size)]))
+                    for i in range(maxpts)]
+        return [{"t": datetime.fromtimestamp(r[0]), "temp": r[1], "vram": r[2], "ram": r[3], "bpm": r[4], "mhs": r[5], "power": r[6]}
+                for r in rows]
+
+    def _grid(self, rows, seconds: int, points: int):
+        """rows [(ts, key, value)] -> ({key: [value per time bucket]}, [bucket start datetimes]); empty buckets repeat the last value."""
+        end = time.time()
+        start = end - seconds
+        step = seconds / points
+        sums = {}
+        for ts, key, v in rows:
+            b = min(int((ts - start) / step), points - 1)
+            if b >= 0 and v is not None:
+                s = sums.setdefault(key, [[0.0, 0] for _ in range(points)])
+                s[b][0] += v
+                s[b][1] += 1
+        out = {}
+        for key, s in sums.items():
+            vals, last = [], None
+            for tot, cnt in s:
+                last = tot / cnt if cnt else last
+                vals.append(last)
+            first = next((v for v in vals if v is not None), 0.0)
+            out[key] = [first if v is None else v for v in vals]
+        return out, [datetime.fromtimestamp(start + step * k) for k in range(points)]
+
+    def gpu_series(self, seconds: int, points: int = 90):
+        """Per-GPU temperature and hashrate on an even time grid: ({idx: temps}, {idx: mhs}, times)."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, idx, temp, mhs FROM gpu WHERE ts >= ?", (time.time() - seconds,)).fetchall()
+        except Exception:
+            return {}, {}, []
+        if len({r[0] for r in rows}) < 2:
+            return {}, {}, []
+        temps, times = self._grid([(r[0], r[1], r[2] or None) for r in rows], seconds, points)
+        mhs, _ = self._grid([(r[0], r[1], r[3]) for r in rows], seconds, points)
+        return temps, mhs, times
+
+    def record_farm(self, rows):
+        """rows: [(rig name, MH/s or None, ok)] – one round of the farm poller."""
+        try:
+            t = time.time()
+            with self._conn() as c:
+                c.executemany("INSERT INTO farm (ts,rig,mhs,ok) VALUES (?,?,?,?)", [(t, r, m, int(ok)) for r, m, ok in rows])
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def farm_series(self, seconds: int, points: int = 90):
+        """Total farm hashrate on an even time grid: ([MH/s], times). A rig that did not answer counts as 0."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, SUM(CASE WHEN ok THEN COALESCE(mhs,0) ELSE 0 END) FROM farm WHERE ts >= ? GROUP BY ts",
+                                 (time.time() - seconds,)).fetchall()
+        except Exception:
+            return [], []
+        if len(rows) < 2:
+            return [], []
+        g, times = self._grid([(r[0], "all", r[1]) for r in rows], seconds, points)
+        return g.get("all", []), times
+
+    def balance_series(self, address: str, seconds: int, points: int = 96):
+        """Balance over time as a step curve on an even time grid: [(datetime, krx)]. Empty if fewer than 2 data points."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, krx FROM balance WHERE addr = ? AND ts >= ? ORDER BY ts",
+                                 (addr_key(address), time.time() - seconds - 86400)).fetchall()
+        except Exception:
+            return []
+        if len(rows) < 2:
+            return []
+        end = time.time()
+        start = max(end - seconds, rows[0][0])
+        out, j = [], 0
+        for k in range(points):
+            t = start + (end - start) * k / (points - 1)
+            while j + 1 < len(rows) and rows[j + 1][0] <= t:
+                j += 1
+            out.append((datetime.fromtimestamp(t), rows[j][1]))
+        return out
+
+
+# --- 6d. WEBHOOK ALERTS (background thread, works without an open browser) ---
+class Alerter:
+    """Sends Discord/Slack webhook messages when a problem starts, repeats it hourly while it lasts, and says when it is fixed.
+    A problem must be seen twice in a row (~1 min) before it is reported, so short glitches do not spam you."""
+    CHECK_SEK = 30
+    REPEAT_SEK = 3600
+    GRACE_SEK = 90                 # after start: give node/miner time to show up
+
+    def __init__(self, state_fn, rec):
+        self.state_fn = state_fn   # () -> (node_fresh, gpu_temp, have_gpu)
+        self.rec = rec
+        self.url = ""
+        self.drop_pct = 30.0
+        self.drop_on = True
+        self.last_error = ""
+        self.last_sent = 0.0
+        self._seen = {}            # key -> consecutive checks
+        self._active = {}          # key -> time of last message
+        self._t0 = time.time()
+        self.gpu_fn = None         # () -> merged GPU list (per-card alerts)
+        self.farm = None           # FarmPoller (rig alerts)
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def configure(self, url: str, drop_on: bool, drop_pct: float):
+        self.url, self.drop_on, self.drop_pct = (url or "").strip(), bool(drop_on), float(drop_pct)
+
+    @staticmethod
+    def valid_url(url: str) -> bool:
+        return url.startswith("https://") and len(url) > 20
+
+    def send(self, text: str) -> str:
+        """Returns "" on success, otherwise an error text."""
+        if not self.valid_url(self.url):
+            return T("Webhook URL must start with https://")
+        try:
+            body = json.dumps({"content": text, "text": text}).encode()   # Discord reads content, Slack reads text
+            req = urllib.request.Request(self.url, data=body, method="POST",
+                                         headers={"Content-Type": "application/json", "User-Agent": "KeryxSentinel"})
+            urllib.request.urlopen(req, timeout=8).read()
+            self.last_sent = time.time()
+            return ""
+        except urllib.error.HTTPError as e:
+            return f"HTTP {e.code}"
+        except Exception as e:
+            return f"{type(e).__name__}"
+
+    def drop_alert(self):
+        """Hashrate of the last 10 min vs. the average of the 24 h before (needs >= 3 h of baseline data)."""
+        if not self.drop_on:
+            return None
+        base, _, nb = self.rec.averages(86400, offset=600)
+        rec_, _, nr = self.rec.averages(600)
+        if nb < 3 * 3600 / SAMPLE_SEK or nr < 60 or not base or base < 0.05:
+            return None
+        if rec_ is not None and rec_ < base * (1 - self.drop_pct / 100):
+            return ("drop", T("Hashrate dropped: {now} MH/s over the last 10 min vs. {base} MH/s usual ({pct} %).",
+                              now=f"{rec_:.2f}", base=f"{base:.2f}", pct=f"{(rec_ / base - 1) * 100:+.0f}"))
+        return None
+
+    def card_and_rig_items(self):
+        """Per-card problems (only with 2+ cards) and farm rigs that stop answering or hashing."""
+        out = []
+        gl = self.gpu_fn() if self.gpu_fn else []
+        if len(gl) > 1:
+            tot = sum(g["mhs"] or 0 for g in gl)
+            for g in gl:
+                name = f'GPU {g["index"]} ({short_gpu(g["name"])})'
+                if (g.get("temp") or 0) >= GPU_HOT:
+                    out.append((f"hot:{g['index']}", T("{gpu} very hot: {t} °C.", gpu=name, t=f'{g["temp"]:.0f}')))
+                if g.get("mhs") is not None and g["mhs"] <= 0 and tot > 0:
+                    out.append((f"gpu:{g['index']}", T("{gpu} delivers no hashrate while the other cards run.", gpu=name)))
+        for r in (self.farm.snapshot() if self.farm else []):
+            if r["local"]:
+                continue   # this PC is covered by the miner/node alerts
+            if not r["ok"]:
+                out.append((f"rig:{r['name']}", T("Rig {name} is not answering ({url}).", name=r["name"], url=r["url"])))
+            elif r["data"] and r["data"]["total_mhs"] <= 0:
+                out.append((f"rigzero:{r['name']}", T("Rig {name} reports 0 MH/s.", name=r["name"])))
+        return out
+
+    def _check(self):
+        fresh, temp, have_gpu = self.state_fn()
+        items = health_items(fresh, temp, have_gpu)
+        extra = self.card_and_rig_items()
+        if any(k.startswith("hot:") for k, _ in extra):   # the per-card message says which card is hot
+            items = [i for i in items if i[0] != "hot"]
+        items += extra
+        keys = {k for k, _ in items}
+        if "miner" not in keys:       # a stopped miner is already reported, a second "drop" message would be noise
+            d = self.drop_alert()
+            if d:
+                items.append(d)
+                keys.add("drop")
+        now = time.time()
+        for k, text in items:
+            self._seen[k] = self._seen.get(k, 0) + 1
+            if self._seen[k] < 2:
+                continue
+            if now - self._active.get(k, 0) >= self.REPEAT_SEK:
+                err = self.send(f"🔴 Keryx Sentinel: {text}")
+                self.last_error = err
+                if not err:
+                    self._active[k] = now
+        for k in list(self._seen):
+            if k not in keys:
+                self._seen.pop(k)
+                if k in self._active:
+                    self._active.pop(k)
+                    self.last_error = self.send("✅ Keryx Sentinel: " + T("problem resolved ({what}).", what=alert_name(k)))
+
+    def _loop(self):
+        while True:
+            time.sleep(self.CHECK_SEK)
+            try:
+                if self.valid_url(self.url) and time.time() - self._t0 > self.GRACE_SEK:
+                    self._check()
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}"
+
+
+ALERT_NAMES = {"miner": "miner running again", "node": "node running again", "hot": "GPU temperature back to normal",
+               "drop": "hashrate back to normal"}
+
+
+def alert_name(k: str) -> str:
+    kind, _, who = k.partition(":")
+    if who and kind == "hot":
+        return T("GPU {i} temperature back to normal", i=who)
+    if kind == "gpu":
+        return T("GPU {i} hashing again", i=who)
+    if kind == "rig":
+        return T("rig {name} answering again", name=who)
+    if kind == "rigzero":
+        return T("rig {name} hashing again", name=who)
+    return T(ALERT_NAMES.get(k, k))
+
+
+# --- 6e. FARM: other rigs via their miner API (polled from this PC, only the addresses you enter) ---
+LOCAL_RIG = "This PC"
+
+
+def parse_rigs(text: str):
+    """Lines "name = address" (or just an address) -> [(name, url)]. http:// and /mmpos are added when missing."""
+    rigs = []
+    for line in (text or "").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name, url = (p.strip() for p in line.split("=", 1)) if "=" in line else ("", line)
+        if not url:
+            continue
+        if not re.match(r"https?://", url, re.I):
+            url = "http://" + url
+        u = urllib.parse.urlparse(url)
+        if u.port is None and u.hostname:   # keryx-miner's default API port
+            url = url.replace(u.netloc, f"{u.netloc}:4067", 1)
+        if urllib.parse.urlparse(url).path in ("", "/"):
+            url = url.rstrip("/") + "/mmpos"
+        name = (name or urllib.parse.urlparse(url).hostname or url)[:40]
+        if name not in [r[0] for r in rigs]:
+            rigs.append((name, url))
+    return rigs[:64]
+
+
+class FarmPoller:
+    """Asks every rig's miner API every 15 s (in parallel) and stores the farm hashrate once a minute."""
+    POLL_SEK = 15
+    RECORD_SEK = 60
+
+    def __init__(self, rec, local_fn):
+        self.rec, self.local_fn = rec, local_fn
+        self.rigs, self.include_local = [], True
+        self.state = {}
+        self.lock = threading.Lock()
+        self._last_rec = 0.0
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def configure(self, rigs, include_local: bool):
+        with self.lock:
+            self.rigs, self.include_local = list(rigs), bool(include_local)
+
+    def _poll(self, job):
+        name, url, local = job
+        try:
+            data = self.local_fn() if local else fetch_miner_api(url)
+        except Exception:
+            data = None
+        return name, url, local, data
+
+    def _loop(self):
+        time.sleep(3)   # let the first page run call configure() before the first round
+        while True:
+            try:
+                with self.lock:
+                    jobs = ([(LOCAL_RIG, "", True)] if self.include_local else []) + [(n, u, False) for n, u in self.rigs]
+                if jobs:
+                    with ThreadPoolExecutor(max_workers=min(16, len(jobs))) as ex:
+                        res = list(ex.map(self._poll, jobs))
+                    now = time.time()
+                    with self.lock:
+                        names = {j[0] for j in jobs}
+                        for n in [n for n in self.state if n not in names]:
+                            self.state.pop(n)
+                        for name, url, local, data in res:
+                            s = self.state.setdefault(name, {"name": name, "data": None, "last_ok": None})
+                            s.update(url=url, local=local, ok=data is not None)
+                            if data is not None:
+                                s["data"], s["last_ok"] = data, now
+                    if now - self._last_rec >= self.RECORD_SEK:
+                        self._last_rec = now
+                        self.rec.record_farm([(n, d["total_mhs"] if d else None, d is not None) for n, _, _, d in res])
+            except Exception:
+                pass
+            time.sleep(self.POLL_SEK)
+
+    def snapshot(self):
+        with self.lock:
+            order = ([LOCAL_RIG] if self.include_local else []) + [n for n, _ in self.rigs]
+            return [dict(self.state[n]) for n in order if n in self.state]
+
+

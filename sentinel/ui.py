@@ -1,0 +1,459 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+"""Look and building blocks: CSS, start-menu script, cards, panels, tables, charts, header."""
+from sentinel.core import *  # noqa: F401,F403
+
+
+# --- 7. DESIGN (CSS) ---
+# --- Graphics from the assets/ folder (PNG, cut out). If one is missing, a fallback icon is drawn. ---
+ASSET_DIR = os.path.join(APP_DIR, "assets")
+
+
+@st.cache_data(show_spinner=False)
+def asset_uri(name: str):
+    path = os.path.join(ASSET_DIR, f"{name}.png")
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return "data:image/png;base64," + base64.b64encode(f.read()).decode()
+
+
+CSS = """<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Orbitron:wght@700;800&display=swap');
+:root { --neon:#3dff5f; --ink:#e3f6e8; --mute:#8fb59a; --line:rgba(61,255,95,.40); --pink:#ff4f86; --blue:#2db6ff; }
+.stApp { color:var(--ink); background:
+  radial-gradient(1100px 480px at 18% -8%, rgba(35,170,70,.22), transparent 62%),
+  radial-gradient(800px 460px at 100% 0%, rgba(35,170,70,.14), transparent 60%),
+  linear-gradient(rgba(61,255,95,.035) 1px, transparent 1px) 0 0/44px 44px,
+  linear-gradient(90deg, rgba(61,255,95,.035) 1px, transparent 1px) 0 0/44px 44px,
+  #010703; }
+.stApp::after { content:""; position:fixed; inset:5px; border:1px solid rgba(61,255,95,.50); border-radius:10px; box-shadow:0 0 20px rgba(61,255,95,.28), inset 0 0 26px rgba(61,255,95,.10); pointer-events:none; z-index:40; }
+.stApp, .stApp p, .stApp label, .stApp button, .stApp input, .stApp textarea, .stApp [data-testid="stMarkdownContainer"], .stApp [data-testid="stMetricValue"], .stApp [data-testid="stCaptionContainer"] { font-family:'Rajdhani', 'Segoe UI', sans-serif; }
+.stApp label p, .stApp [data-testid="stWidgetLabel"] p { color:#dcefe1; }
+#MainMenu, footer { visibility:hidden; }
+header[data-testid="stHeader"] { background:transparent; }
+[data-testid="stAppDeployButton"], [data-testid="stMainMenu"], [data-testid="stStatusWidget"] { display:none; }
+/* Streamlit greys out the page while a refresh is still running; with a 3 s auto-refresh that looks like flicker */
+[data-stale="true"], .stale-element, [data-testid="stAppViewBlockContainer"] .element-container { opacity:1 !important; transition:none !important; }
+[data-testid="stExpandSidebarButton"] { opacity:.5; }
+.block-container { padding:12px 22px 8px; max-width:1700px; }
+[data-testid="stVerticalBlock"] { gap:.45rem; }
+.stTabs [data-baseweb="tab-panel"], .stTabs [role="tabpanel"] { padding-top:.3rem; }
+.stTabs { margin-top:8px; }
+
+.pw { display:flex; min-width:0; filter:drop-shadow(0 0 7px rgba(61,255,95,.30)); }
+.panel, .card { --c:14px; --c2:13.4px; flex:1; min-width:0; padding:1px; background:linear-gradient(135deg, rgba(61,255,95,.80), rgba(61,255,95,.30) 42%, rgba(61,255,95,.60)); clip-path:polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+.panel > .in, .card > .in { height:100%; box-sizing:border-box; clip-path:polygon(var(--c2) 0, 100% 0, 100% calc(100% - var(--c2)), calc(100% - var(--c2)) 100%, 0 100%, 0 var(--c2)); background:linear-gradient(180deg, rgba(5,32,15,.93), rgba(2,14,7,.95)); }
+.panel > .in { display:flex; flex-direction:column; padding:8px 14px 10px; }
+.panel h4, .sec { margin:0 0 8px; padding:0; font-weight:700; font-size:17px; letter-spacing:.04em; color:var(--neon); text-shadow:0 0 8px rgba(61,255,95,.55); }
+.sec { margin-top:12px; }
+
+.hdr { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.hdrp { --c:24px; --c2:23.4px; }
+.hdrp > .in { padding:5px 20px 5px 16px; }
+.hdr .brand { display:flex; align-items:center; gap:16px; min-width:0; }
+/* animated logo and globe */
+.hdr svg.logo.alogo { height:64px; overflow:visible; animation:ks-glow 3.2s ease-in-out infinite; }
+.alogo .ks-sweep { animation:ks-sweep 4.5s linear infinite; filter:drop-shadow(0 0 3px #b6ffc4); }
+.alogo .ks-scan { animation:ks-scan 3.6s ease-in-out infinite; }
+@keyframes ks-glow { 0%,100% { filter:drop-shadow(0 0 6px rgba(61,255,95,.55)); } 50% { filter:drop-shadow(0 0 14px rgba(61,255,95,.95)); } }
+@keyframes ks-sweep { to { stroke-dashoffset:-200; } }
+@keyframes ks-scan { 0% { transform:translateY(0); opacity:0; } 15% { opacity:1; } 85% { opacity:1; } 100% { transform:translateY(86px); opacity:0; } }
+.brandp > .in { position:relative; overflow:hidden; }
+.brandp .aglobe { position:absolute; left:10px; bottom:0; height:92%; width:auto; filter:drop-shadow(0 0 6px rgba(61,255,95,.55)); }
+.aglobe .gm { transform-box:fill-box; transform-origin:center; animation:ks-mer 12s linear infinite; }
+.aglobe .gn { animation:ks-node 7s ease-in-out infinite alternate; filter:drop-shadow(0 0 4px #b6ffc4); }
+@keyframes ks-mer { 0% { transform:scaleX(0); } 12.5% { transform:scaleX(.383); } 25% { transform:scaleX(.707); } 37.5% { transform:scaleX(.924); }
+  50% { transform:scaleX(1); } 62.5% { transform:scaleX(.924); } 75% { transform:scaleX(.707); } 87.5% { transform:scaleX(.383); } 100% { transform:scaleX(0); } }
+@keyframes ks-node { from { transform:translateX(calc(-1 * var(--rx))); } to { transform:translateX(var(--rx)); } }
+@media (prefers-reduced-motion: reduce) { .alogo, .alogo *, .aglobe * { animation:none !important; } }
+.hdr img.logo, .hdr svg.logo { height:58px; width:auto; flex:none; filter:drop-shadow(0 0 8px rgba(61,255,95,.6)); }
+.hdr h1 { margin:0; padding:0; font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(22px, 3vw, 42px); letter-spacing:.05em; line-height:1.05; color:var(--neon); text-shadow:0 0 14px rgba(61,255,95,.65); }
+.hdr .subt { margin-top:6px; font-weight:600; font-size:clamp(11px, 1.2vw, 16px); letter-spacing:.34em; color:#d3ecd9; }
+.pill { display:flex; align-items:center; gap:12px; padding:9px 22px; border:1px solid var(--line); border-radius:30px; background:rgba(2,18,8,.8); font-weight:600; font-size:18px; white-space:nowrap; }
+.pill .sep { color:var(--mute); }
+.bars { display:flex; align-items:flex-end; gap:3px; height:28px; margin-left:6px; }
+.bars i { width:6px; background:var(--neon); box-shadow:0 0 6px rgba(61,255,95,.7); }
+.led { display:inline-block; width:11px; height:11px; border-radius:50%; background:var(--neon); box-shadow:0 0 9px var(--neon); flex:none; }
+.led.warn { background:#ffb020; box-shadow:0 0 9px #ffb020; }
+.led.bad { background:#ff4f4f; box-shadow:0 0 9px #ff4f4f; }
+
+.stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap:6px; border-bottom:1px solid var(--line); background:transparent; }
+.stTabs .react-aria-SelectionIndicator, .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none !important; }
+.stTabs [role="tab"] { display:flex; align-items:center; gap:10px; height:auto; padding:7px 44px 7px 18px; background:rgba(2,18,8,.85); border:1px solid rgba(61,255,95,.22); border-bottom:none; border-radius:6px 6px 0 0; clip-path:polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%); opacity:1; }
+.stTabs [role="tab"]::before { content:""; width:28px; height:28px; flex:none; background:var(--icon, none) center/contain no-repeat; }
+.stTabs [role="tab"] p { font-weight:700; font-size:17px; letter-spacing:.05em; color:#9fdcae; margin:0; }
+.stTabs [role="tab"][aria-selected="true"] { background:linear-gradient(180deg, rgba(61,255,95,.30), rgba(61,255,95,.05)); border-color:var(--neon); }
+.stTabs [role="tab"][aria-selected="true"] p { color:#fff; text-shadow:0 0 8px rgba(61,255,95,.7); }
+
+.layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:9px; margin-top:6px; }
+.cards { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:9px; flex:1; align-items:stretch; }
+.cards.n2 { grid-template-columns:repeat(2, minmax(0,1fr)); }
+.cards.n3 { grid-template-columns:repeat(3, minmax(0,1fr)); }
+.cards.n5 { grid-template-columns:repeat(5, minmax(0,1fr)); }
+.cw { display:flex; min-width:0; filter:drop-shadow(0 0 5px rgba(61,255,95,.22)); }
+.card { --c:9px; --c2:8.4px; }
+.card > .in { display:flex; align-items:center; gap:10px; padding:9px 10px 9px 14px; box-shadow:inset 3px 0 0 var(--neon); }
+.cards.vert .card > .in { flex-direction:column; align-items:flex-start; gap:4px; }
+.card .ico { flex:none; display:flex; align-items:center; }
+.card .ic { width:36px; height:36px; display:block; object-fit:contain; }
+.card svg.ic { width:32px; height:32px; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
+.card .cbody { min-width:0; }
+.card .lbl, .cur .lbl { font-weight:600; font-size:14px; letter-spacing:.07em; color:#dcefe1; }
+.card .val, .cur .val { word-break:normal; overflow-wrap:normal; font-weight:700; font-size:clamp(16px, 1.3vw, 26px); line-height:1.1; color:var(--neon); text-shadow:0 0 9px rgba(61,255,95,.45); }
+.card .val .u { font-size:.6em; letter-spacing:.04em; white-space:nowrap; }
+.card .sub { margin-top:1px; font-size:15px; color:#b9d6c0; }
+
+.netwrap { display:flex; gap:12px; align-items:stretch; flex:1; }
+.chartbox { position:relative; flex:1; min-width:0; }
+.legend { display:flex; flex-wrap:wrap; gap:14px; justify-content:flex-end; font-size:14px; color:#dcefe1; }
+.legend .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+.cur { align-self:center; padding:8px 16px; text-align:center; border:1px solid var(--line); border-radius:4px; background:rgba(2,20,9,.7); }
+svg.chart { width:100%; height:auto; display:block; }
+svg.chart .grid { stroke:rgba(61,255,95,.16); stroke-width:1; }
+svg.chart text { fill:#cfe9d6; font-size:11px; font-family:'Rajdhani', sans-serif; }
+
+table.tbl { width:100%; border-collapse:collapse; border:none; font-size:16px; }
+table.tbl tr { border:none; background:transparent; }
+table.tbl td { padding:2px 8px; color:#e6f5ea; white-space:nowrap; border:none; border-bottom:1px solid rgba(61,255,95,.12); background:transparent; }
+table.tbl td.r { text-align:right; }
+table.tbl th { text-align:left; padding:5px 8px; font-weight:600; color:#8fb59a; white-space:nowrap; border:none; border-bottom:1px solid var(--line); background:transparent; }
+.tblwrap { overflow-x:auto; margin:6px 0 4px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:rgba(2,20,9,.72); }
+table.tbl td.t { font-weight:700; }
+table.tbl tr.me td { background:rgba(61,255,95,.18); color:#fff; }
+table.tbl tr.me td:first-child { box-shadow:inset 3px 0 0 var(--neon); }
+
+.foot { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,.9fr); gap:10px; margin-top:10px; }
+.stats { display:flex; flex-wrap:wrap; gap:22px; align-items:center; }
+.stat { display:flex; align-items:center; gap:10px; font-size:15px; line-height:1.2; }
+.stat b { color:var(--neon); font-weight:700; }
+.stat.bad b { color:#ff6b6b; }
+.stat.warn b { color:#ffb020; }
+.stat img.ic, .earn img.ic { width:34px; height:34px; object-fit:contain; flex:none; }
+.earn { display:flex; flex-wrap:wrap; gap:26px; align-items:center; }
+.earn .e { display:flex; align-items:center; gap:12px; font-size:16px; line-height:1.3; }
+.earn svg.ic { width:34px; height:34px; color:var(--neon); }
+.brandp > .in { background-repeat:no-repeat; background-position:left center, 0 0; background-size:auto 135%, cover; }
+.brandbox { display:flex; align-items:center; justify-content:flex-end; flex:1; text-align:right; min-height:54px; }
+.brandbox .n { font-family:'Orbitron', sans-serif; font-size:24px; color:var(--neon); text-shadow:0 0 10px rgba(61,255,95,.6); }
+.brandbox .t { font-size:12px; letter-spacing:.12em; color:#8cf0a1; font-weight:700; line-height:1.3; }
+
+.update { margin:0 0 10px; padding:12px 16px; border:1px solid var(--neon); border-left:4px solid var(--neon); border-radius:6px; background:rgba(61,255,95,.10); box-shadow:0 0 16px rgba(61,255,95,.18); font-size:16px; }
+.alert { margin:0 0 10px; padding:12px 16px; border:1px solid #ff4f86; border-left:4px solid #ff4f86; border-radius:6px; background:rgba(255,79,134,.10); box-shadow:0 0 16px rgba(255,79,134,.2); font-size:16px; }
+.alert h4 { margin:0 0 6px; padding:0; font-size:17px; letter-spacing:.04em; color:#ff4f86; }
+.nodeline { margin-top:6px; font-size:12.5px; color:#8fb59a; letter-spacing:.03em; }
+.update h4 { margin:0 0 6px; padding:0; font-size:17px; letter-spacing:.04em; color:var(--neon); }
+.update a { margin-left:10px; padding:2px 10px; border-radius:3px; background:var(--neon); color:#010703 !important; font-weight:700; font-size:13px; text-decoration:none; }
+.bar { height:10px; margin-top:10px; border:1px solid var(--line); border-radius:6px; background:rgba(2,20,9,.8); overflow:hidden; }
+.bar i { display:block; height:100%; background:linear-gradient(90deg, #1fae3f, var(--neon)); box-shadow:0 0 10px rgba(61,255,95,.6); }
+.srow { display:flex; align-items:flex-start; gap:10px; padding:5px 0; font-size:16px; color:#dcefe1; }
+.srow .led { margin-top:5px; }
+div[data-testid="stMetric"] { padding:10px 14px; border:1px solid rgba(61,255,95,.28); border-radius:6px; background:rgba(2,20,9,.72); box-shadow:inset 3px 0 0 var(--neon); }
+div[data-testid="stMetricLabel"] p { color:#dcefe1; letter-spacing:.06em; font-weight:600; }
+div[data-testid="stMetricValue"] { color:var(--neon); font-weight:700; text-shadow:0 0 8px rgba(61,255,95,.4); }
+@media (max-width:1050px) { .layout, .foot { grid-template-columns:minmax(0,1fr); } .cards, .cards.n3, .cards.n5 { grid-template-columns:repeat(2, minmax(0,1fr)); } .hdr { flex-wrap:wrap; } .brandbox { justify-content:flex-start; } }
+@media (max-width:620px) { .cards, .cards.n3, .cards.n5 { grid-template-columns:minmax(0,1fr); } .netwrap { flex-direction:column; } }
+
+/* ---- OS look: taskbar at the bottom (tabs), tray with clock, window title bars on panels ---- */
+.block-container { padding-bottom:96px; }
+.stTabs { margin-top:2px; }
+.stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { position:fixed; left:0; right:0; bottom:0; z-index:999; gap:8px; height:62px; box-sizing:border-box; align-items:center; padding:0 300px 0 84px; border-bottom:none; border-top:1px solid var(--neon); background:linear-gradient(180deg, rgba(4,26,12,.97), rgba(1,9,4,.99)); box-shadow:0 -8px 32px rgba(61,255,95,.16); overflow-x:auto; }
+.stTabs [role="tablist"]::before { content:""; position:fixed; left:18px; bottom:9px; width:44px; height:44px; border-radius:12px; border:1px solid rgba(61,255,95,.55); background:rgba(61,255,95,.10) var(--logo, none) center/72% no-repeat; box-shadow:0 0 14px rgba(61,255,95,.35); }
+.stTabs [role="tab"] { position:relative; clip-path:none; border-radius:10px; border:1px solid transparent; padding:6px 18px 6px 12px; background:transparent; height:46px; }
+.stTabs [role="tab"]::before { width:26px; height:26px; }
+.stTabs [role="tab"] p { font-size:16px; }
+.stTabs [role="tab"]:hover { background:rgba(61,255,95,.08); border-color:rgba(61,255,95,.25); }
+.stTabs [role="tab"][aria-selected="true"] { background:linear-gradient(180deg, rgba(61,255,95,.22), rgba(61,255,95,.06)); border-color:rgba(61,255,95,.6); box-shadow:0 0 14px rgba(61,255,95,.25); }
+.stTabs [role="tab"][aria-selected="true"]::after { content:""; position:absolute; left:22%; right:22%; bottom:-1px; height:3px; border-radius:3px; background:var(--neon); box-shadow:0 0 8px var(--neon); }
+.tray { position:fixed; right:18px; bottom:9px; z-index:1000; height:44px; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:0 16px; border:1px solid rgba(61,255,95,.40); border-radius:12px; background:rgba(2,16,7,.92); font-weight:700; font-size:15px; letter-spacing:.04em; color:#d3ecd9; white-space:nowrap; }
+.tray .led { width:9px; height:9px; }
+.tray .d { color:var(--mute); font-weight:600; }
+.panel h4 { display:flex; align-items:center; padding-bottom:7px; margin:0 0 10px; border-bottom:1px solid rgba(61,255,95,.20); }
+.panel h4::after { content:""; margin-left:auto; flex:none; width:46px; height:10px; opacity:.9;
+  background:radial-gradient(circle at 5px 5px, #ff4f86 4px, transparent 4.6px), radial-gradient(circle at 23px 5px, #ffc247 4px, transparent 4.6px), radial-gradient(circle at 41px 5px, #3dff5f 4px, transparent 4.6px); }
+/* ---- Start menu: the sidebar opens as a panel above the start button ---- */
+#ks-start { position:fixed; left:18px; bottom:9px; z-index:1002; width:44px; height:44px; padding:0; cursor:pointer; border-radius:12px;
+  border:1px solid rgba(61,255,95,.55); background:rgba(61,255,95,.10) var(--logo, none) center/72% no-repeat;
+  box-shadow:0 0 14px rgba(61,255,95,.35); transition:background-color .15s, box-shadow .15s, transform .1s; }
+#ks-start:hover { background-color:rgba(61,255,95,.22); box-shadow:0 0 20px rgba(61,255,95,.6); }
+#ks-start:active { transform:scale(.94); }
+body:has([data-testid="stSidebar"][data-collapsed="false"]) #ks-start { background-color:rgba(61,255,95,.28); border-color:var(--neon); box-shadow:0 0 22px rgba(61,255,95,.7); }
+.stTabs [role="tablist"]::before { display:none; }
+@media (min-width:821px) {
+  section[data-testid="stSidebar"] { position:fixed !important; left:12px !important; top:auto !important; bottom:70px !important; z-index:1001;
+    width:390px !important; min-width:390px !important; max-width:390px !important; height:min(78vh, 820px) !important;
+    border:1px solid var(--neon); border-radius:14px; overflow:hidden; background:linear-gradient(180deg, rgba(5,32,15,.98), rgba(1,10,4,.99));
+    box-shadow:0 0 34px rgba(61,255,95,.30), 0 18px 50px rgba(0,0,0,.6); transform-origin:bottom left; transition:opacity .16s ease, transform .16s ease !important; }
+  section[data-testid="stSidebar"][data-collapsed="true"] { opacity:0; transform:translateY(14px) scale(.97) !important; pointer-events:none; }
+  section[data-testid="stSidebar"] > div { width:100% !important; }
+  [data-testid="stSidebarHeader"], [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"],
+  [data-testid="stSidebarCollapseButton"], [data-testid="stSidebarResizeHandle"], section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] ~ div:empty { display:none !important; }
+  [data-testid="stSidebarContent"] { padding-bottom:12px; background:linear-gradient(180deg, #05200f, #010a04) !important; }
+  section[data-testid="stSidebar"] > div:first-child { background:#03150a !important; }
+  [data-testid="stSidebarContent"]::before { content:"// START"; display:block; padding:14px 18px 8px; font-family:'Orbitron', sans-serif; font-size:14px;
+    letter-spacing:.18em; color:var(--neon); text-shadow:0 0 8px rgba(61,255,95,.6); border-bottom:1px solid rgba(61,255,95,.25); }
+}
+[data-testid="stElementContainer"]:has(iframe[height="0"]), .element-container:has(iframe[height="0"]) { display:none; }
+@media (max-width:820px) { #ks-start { display:none; } [data-testid="stSidebarContent"] { padding-bottom:84px; } }
+@media (max-width:1600px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap:4px; padding-right:220px; } .stTabs [role="tab"] { padding:6px 12px 6px 9px; gap:7px; } .stTabs [role="tab"]::before { width:22px; height:22px; } .stTabs [role="tab"] p { font-size:14px; } .tray .d { display:none; } }
+@media (max-width:1300px) { .stTabs [role="tab"]:not([aria-selected="true"]) p { display:none; } }
+@media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }
+</style>"""
+
+# Start button: a real button in the taskbar that opens / closes the sidebar as a start menu.
+# The script is copied into the page itself (not the component frame), so it keeps working when Streamlit redraws.
+_START_JS = r"""
+(function () {
+  const d = document;
+  // Browser translation (e.g. Edge/Chrome "translate this page") rewrites text nodes and breaks React updates
+  // ("removeChild ... is not a child of this node"). The dashboard is in English on purpose: tell browsers not to translate.
+  d.documentElement.setAttribute('translate', 'no');
+  d.documentElement.classList.add('notranslate');
+  if (!d.querySelector('meta[name="google"][content="notranslate"]')) {
+    const m = d.createElement('meta'); m.name = 'google'; m.content = 'notranslate'; d.head.appendChild(m);
+  }
+  if (d.getElementById('ks-start')) return;
+  const b = d.createElement('button');
+  b.id = 'ks-start'; b.type = 'button'; b.title = 'Start menu (settings)'; b.setAttribute('aria-label', 'Start menu');
+  d.body.appendChild(b);
+  const bar = () => d.querySelector('section[data-testid="stSidebar"]');
+  const isOpen = () => { const s = bar(); if (!s) return false;
+    const c = s.getAttribute('data-collapsed'); if (c !== null) return c === 'false';
+    return s.getBoundingClientRect().width > 60 && getComputedStyle(s).opacity !== '0'; };
+  const pick = (sel) => { for (const q of sel) { const e = d.querySelector(q); if (e) return e.tagName === 'BUTTON' ? e : (e.querySelector('button') || e); } return null; };
+  const toggle = () => { const t = isOpen()
+      ? pick(['[data-testid="stSidebarCollapseButton"]', '[data-testid="stSidebarHeader"] button'])
+      : pick(['[data-testid="stExpandSidebarButton"]', '[data-testid="stSidebarCollapsedControl"]']);
+    if (t) t.click(); };
+  b.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+  d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) toggle(); });
+  d.addEventListener('mousedown', (e) => {
+    if (!isOpen() || window.innerWidth <= 820) return;
+    const s = bar(); const t = e.target;
+    if ((s && s.contains(t)) || b.contains(t) || (t.closest && t.closest('[data-baseweb="popover"], [role="listbox"], [role="dialog"], [data-baseweb="tooltip"]'))) return;
+    toggle();
+  }, true);
+})();
+"""
+def inject_page_assets() -> None:
+    """Puts the CSS, the start-button script and the icon styles into the page. Call once per run, right after set_page_config."""
+    st.markdown(CSS, unsafe_allow_html=True)
+    try:   # newer Streamlit runs the script directly in the page
+        st.html(f"<script>{_START_JS}</script>", unsafe_allow_javascript=True)
+    except TypeError:   # older Streamlit: run it from a component frame and copy it into the page
+        components.html("<script>(function(){var d=window.parent.document;if(d.getElementById('ks-start-js'))return;"
+                        "var s=d.createElement('script');s.id='ks-start-js';s.textContent=" + json.dumps(_START_JS) + ";d.head.appendChild(s);})();</script>",
+                        height=0)
+
+    # Dynamic CSS parts: tab icons and globe from the assets/ folder
+    _dyn = "".join(
+        f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{uri}"); }}'
+        for i, n in enumerate(("tab_k", "chip", "cube", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
+    if (_logo := asset_uri("logo")):
+        _dyn += f':root {{ --logo:url("{_logo}"); }}'
+    if _dyn:
+        st.markdown(f"<style>{_dyn}</style>", unsafe_allow_html=True)
+
+
+# --- 9. DARSTELLUNG: Bausteine ---
+NEON, BLUE, PINK = "#3dff5f", "#2db6ff", "#ff4f86"
+
+
+def esc(x) -> str:
+    return htmlmod.escape(str(x), quote=True)
+
+
+def num(x: float, nd: int = 2) -> str:
+    """English number formatting: 1,287,496.37"""
+    return f"{x:,.{nd}f}"
+
+
+ICONS = {
+    "wallet": '<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M3 7l2.5-3.5H17"/><circle cx="17" cy="13.5" r="1.3"/>',
+    "coins": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+    "cube": '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12v10M12 12L3 7"/>',
+    "gauge": '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1"/>',
+    "thermo": '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+    "chip": '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    "ram": '<rect x="2" y="7" width="20" height="9" rx="1"/><path d="M6 16v3M10 16v3M14 16v3M18 16v3M6 10.5v2M10 10.5v2M14 10.5v2M18 10.5v2"/>',
+    "pick": '<path d="M4 20l9-9"/><path d="M6 8c3-4 9-5 14-2-5 0-8 3-8 8"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "brain": '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
+    "cal": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+}
+
+
+ICONS["coins_gold"] = ICONS["coins"]
+ICONS["file"] = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'
+ASSET_NAME = {"cal": "calendar"}
+
+
+def icon(name: str) -> str:
+    uri = asset_uri(ASSET_NAME.get(name, name))
+    if uri:
+        return f'<img class="ic" src="{uri}" alt="">'
+    return ('<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
+            'stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + "</svg>")
+
+
+def card(label: str, value: str, sub: str = "", ic: str = "cube", tip: str = "") -> str:
+    label, sub, tip = T(label), T(sub) if sub else sub, T(tip) if tip else tip   # fixed texts are translated here
+    sub_html = f'<div class="sub">{sub}</div>' if sub else ""
+    return (f'<div class="cw" title="{esc(tip)}"><div class="card"><div class="in"><div class="ico">{icon(ic)}</div>'
+            f'<div class="cbody"><div class="lbl">{label}</div><div class="val">{value}</div>{sub_html}</div></div></div></div>')
+
+
+def cards(*items: str, vert: bool = False) -> str:
+    cls = f"cards n{len(items)}" + (" vert" if vert else "")
+    return f'<div class="{cls}">' + "".join(items) + "</div>"
+
+
+def html_table(headers, rows, highlight=None) -> str:
+    """Dark HTML table (independent of the Streamlit theme). '$' is escaped (otherwise LaTeX)."""
+    def cell(x):
+        return esc(x).replace("$", "&#36;")
+    head = "".join(f"<th>{cell(T(h))}</th>" for h in headers)
+    body = "".join(
+        f'<tr class="{"me" if highlight == i else ""}">'
+        + "".join(f'<td class="{"t" if j == 0 else ""}">{cell(c)}</td>' for j, c in enumerate(r)) + "</tr>"
+        for i, r in enumerate(rows))
+    return f'<div class="tblwrap"><table class="tbl full"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+
+# --- Miner holder reward (bracket ladder as on keryx-labs.com) ---
+# (min holding ratio = effective balance / gross 24 h production, share of the base reward kept in %, ≈ holding time)
+# The part a miner does not keep is burned.
+HOLDER_LADDER = [(0, 5, "under 10 days"), (10, 10, "10 days"), (20, 20, "20 days"), (30, 30, "1 month"),
+                 (40, 40, "40 days"), (50, 50, "50 days"), (60, 60, "2 months"), (70, 70, "70 days"),
+                 (80, 80, "80 days"), (90, 85, "3 months"), (100, 90, "100 days"), (110, 95, "110 days"),
+                 (120, 100, "4 months")]
+
+
+def holder_reward(balance: float, produced_day: float):
+    """Holding ratio, current bracket index and KRX missing for the next bracket (local estimate)."""
+    if not produced_day or produced_day <= 0 or balance is None:
+        return None
+    ratio = balance / produced_day
+    idx = max(i for i, (need, _, _) in enumerate(HOLDER_LADDER) if ratio >= need)
+    nxt = HOLDER_LADDER[idx + 1] if idx + 1 < len(HOLDER_LADDER) else None
+    missing = max(nxt[0] * produced_day - balance, 0.0) if nxt else 0.0
+    headroom = balance - HOLDER_LADDER[idx][0] * produced_day if idx else None  # KRX you can move before falling a bracket
+    return {"ratio": ratio, "bracket": idx, "pct": HOLDER_LADDER[idx][1], "next": nxt, "missing": missing, "headroom": headroom}
+
+
+def fmt_min(v: float) -> str:
+    s = f"{v:.2f}"
+    return s[:-1] if s.endswith("0") else s
+
+
+def panel(title: str, inner: str, cls: str = "") -> str:
+    return f'<div class="pw"><section class="panel {cls}"><div class="in"><h4>// {T(title)}</h4>{inner}</div></section></div>'
+
+
+def srow(state: str, text: str, raw: bool = False) -> str:
+    """state: ok | warn | bad"""
+    led = "" if state == "ok" else f" {state}"
+    text = T(text)
+    return f'<div class="srow"><span class="led{led}"></span><span>{text if raw else esc(text)}</span></div>'
+
+
+def nice_ymax(vmax: float) -> float:
+    target = max(vmax * 1.2, 4)
+    for cand in (8, 20, 40, 100, 200, 400, 600, 800, 1000, 1200, 1600, 2000, 3000, 4000, 6000):
+        if cand >= target:
+            return float(cand)
+    return float(int(target / 1000 + 1) * 1000)
+
+
+def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: int = 118, ymin: float = 0.0, nd: int = 0) -> str:
+    """series: [(name, color, [values])]; xlabels: [(anteil 0..1, text)]"""
+    pl, pr, pt, pb = 46, 12, 12, 30
+    iw, ih = w - pl - pr, h - pt - pb
+    out = [f'<svg class="chart" viewBox="0 0 {w} {h}" preserveAspectRatio="xMidYMid meet">']
+    for i in range(yticks + 1):
+        y = pt + ih - ih * i / yticks
+        out.append(f'<line class="grid" x1="{pl}" y1="{y:.1f}" x2="{w - pr}" y2="{y:.1f}"/>')
+        out.append(f'<text x="{pl - 8}" y="{y + 4:.1f}" text-anchor="end">{ymin + (ymax - ymin) * i / yticks:.{nd}f}</text>')
+    for frac, _t in xlabels:
+        x = pl + iw * frac
+        out.append(f'<line class="grid" x1="{x:.1f}" y1="{pt}" x2="{x:.1f}" y2="{pt + ih}"/>')
+    for _name, color, vals in series:
+        n = len(vals)
+        if n < 2:
+            continue
+        pts = " ".join(
+            f"{pl + iw * i / (n - 1):.1f},{pt + ih - (min(max(v, ymin), ymax) - ymin) / (ymax - ymin) * ih:.1f}"
+            for i, v in enumerate(vals))
+        out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.2" '
+                   f'stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 3px {color})"/>')
+    for frac, text in xlabels:
+        anchor = "start" if frac <= 0.02 else ("end" if frac >= 0.98 else "middle")
+        out.append(f'<text x="{pl + iw * frac:.1f}" y="{h - 8}" text-anchor="{anchor}">{esc(text)}</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def _nice_int(v) -> int:
+    """Chart ceiling for small counts (at least 4, ~20 % headroom)."""
+    return max(4, math.ceil(v * 1.2))
+
+
+def legend(items) -> str:
+    return '<div class="legend">' + "".join(
+        f'<span><span class="dot" style="background:{c};box-shadow:0 0 6px {c}"></span>{esc(T(n))}</span>'
+        for n, c in items) + "</div>"
+
+
+SHIELD = ('<svg class="logo" viewBox="0 0 64 72" fill="none" stroke="#3dff5f" stroke-width="3" '
+          'stroke-linejoin="round" stroke-linecap="round"><title>psst… some URLs have secrets</title><path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z"/>'
+          '<path d="M22 20v32M22 37l20-17M27 35l16 17"/></svg>')
+
+
+ANIM_LOGO = (
+    '<svg class="logo alogo" viewBox="0 0 64 72" fill="none" stroke-linejoin="round" stroke-linecap="round">'
+    '<title>psst… some URLs have secrets</title>'
+    '<defs><clipPath id="ks-shield"><path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z"/></clipPath>'
+    '<linearGradient id="ks-scan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3dff5f" stop-opacity="0"/>'
+    '<stop offset="1" stop-color="#b6ffc4" stop-opacity=".55"/></linearGradient></defs>'
+    '<path d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z" fill="rgba(61,255,95,.07)" stroke="#3dff5f" stroke-width="3.2"/>'
+    '<path d="M32 9.5L54.5 18.3v19.7c0 12.8-9.6 21-22.5 25.2C19.1 59 9.5 50.8 9.5 38V18.3z" stroke="#3dff5f" stroke-width="1" opacity=".35"/>'
+    '<g clip-path="url(#ks-shield)"><rect class="ks-scan" x="0" y="-14" width="64" height="14" fill="url(#ks-scan)" stroke="none"/></g>'
+    '<path d="M23 20v32M23 37l19-17M28 35l15 17" stroke="#3dff5f" stroke-width="7.5"/>'
+    '<path d="M23 20v32M23 37l19-17M28 35l15 17" stroke="#03150a" stroke-width="3.2"/>'
+    '<path class="ks-sweep" d="M32 3L60 14v24c0 16-12 26-28 31C16 64 4 54 4 38V14z" pathLength="200" stroke="#eafff0" stroke-width="3.2" stroke-dasharray="22 178"/>'
+    '</svg>')
+
+
+ANIM_GLOBE = ('<svg class="aglobe" viewBox="0 0 200 112" fill="none" aria-hidden="true">'
+              '<circle cx="100" cy="112" r="100" fill="rgba(61,255,95,.05)" stroke="#3dff5f" stroke-width="2"/>'
+              '<ellipse cx="100" cy="77.8" rx="94.0" ry="11.3" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="47.7" rx="76.6" ry="9.2" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="25.4" rx="50.0" ry="6.0" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="15.4" rx="25.9" ry="3.1" stroke="#3dff5f" stroke-width="1" opacity=".55"/>'
+              '<ellipse cx="100" cy="112" rx="100" ry="12.0" stroke="#3dff5f" stroke-width="1.2" opacity=".7"/>'
+              '<ellipse class="gm" style="animation-delay:-0s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-2s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-4s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-6s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-8s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<ellipse class="gm" style="animation-delay:-10s" cx="100" cy="112" rx="100" ry="100" stroke="#3dff5f" stroke-width="1.1"/>'
+              '<circle class="gn" style="--rx:94px;animation-duration:7s;animation-delay:0s" cx="100" cy="77.8" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '<circle class="gn" style="--rx:77px;animation-duration:9s;animation-delay:-2.5s" cx="100" cy="47.7" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '<circle class="gn" style="--rx:50px;animation-duration:6s;animation-delay:-5s" cx="100" cy="25.4" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '<circle class="gn" style="--rx:99px;animation-duration:11s;animation-delay:-1s" cx="100" cy="98.1" r="2.6" fill="#b6ffc4" stroke="none"/>'
+              '</svg>')
+
+
+def header_html(active: bool, now: datetime) -> str:
+    led = "" if active else " warn"
+    text = T("System active") if active else T("Limited")
+    wd = T(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[now.weekday()])
+    logo = ANIM_LOGO   # the status (LED, text, clock) lives in the tray at the bottom right
+    return (f'<div class="pw"><div class="panel hdrp"><div class="in"><div class="hdr"><div class="brand">{logo}<div><h1>KERYX NODE SENTINEL</h1>'
+            f'<div class="subt">MINING · NODE · AI · ANALYTICS</div></div></div></div></div></div></div>'
+            f'<div class="tray"><span class="led{led}"></span><span>{text}</span>'
+            f'<span class="d">{wd} {now:%d.%m.%Y}</span><span>{now:%H:%M}</span></div>')
+
+
