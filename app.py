@@ -1168,6 +1168,8 @@ CSS = """<style>
 #MainMenu, footer { visibility:hidden; }
 header[data-testid="stHeader"] { background:transparent; }
 [data-testid="stAppDeployButton"], [data-testid="stMainMenu"], [data-testid="stStatusWidget"] { display:none; }
+/* Streamlit greys out the page while a refresh is still running; with a 3 s auto-refresh that looks like flicker */
+[data-stale="true"], .stale-element, [data-testid="stAppViewBlockContainer"] .element-container { opacity:1 !important; transition:none !important; }
 [data-testid="stExpandSidebarButton"] { opacity:.5; }
 .block-container { padding:12px 22px 8px; max-width:1700px; }
 [data-testid="stVerticalBlock"] { gap:.45rem; }
