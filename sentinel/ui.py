@@ -102,8 +102,11 @@ header[data-testid="stHeader"] { background:transparent; }
 .card svg.ic { width:34px; height:34px; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
 .stat svg.ic { width:34px; height:34px; flex:none; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
 .stTabs [role="tab"]::before { filter:drop-shadow(0 0 4px rgba(61,255,95,.6)); }
-.brandrow { display:flex; justify-content:flex-end; margin-top:12px; }
-.brandrow > .pw { width:min(520px, 100%); }
+/* KERYX globe box: docked in the bottom-right desktop corner, just above the taskbar, on every tab */
+.brandrow { position:fixed; right:16px; bottom:72px; z-index:50; width:min(460px, calc(100vw - 32px)); pointer-events:none; }
+.brandrow > .pw { width:100%; }
+.brandrow .panel { margin:0; background:rgba(2,16,7,.92); box-shadow:0 0 22px rgba(61,255,95,.18), 0 10px 30px rgba(0,0,0,.6); }
+.foot.f2 { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); }
 .card .cbody { min-width:0; }
 .card .lbl, .cur .lbl { font-weight:600; font-size:14px; letter-spacing:.07em; color:#dcefe1; }
 .card .val, .cur .val { word-break:normal; overflow-wrap:normal; font-weight:700; font-size:clamp(16px, 1.3vw, 26px); line-height:1.1; color:var(--neon); text-shadow:0 0 9px rgba(61,255,95,.45); }
@@ -161,7 +164,7 @@ div[data-testid="stMetricValue"] { color:var(--neon); font-weight:700; text-shad
 @media (max-width:620px) { .cards, .cards.n3, .cards.n5 { grid-template-columns:minmax(0,1fr); } .netwrap { flex-direction:column; } }
 
 /* ---- OS look: taskbar at the bottom (tabs), tray with clock, window title bars on panels ---- */
-.block-container { padding-bottom:96px; }
+.block-container { padding-bottom:200px; }
 .stTabs { margin-top:2px; }
 .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { position:fixed; left:0; right:0; bottom:0; z-index:999; gap:8px; height:62px; box-sizing:border-box; align-items:center; padding:0 300px 0 84px; border-bottom:none; border-top:1px solid var(--neon); background:linear-gradient(180deg, rgba(4,26,12,.97), rgba(1,9,4,.99)); box-shadow:0 -8px 32px rgba(61,255,95,.16); overflow-x:auto; }
 .stTabs [role="tablist"]::before { content:""; position:fixed; left:18px; bottom:9px; width:44px; height:44px; border-radius:12px; border:1px solid rgba(61,255,95,.55); background:rgba(61,255,95,.10) var(--logo, none) center/72% no-repeat; box-shadow:0 0 14px rgba(61,255,95,.35); }
@@ -200,7 +203,7 @@ body:has([data-testid="stSidebar"][data-collapsed="false"]) #ks-start { backgrou
     letter-spacing:.18em; color:var(--neon); text-shadow:0 0 8px rgba(61,255,95,.6); border-bottom:1px solid rgba(61,255,95,.25); }
 }
 [data-testid="stElementContainer"]:has(iframe[height="0"]), .element-container:has(iframe[height="0"]) { display:none; }
-@media (max-width:820px) { #ks-start { display:none; } [data-testid="stSidebarContent"] { padding-bottom:84px; } }
+@media (max-width:820px) { .brandrow { position:static; width:100%; margin-top:12px; pointer-events:auto; } .block-container { padding-bottom:96px; } #ks-start { display:none; } [data-testid="stSidebarContent"] { padding-bottom:84px; } }
 @media (max-width:1600px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap:4px; padding-right:220px; } .stTabs [role="tab"] { padding:6px 12px 6px 9px; gap:7px; } .stTabs [role="tab"]::before { width:22px; height:22px; } .stTabs [role="tab"] p { font-size:14px; } .tray .d { display:none; } }
 @media (max-width:1300px) { .stTabs [role="tab"]:not([aria-selected="true"]) p { display:none; } }
 @media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }

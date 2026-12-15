@@ -676,7 +676,8 @@ def _dashboard():
 
         st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{hp_panel}'
                     f'<div style="height:12px"></div>{holder_panel}'
-                    f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
+                    f'<div class="foot f2">{foot_status}{foot_earn}</div>'
+                    f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab: GPUs (one row per card) ----------
     _pal = [NEON, BLUE, PINK, "#ffb020", "#b26bff", "#00e0c6", "#ff7a45", "#c6ff3d"]
