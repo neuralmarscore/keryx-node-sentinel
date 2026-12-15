@@ -575,6 +575,11 @@ def _dashboard():
     tab1, tab_gpu, tab_farm, tab2, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
                                                            T("ASK KERYX AI"), T("SETTINGS & INFO")])
 
+    # KERYX brand box with the animated globe: bottom right on every tab
+    foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in">' + ANIM_GLOBE + '<div class="brandbox"><div>'
+                  '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
+                  '</div></div></div></section></div>')
+
     # ---------- Tab 1: Mining & Rig ----------
     with tab1:
         hr_parts = m["hashrate"].split()
@@ -653,10 +658,6 @@ def _dashboard():
                            if pool_mode else
                            f'<div class="e">{icon("coins_gold")}<div>≈ {reward:.4f} {T("KRX/block")}<br>≈ {SYM}{num(fiat_block, 2 if fiat_block >= 1 else 4)} {T("/ block")}</div></div>') +
                           f'<div class="e">{icon("cal")}<div>≈ {num(krx_day, 1)} {T("KRX/day")}<br>≈ {SYM}{num(fiat_day)} {T("/ day")}</div></div></div>')
-        foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in">' + ANIM_GLOBE + '<div class="brandbox"><div>'
-                      '<div class="n">KERYX</div><div class="t">DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</div>'
-                      '</div></div></div></section></div>')
-
         def _nice(v):  # chart ceiling with ~20 % headroom, in sensible steps
             v = max(v * 1.2, 0.5)
             mag = 10 ** math.floor(math.log10(v))
@@ -735,6 +736,7 @@ def _dashboard():
             else:
                 st.markdown('<div style="height:12px"></div>' + panel("HISTORY PER GPU", srow(
                     "ok", "Per-card charts appear after a few minutes of recording (one point every 30 s).")), unsafe_allow_html=True)
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab: Farm (all rigs) ----------
     with tab_farm:
@@ -786,6 +788,7 @@ def _dashboard():
         st.markdown('<div style="height:12px"></div>' + panel("FARM HASHRATE (MH/S)", legend([("MH/s", NEON)]) + (
             svg_chart([("MH/s", NEON, f_vals)], _nice(max(f_vals)), _xl(f_times), w=1300, h=150, nd=1) if f_vals and max(f_vals) > 0
             else srow("ok", "Farm history builds up while the Sentinel runs (one point per minute)."))), unsafe_allow_html=True)
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab 2: KI & Inference ----------
     with tab2:
@@ -886,6 +889,7 @@ def _dashboard():
         if currency != "USD":
             r[2].metric(T("Per day ({c})", c=currency), f"{SYM_PLAIN}{usd_day_inf * fx_rate:,.4f}")
         st.info(T("The x402 gateway (Base/Solana) will be shown here later."))
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab: Ask Keryx AI ----------
     with tab_ask:
@@ -934,6 +938,7 @@ def _dashboard():
                             for i, (t, u) in enumerate(h["sources"], 1)))
                     else:
                         st.caption(T("The gateway returned no sources."))
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
     # ---------- Tab 3: Settings & Info ----------
     with tab3:
@@ -1104,6 +1109,7 @@ def _dashboard():
             "Farm rigs": len(farm_rigs)}))
         _sup[1].markdown(T("The issue opens with version, system info and the diagnosis above filled in (anonymized). "
                            "You see everything before you send it. Developer: **RaRan88** · Discord: **{name}**", name=DEV_DISCORD))
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
 
 

@@ -4,7 +4,7 @@ from sentinel.core import *  # noqa: F401,F403
 
 
 # --- 7. DESIGN (CSS) ---
-# --- Graphics from the assets/ folder (PNG, cut out). If one is missing, a fallback icon is drawn. ---
+# --- Graphics from the assets/ folder (only the logo PNG; all other icons are vector drawings in ICONS below) ---
 ASSET_DIR = os.path.join(APP_DIR, "assets")
 
 
@@ -23,6 +23,8 @@ CSS = """<style>
 .stApp { color:var(--ink); background:
   radial-gradient(1100px 480px at 18% -8%, rgba(35,170,70,.22), transparent 62%),
   radial-gradient(800px 460px at 100% 0%, rgba(35,170,70,.14), transparent 60%),
+  radial-gradient(900px 600px at 85% 105%, rgba(35,170,70,.10), transparent 65%),
+  url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22480%22%20height%3D%22480%22%20viewBox%3D%220%200%20480%20480%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%233dff5f%22%20stroke-width%3D%221.2%22%20stroke-opacity%3D%22.10%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M264%20120%20L312%2072%20L360%20120%22/%3E%3Ccircle%20cx%3D%22264%22%20cy%3D%22120%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22360%22%20cy%3D%22120%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M456%2048%20L456%2096%20L480%20216%22/%3E%3Ccircle%20cx%3D%22456%22%20cy%3D%2248%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22216%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M192%2072%20L336%200%20L408%200%22/%3E%3Ccircle%20cx%3D%22192%22%20cy%3D%2272%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22408%22%20cy%3D%220%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M456%2048%20L480%200%20L480%200%22/%3E%3Ccircle%20cx%3D%22456%22%20cy%3D%2248%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%220%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M240%20336%20L240%20480%20L384%20480%22/%3E%3Ccircle%20cx%3D%22240%22%20cy%3D%22336%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22384%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M144%2096%20L144%20144%20L192%2096%20L240%20144%20L312%2072%22/%3E%3Ccircle%20cx%3D%22144%22%20cy%3D%2296%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22312%22%20cy%3D%2272%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M432%20336%20L480%20480%20L480%20480%20L480%20480%20L480%20480%20L480%20480%22/%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%22336%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M408%20384%20L480%20480%20L480%20432%20L480%20432%20L480%20480%20L480%20480%22/%3E%3Ccircle%20cx%3D%22408%22%20cy%3D%22384%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M336%2048%20L432%2048%20L480%200%20L480%2072%20L480%200%22/%3E%3Ccircle%20cx%3D%22336%22%20cy%3D%2248%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%220%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M72%20216%20L120%20168%20L216%20264%22/%3E%3Ccircle%20cx%3D%2272%22%20cy%3D%22216%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22264%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M456%20360%20L480%20456%20L480%20456%20L480%20480%20L480%20480%20L480%20480%22/%3E%3Ccircle%20cx%3D%22456%22%20cy%3D%22360%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M240%20120%20L240%20240%20L288%20288%20L408%20288%20L480%20432%20L480%20480%22/%3E%3Ccircle%20cx%3D%22240%22%20cy%3D%22120%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M432%20216%20L480%2096%20L480%2096%20L480%20168%20L480%20168%22/%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%22216%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22168%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M192%2024%20L288%200%20L288%200%20L408%200%22/%3E%3Ccircle%20cx%3D%22192%22%20cy%3D%2224%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22408%22%20cy%3D%220%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M288%20456%20L432%20480%20L480%20480%20L480%20480%22/%3E%3Ccircle%20cx%3D%22288%22%20cy%3D%22456%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M312%20312%20L432%20192%20L480%20312%22/%3E%3Ccircle%20cx%3D%22312%22%20cy%3D%22312%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22312%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M168%2072%20L168%20144%20L264%20144%20L312%2096%20L360%2096%20L432%2024%22/%3E%3Ccircle%20cx%3D%22168%22%20cy%3D%2272%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%2224%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M96%20288%20L168%20288%20L288%20168%22/%3E%3Ccircle%20cx%3D%2296%22%20cy%3D%22288%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22288%22%20cy%3D%22168%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M216%20288%20L264%20336%20L384%20336%20L480%20456%20L480%20480%20L480%20480%22/%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22288%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M264%20216%20L408%2072%20L480%2072%20L480%200%22/%3E%3Ccircle%20cx%3D%22264%22%20cy%3D%22216%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%220%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M432%2024%20L480%20120%20L480%2024%22/%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%2224%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%2224%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M288%20192%20L432%20336%20L480%20336%20L480%20408%22/%3E%3Ccircle%20cx%3D%22288%22%20cy%3D%22192%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%22408%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M408%20384%20L456%20432%20L456%20480%22/%3E%3Ccircle%20cx%3D%22408%22%20cy%3D%22384%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22456%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M168%20288%20L264%20192%20L336%20192%20L336%20264%20L408%20336%22/%3E%3Ccircle%20cx%3D%22168%22%20cy%3D%22288%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22408%22%20cy%3D%22336%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M168%20384%20L264%20384%20L312%20336%20L360%20384%20L360%20456%20L432%20480%22/%3E%3Ccircle%20cx%3D%22168%22%20cy%3D%22384%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%22480%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M264%2072%20L384%200%20L432%200%20L480%200%20L480%200%20L480%200%22/%3E%3Ccircle%20cx%3D%22264%22%20cy%3D%2272%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%22480%22%20cy%3D%220%22%20r%3D%223%22/%3E%3C/g%3E%3C/svg%3E") 0 0/480px 480px,
   linear-gradient(rgba(61,255,95,.035) 1px, transparent 1px) 0 0/44px 44px,
   linear-gradient(90deg, rgba(61,255,95,.035) 1px, transparent 1px) 0 0/44px 44px,
   #010703; }
@@ -96,7 +98,11 @@ header[data-testid="stHeader"] { background:transparent; }
 .cards.vert .card > .in { flex-direction:column; align-items:flex-start; gap:4px; }
 .card .ico { flex:none; display:flex; align-items:center; }
 .card .ic { width:36px; height:36px; display:block; object-fit:contain; }
-.card svg.ic { width:32px; height:32px; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
+.card svg.ic { width:34px; height:34px; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
+.stat svg.ic { width:34px; height:34px; flex:none; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
+.stTabs [role="tab"]::before { filter:drop-shadow(0 0 4px rgba(61,255,95,.6)); }
+.brandrow { display:flex; justify-content:flex-end; margin-top:12px; }
+.brandrow > .pw { width:min(520px, 100%); }
 .card .cbody { min-width:0; }
 .card .lbl, .cur .lbl { font-weight:600; font-size:14px; letter-spacing:.07em; color:#dcefe1; }
 .card .val, .cur .val { word-break:normal; overflow-wrap:normal; font-weight:700; font-size:clamp(16px, 1.3vw, 26px); line-height:1.1; color:var(--neon); text-shadow:0 0 9px rgba(61,255,95,.45); }
@@ -131,7 +137,7 @@ table.tbl tr.me td:first-child { box-shadow:inset 3px 0 0 var(--neon); }
 .stat img.ic, .earn img.ic { width:34px; height:34px; object-fit:contain; flex:none; }
 .earn { display:flex; flex-wrap:wrap; gap:26px; align-items:center; }
 .earn .e { display:flex; align-items:center; gap:12px; font-size:16px; line-height:1.3; }
-.earn svg.ic { width:34px; height:34px; color:var(--neon); }
+.earn svg.ic { width:34px; height:34px; flex:none; color:var(--neon); filter:drop-shadow(0 0 5px rgba(61,255,95,.6)); }
 .brandp > .in { background-repeat:no-repeat; background-position:left center, 0 0; background-size:auto 135%, cover; }
 .brandbox { display:flex; align-items:center; justify-content:flex-end; flex:1; text-align:right; min-height:54px; }
 .brandbox .n { font-family:'Orbitron', sans-serif; font-size:24px; color:var(--neon); text-shadow:0 0 10px rgba(61,255,95,.6); }
@@ -244,10 +250,10 @@ def inject_page_assets() -> None:
                         "var s=d.createElement('script');s.id='ks-start-js';s.textContent=" + json.dumps(_START_JS) + ";d.head.appendChild(s);})();</script>",
                         height=0)
 
-    # Dynamic CSS parts: tab icons and globe from the assets/ folder
+    # Dynamic CSS parts: taskbar tab icons and the logo
     _dyn = "".join(
-        f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{uri}"); }}'
-        for i, n in enumerate(("tab_k", "chip", "cube", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
+        f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{icon_uri(n)}"); }}'
+        for i, n in enumerate(("shield", "chip", "cube", "brain", "brain", "gear"), start=1))
     if (_logo := asset_uri("logo")):
         _dyn += f':root {{ --logo:url("{_logo}"); }}'
     if _dyn:
@@ -267,34 +273,50 @@ def num(x: float, nd: int = 2) -> str:
     return f"{x:,.{nd}f}"
 
 
+# Vector icons (24×24, drawn as neon lines): sharp on every screen and zoom level
 ICONS = {
-    "wallet": '<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M3 7l2.5-3.5H17"/><circle cx="17" cy="13.5" r="1.3"/>',
-    "coins": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
-    "cube": '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12v10M12 12L3 7"/>',
-    "gauge": '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1"/>',
-    "thermo": '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
-    "chip": '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
-    "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
-    "ram": '<rect x="2" y="7" width="20" height="9" rx="1"/><path d="M6 16v3M10 16v3M14 16v3M18 16v3M6 10.5v2M10 10.5v2M14 10.5v2M18 10.5v2"/>',
-    "pick": '<path d="M4 20l9-9"/><path d="M6 8c3-4 9-5 14-2-5 0-8 3-8 8"/>',
-    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    "brain": '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
-    "cal": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    "wallet": '<path d="M4 7.5h15.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H5a2 2 0 0 1-2-2V6.5A2.5 2.5 0 0 1 5.5 4H17v3.5"/>'
+              '<path d="M21 11.5h-4.5a2 2 0 0 0 0 4H21"/><circle cx="16.8" cy="13.5" r=".6" fill="currentColor"/>',
+    "coins": '<ellipse cx="10" cy="5.5" rx="6.5" ry="2.5"/><path d="M3.5 5.5v4c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-4"/>'
+             '<path d="M3.5 9.5v4c0 1.4 2.9 2.5 6.5 2.5"/><path d="M3.5 13.5v4c0 1.4 2.9 2.5 6.5 2.5"/>'
+             '<ellipse cx="16.5" cy="14" rx="4.5" ry="1.9"/><path d="M12 14v4.3c0 1 2 1.9 4.5 1.9s4.5-.9 4.5-1.9V14"/>',
+    "cube": '<path d="M12 2.8l8.2 4.6v9.2L12 21.2l-8.2-4.6V7.4z"/><path d="M3.8 7.4L12 12l8.2-4.6M12 12v9.2"/>',
+    "gauge": '<path d="M3.6 17.5a8.6 8.6 0 1 1 16.8 0"/><path d="M12 16.2l4.2-5.6"/><circle cx="12" cy="16.6" r="1.6"/>'
+             '<path d="M6.2 11.4l1.1.7M12 7.4v1.3M17.8 11.4l-1.1.7"/>',
+    "thermo": '<path d="M9.5 4.5a2.5 2.5 0 0 1 5 0v9.3a4.5 4.5 0 1 1-5 0z"/><path d="M12 9v8"/><circle cx="12" cy="17.6" r="1.4" fill="currentColor"/>'
+              '<path d="M17 6h2M17 9h2M17 12h2"/>',
+    "chip": '<rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx=".6"/>'
+            '<path d="M9 2.5v3M12 2.5v3M15 2.5v3M9 18.5v3M12 18.5v3M15 18.5v3M2.5 9h3M2.5 12h3M2.5 15h3M18.5 9h3M18.5 12h3M18.5 15h3"/>',
+    "bolt": '<path d="M13.5 2.5L4.5 13.8h6.6l-1.3 7.7 9.7-12h-6.8z" fill="currentColor" fill-opacity=".22"/>',
+    "ram": '<path d="M2.5 7.5h19v9h-19z"/><path d="M5.5 10h3v3.5h-3zM10.5 10h3v3.5h-3zM15.5 10h3v3.5h-3z"/>'
+           '<path d="M5 16.5v2.5M8 16.5v2.5M11 16.5v2.5M14 16.5v2.5M17 16.5v2.5M20 16.5v2.5"/>',
+    "pick": '<path d="M4 20.5l10.3-10.3"/><path d="M5.2 7.6C8.6 3.9 14.4 2.8 19.6 5.4c-3.6.3-6.6 2.4-8.4 5.4"/>'
+            '<path d="M12.6 8.8l2.6 2.6"/><path d="M19.6 5.4c1.1 3 .6 6.3-1.2 8.8"/>',
+    "clock": '<circle cx="12" cy="12" r="8.8"/><path d="M12 6.8V12l3.6 2.2"/>',
+    "brain": '<path d="M11.2 4.6a2.8 2.8 0 0 0-5 1.1 2.8 2.8 0 0 0-2 4.1 3 3 0 0 0 .4 5 2.9 2.9 0 0 0 3.2 3.8 2.6 2.6 0 0 0 3.4 1.1z"/>'
+             '<path d="M12.8 4.6a2.8 2.8 0 0 1 5 1.1 2.8 2.8 0 0 1 2 4.1 3 3 0 0 1-.4 5 2.9 2.9 0 0 1-3.2 3.8 2.6 2.6 0 0 1-3.4 1.1z"/>'
+             '<path d="M11.2 4.6v15.1M12.8 4.6v15.1M7.6 9.2c1.2 0 2 .8 2 2M5.2 13.6c1.4-.3 2.8.4 3.2 1.8M16.4 9.2c-1.2 0-2 .8-2 2M18.8 13.6c-1.4-.3-2.8.4-3.2 1.8"/>',
+    "cal": '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.8h17M8 3v4M16 3v4"/>'
+           '<path d="M7.5 13.2h.01M12 13.2h.01M16.5 13.2h.01M7.5 16.8h.01M12 16.8h.01" stroke-width="2.4"/>',
+    "target": '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
+    "file": '<path d="M6 2.8h8.2l4.3 4.3v14.1H6z"/><path d="M14 2.8v4.5h4.5M9 12h6.5M9 15.5h6.5M9 8.5h2.5"/>',
+    "gear": '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.5 2.4 2.8-.6.6 2.8 2.4 1.5-1.3 2.6 1.3 2.6-2.4 1.5-.6 2.8-2.8-.6L12 21.2l-1.5-2.4-2.8.6-.6-2.8-2.4-1.5 1.3-2.6-1.3-2.6 2.4-1.5.6-2.8 2.8.6z"/>',
+    "shield": '<path d="M12 2.5l8 3v6.2c0 4.8-3.3 8.3-8 9.8-4.7-1.5-8-5-8-9.8V5.5z"/><path d="M9.3 7.6v8.8M9.3 12.2l5.2-4.6M11.2 10.6l3.6 5.8"/>',
 }
-
-
 ICONS["coins_gold"] = ICONS["coins"]
-ICONS["file"] = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'
-ASSET_NAME = {"cal": "calendar"}
 
 
 def icon(name: str) -> str:
-    uri = asset_uri(ASSET_NAME.get(name, name))
-    if uri:
-        return f'<img class="ic" src="{uri}" alt="">'
-    return ('<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
-            'stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + "</svg>")
+    gold = ' style="color:#ffc845;filter:drop-shadow(0 0 5px rgba(255,200,69,.6))"' if name == "coins_gold" else ""
+    return (f'<svg class="ic"{gold} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" '
+            'stroke-linecap="round" stroke-linejoin="round">' + ICONS.get(name, ICONS["cube"]) + "</svg>")
+
+
+def icon_uri(name: str, color: str = "#3dff5f") -> str:
+    """The same icon as a CSS url() (used for the taskbar tabs)."""
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" color="{color}" stroke-width="1.9" '
+           f'stroke-linecap="round" stroke-linejoin="round">{ICONS[name]}</svg>')
+    return "data:image/svg+xml," + urllib.parse.quote(svg)
 
 
 def card(label: str, value: str, sub: str = "", ic: str = "cube", tip: str = "") -> str:
