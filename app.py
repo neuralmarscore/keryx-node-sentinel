@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import psutil
@@ -598,7 +599,7 @@ def local_version(log_path, kind: str, override: str):
 
 # A riddle for people who read code: some doors open with a question mark in the URL,
 # others with a slash and a short word, and the shield on top likes to be hovered.
-APP_VERSION = "0.22.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.23.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 SENTINEL_REPO = os.getenv("KERYX_SENTINEL_REPO", "neuralmarscore/keryx-node-sentinel")
 UPSTREAM_MINER_REPO = "Keryx-Labs/keryx-miner"  # original miner, info only (own version numbering)
 
@@ -652,7 +653,18 @@ def fetch_miner_api(url: str):
         bus = list(d.get("busid") or [])
         bus += [None] * (len(hashes) - len(bus))
         air = [int(float(x)) for x in (d.get("air") or [])[:3]] + [0, 0, 0]
-        return {"per_gpu": [{"busid": b, "mhs": h} for b, h in zip(bus, hashes)],
+
+        def _arr(key):   # optional per-GPU arrays some miners add (temp, fan); missing -> None
+            vals = list(d.get(key) or [])
+            out = []
+            for k in range(len(hashes)):
+                try:
+                    out.append(float(vals[k]))
+                except (IndexError, TypeError, ValueError):
+                    out.append(None)
+            return out
+        temps, fans = _arr("temp"), _arr("fan")
+        return {"per_gpu": [{"busid": b, "mhs": h, "temp": t, "fan": f} for b, h, t, f in zip(bus, hashes, temps, fans)],
                 "total_mhs": sum(hashes),
                 "accepted": air[0], "invalid": air[1], "rejected": air[2],   # mmpOS order: accepted, invalid, rejected
                 "name": str(d.get("miner_name") or ""), "version": str(d.get("miner_version") or "").lstrip("vV")}
@@ -734,7 +746,8 @@ def gpu_readings():
     """One dict per GPU: index, name, temp, vram_pct, vram_gib, power (W). Broken readings become 0 instead of failing."""
     out = []
     for i, h in enumerate(init_nvml()):
-        d = {"index": i, "name": f"GPU {i}", "temp": 0.0, "vram_pct": 0.0, "vram_gib": 0.0, "power": 0.0, "bus": None}
+        d = {"index": i, "name": f"GPU {i}", "temp": 0.0, "vram_pct": 0.0, "vram_gib": 0.0, "power": 0.0, "bus": None,
+             "fan": None, "util": None, "vendor": "NVIDIA"}
         try:
             d["bus"] = int(pynvml.nvmlDeviceGetPciInfo(h).bus)
         except Exception:
@@ -756,8 +769,119 @@ def gpu_readings():
             d["power"] = pynvml.nvmlDeviceGetPowerUsage(h) / 1000.0
         except Exception:
             pass
+        try:
+            d["fan"] = float(pynvml.nvmlDeviceGetFanSpeed(h))
+        except Exception:
+            pass
+        try:
+            d["util"] = float(pynvml.nvmlDeviceGetUtilizationRates(h).gpu)
+        except Exception:
+            pass
+        out.append(d)
+    for d in amd_readings():   # AMD cards (Linux amdgpu driver) follow the NVIDIA cards
+        d["index"] = len(out)
         out.append(d)
     return out
+
+
+DRM_DIR = "/sys/class/drm"   # Linux: amdgpu exposes temperature, power, fan and VRAM here (no extra library needed)
+
+
+def _sysfs(path: str):
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def _sysfs_num(path: str):
+    v = _sysfs(path)
+    try:
+        return float(v) if v not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def amd_readings():
+    """AMD GPUs on Linux via sysfs (amdgpu). Windows has no simple open interface for AMD sensors, so there the list stays empty."""
+    out = []
+    if not sys.platform.startswith("linux") or not os.path.isdir(DRM_DIR):
+        return out
+    for card in sorted(os.listdir(DRM_DIR), key=lambda n: (len(n), n)):
+        if not re.fullmatch(r"card\d+", card):
+            continue
+        dev = os.path.join(DRM_DIR, card, "device")
+        if (_sysfs(os.path.join(dev, "vendor")) or "").lower() != "0x1002":
+            continue
+        d = {"index": 0, "name": _sysfs(os.path.join(dev, "product_name")) or "AMD Radeon GPU", "temp": 0.0, "vram_pct": 0.0,
+             "vram_gib": 0.0, "power": 0.0, "bus": None, "fan": None, "util": None, "vendor": "AMD"}
+        try:
+            d["bus"] = int(os.path.basename(os.path.realpath(dev)).split(":")[-2], 16)   # 0000:03:00.0 -> 3
+        except (ValueError, IndexError):
+            pass
+        used, total = _sysfs_num(os.path.join(dev, "mem_info_vram_used")), _sysfs_num(os.path.join(dev, "mem_info_vram_total"))
+        if used is not None and total:
+            d["vram_pct"], d["vram_gib"] = used / total * 100, total / 1024 ** 3
+        d["util"] = _sysfs_num(os.path.join(dev, "gpu_busy_percent"))
+        hw_root = os.path.join(dev, "hwmon")
+        for hw in (sorted(os.listdir(hw_root)) if os.path.isdir(hw_root) else []):
+            h = os.path.join(hw_root, hw)
+            t = _sysfs_num(os.path.join(h, "temp1_input"))
+            if t is not None:
+                d["temp"] = t / 1000.0
+            p = _sysfs_num(os.path.join(h, "power1_average"))
+            if p is None:
+                p = _sysfs_num(os.path.join(h, "power1_input"))
+            if p is not None:
+                d["power"] = p / 1e6
+            pwm, pmax = _sysfs_num(os.path.join(h, "pwm1")), _sysfs_num(os.path.join(h, "pwm1_max")) or 255.0
+            if pwm is not None:
+                d["fan"] = pwm / pmax * 100
+            break
+        out.append(d)
+    return out
+
+
+def merge_gpus(gpus, api):
+    """Adds the miner-API hashrate to every sensor card (matched by PCI bus, else by order) and appends cards
+    only the miner API knows (e.g. AMD on Windows). Every entry gets "mhs" (None = unknown) and "sensors"."""
+    api_gpus = (api or {}).get("per_gpu") or []
+    out, used = [], set()
+    for g in gpus:
+        a = next((k for k, x in enumerate(api_gpus) if k not in used and x["busid"] is not None and x["busid"] == g["bus"]), None)
+        if a is None and len(api_gpus) == len(gpus) and g["index"] not in used:
+            a = g["index"]
+        if a is not None:
+            used.add(a)
+        out.append({**g, "mhs": api_gpus[a]["mhs"] if a is not None else None, "sensors": True})
+    for k, x in enumerate(api_gpus):
+        if k not in used:
+            out.append({"index": len(out), "name": f'Bus {x["busid"]}' if x["busid"] is not None else f"GPU {k}",
+                        "temp": x.get("temp"), "vram_pct": None, "vram_gib": None, "power": None, "bus": x["busid"],
+                        "fan": x.get("fan"), "util": None, "vendor": "", "mhs": x["mhs"], "sensors": False})
+    return out
+
+
+GPU_HOT, GPU_WARM = 85, 78
+
+
+def gpu_status(g, total_mhs: float):
+    """(ok|warn|bad, English text) for one card."""
+    if g.get("mhs") is not None and g["mhs"] <= 0 and total_mhs > 0:
+        return "bad", "No hashrate"
+    t = g.get("temp") or 0
+    if t >= GPU_HOT:
+        return "bad", "Very hot"
+    if t >= GPU_WARM:
+        return "warn", "Warm"
+    return "ok", "OK"
+
+
+def short_gpu(name: str) -> str:
+    for p in ("NVIDIA GeForce ", "NVIDIA ", "AMD Radeon ", "AMD "):
+        name = name.replace(p, "")
+    return name
 
 
 def gpu_totals(gpus):
@@ -983,6 +1107,7 @@ class Recorder:
         self._lock = threading.Lock()
         self.error = ""
         self._ai_pos = None            # (path, byte offset) of the miner log already scanned for AI requests
+        self.gpu_sampler = None        # () -> [(idx, temp, power, mhs)], recorded every 30 s
         self._init_db()
         threading.Thread(target=self._loop, daemon=True).start()
 
@@ -999,6 +1124,10 @@ class Recorder:
                     pass
                 c.execute("CREATE TABLE IF NOT EXISTS balance (ts REAL, addr TEXT, krx REAL)")
                 c.execute("CREATE INDEX IF NOT EXISTS balance_idx ON balance (addr, ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS gpu (ts REAL, idx INTEGER, temp REAL, power REAL, mhs REAL)")
+                c.execute("CREATE INDEX IF NOT EXISTS gpu_ts ON gpu (ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS farm (ts REAL, rig TEXT, mhs REAL, ok INTEGER)")
+                c.execute("CREATE INDEX IF NOT EXISTS farm_ts ON farm (ts)")
                 c.execute("CREATE TABLE IF NOT EXISTS ai_req (k TEXT PRIMARY KEY, ts REAL)")
                 c.execute("CREATE INDEX IF NOT EXISTS ai_req_ts ON ai_req (ts)")
         except Exception as e:
@@ -1011,8 +1140,15 @@ class Recorder:
                 row = self.sampler()
                 with self._conn() as c:
                     c.execute("INSERT OR REPLACE INTO metrics (ts,temp,vram,ram,bpm,mhs,power) VALUES (?,?,?,?,?,?,?)", (time.time(), *row))
+                    if self.gpu_sampler and n % 6 == 0:
+                        _t = time.time()
+                        c.executemany("INSERT INTO gpu (ts,idx,temp,power,mhs) VALUES (?,?,?,?,?)",
+                                      [(_t, *r) for r in self.gpu_sampler()])
                     if n % 720 == 0:  # roughly hourly: delete old data
-                        c.execute("DELETE FROM metrics WHERE ts < ?", (time.time() - DB_KEEP_DAYS * 86400,))
+                        _old = time.time() - DB_KEEP_DAYS * 86400
+                        c.execute("DELETE FROM metrics WHERE ts < ?", (_old,))
+                        c.execute("DELETE FROM gpu WHERE ts < ?", (_old,))
+                        c.execute("DELETE FROM farm WHERE ts < ?", (_old,))
                 self.error = ""
                 self.poll_ai_requests()
                 if self.balance_fn:
@@ -1143,6 +1279,63 @@ class Recorder:
         return [{"t": datetime.fromtimestamp(r[0]), "temp": r[1], "vram": r[2], "ram": r[3], "bpm": r[4], "mhs": r[5], "power": r[6]}
                 for r in rows]
 
+    def _grid(self, rows, seconds: int, points: int):
+        """rows [(ts, key, value)] -> ({key: [value per time bucket]}, [bucket start datetimes]); empty buckets repeat the last value."""
+        end = time.time()
+        start = end - seconds
+        step = seconds / points
+        sums = {}
+        for ts, key, v in rows:
+            b = min(int((ts - start) / step), points - 1)
+            if b >= 0 and v is not None:
+                s = sums.setdefault(key, [[0.0, 0] for _ in range(points)])
+                s[b][0] += v
+                s[b][1] += 1
+        out = {}
+        for key, s in sums.items():
+            vals, last = [], None
+            for tot, cnt in s:
+                last = tot / cnt if cnt else last
+                vals.append(last)
+            first = next((v for v in vals if v is not None), 0.0)
+            out[key] = [first if v is None else v for v in vals]
+        return out, [datetime.fromtimestamp(start + step * k) for k in range(points)]
+
+    def gpu_series(self, seconds: int, points: int = 90):
+        """Per-GPU temperature and hashrate on an even time grid: ({idx: temps}, {idx: mhs}, times)."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, idx, temp, mhs FROM gpu WHERE ts >= ?", (time.time() - seconds,)).fetchall()
+        except Exception:
+            return {}, {}, []
+        if len({r[0] for r in rows}) < 2:
+            return {}, {}, []
+        temps, times = self._grid([(r[0], r[1], r[2] or None) for r in rows], seconds, points)
+        mhs, _ = self._grid([(r[0], r[1], r[3]) for r in rows], seconds, points)
+        return temps, mhs, times
+
+    def record_farm(self, rows):
+        """rows: [(rig name, MH/s or None, ok)] – one round of the farm poller."""
+        try:
+            t = time.time()
+            with self._conn() as c:
+                c.executemany("INSERT INTO farm (ts,rig,mhs,ok) VALUES (?,?,?,?)", [(t, r, m, int(ok)) for r, m, ok in rows])
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def farm_series(self, seconds: int, points: int = 90):
+        """Total farm hashrate on an even time grid: ([MH/s], times). A rig that did not answer counts as 0."""
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, SUM(CASE WHEN ok THEN COALESCE(mhs,0) ELSE 0 END) FROM farm WHERE ts >= ? GROUP BY ts",
+                                 (time.time() - seconds,)).fetchall()
+        except Exception:
+            return [], []
+        if len(rows) < 2:
+            return [], []
+        g, times = self._grid([(r[0], "all", r[1]) for r in rows], seconds, points)
+        return g.get("all", []), times
+
     def balance_series(self, address: str, seconds: int, points: int = 96):
         """Balance over time as a step curve on an even time grid: [(datetime, krx)]. Empty if fewer than 2 data points."""
         try:
@@ -1183,6 +1376,8 @@ class Alerter:
         self._seen = {}            # key -> consecutive checks
         self._active = {}          # key -> time of last message
         self._t0 = time.time()
+        self.gpu_fn = None         # () -> merged GPU list (per-card alerts)
+        self.farm = None           # FarmPoller (rig alerts)
         threading.Thread(target=self._loop, daemon=True).start()
 
     def configure(self, url: str, drop_on: bool, drop_pct: float):
@@ -1221,9 +1416,34 @@ class Alerter:
                               now=f"{rec_:.2f}", base=f"{base:.2f}", pct=f"{(rec_ / base - 1) * 100:+.0f}"))
         return None
 
+    def card_and_rig_items(self):
+        """Per-card problems (only with 2+ cards) and farm rigs that stop answering or hashing."""
+        out = []
+        gl = self.gpu_fn() if self.gpu_fn else []
+        if len(gl) > 1:
+            tot = sum(g["mhs"] or 0 for g in gl)
+            for g in gl:
+                name = f'GPU {g["index"]} ({short_gpu(g["name"])})'
+                if (g.get("temp") or 0) >= GPU_HOT:
+                    out.append((f"hot:{g['index']}", T("{gpu} very hot: {t} °C.", gpu=name, t=f'{g["temp"]:.0f}')))
+                if g.get("mhs") is not None and g["mhs"] <= 0 and tot > 0:
+                    out.append((f"gpu:{g['index']}", T("{gpu} delivers no hashrate while the other cards run.", gpu=name)))
+        for r in (self.farm.snapshot() if self.farm else []):
+            if r["local"]:
+                continue   # this PC is covered by the miner/node alerts
+            if not r["ok"]:
+                out.append((f"rig:{r['name']}", T("Rig {name} is not answering ({url}).", name=r["name"], url=r["url"])))
+            elif r["data"] and r["data"]["total_mhs"] <= 0:
+                out.append((f"rigzero:{r['name']}", T("Rig {name} reports 0 MH/s.", name=r["name"])))
+        return out
+
     def _check(self):
         fresh, temp, have_gpu = self.state_fn()
         items = health_items(fresh, temp, have_gpu)
+        extra = self.card_and_rig_items()
+        if any(k.startswith("hot:") for k, _ in extra):   # the per-card message says which card is hot
+            items = [i for i in items if i[0] != "hot"]
+        items += extra
         keys = {k for k, _ in items}
         if "miner" not in keys:       # a stopped miner is already reported, a second "drop" message would be noise
             d = self.drop_alert()
@@ -1245,7 +1465,7 @@ class Alerter:
                 self._seen.pop(k)
                 if k in self._active:
                     self._active.pop(k)
-                    self.last_error = self.send("✅ Keryx Sentinel: " + T("problem resolved ({what}).", what=T(ALERT_NAMES.get(k, k))))
+                    self.last_error = self.send("✅ Keryx Sentinel: " + T("problem resolved ({what}).", what=alert_name(k)))
 
     def _loop(self):
         while True:
@@ -1259,6 +1479,103 @@ class Alerter:
 
 ALERT_NAMES = {"miner": "miner running again", "node": "node running again", "hot": "GPU temperature back to normal",
                "drop": "hashrate back to normal"}
+
+
+def alert_name(k: str) -> str:
+    kind, _, who = k.partition(":")
+    if who and kind == "hot":
+        return T("GPU {i} temperature back to normal", i=who)
+    if kind == "gpu":
+        return T("GPU {i} hashing again", i=who)
+    if kind == "rig":
+        return T("rig {name} answering again", name=who)
+    if kind == "rigzero":
+        return T("rig {name} hashing again", name=who)
+    return T(ALERT_NAMES.get(k, k))
+
+
+# --- 6e. FARM: other rigs via their miner API (polled from this PC, only the addresses you enter) ---
+LOCAL_RIG = "This PC"
+
+
+def parse_rigs(text: str):
+    """Lines "name = address" (or just an address) -> [(name, url)]. http:// and /mmpos are added when missing."""
+    rigs = []
+    for line in (text or "").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name, url = (p.strip() for p in line.split("=", 1)) if "=" in line else ("", line)
+        if not url:
+            continue
+        if not re.match(r"https?://", url, re.I):
+            url = "http://" + url
+        u = urllib.parse.urlparse(url)
+        if u.port is None and u.hostname:   # keryx-miner's default API port
+            url = url.replace(u.netloc, f"{u.netloc}:4067", 1)
+        if urllib.parse.urlparse(url).path in ("", "/"):
+            url = url.rstrip("/") + "/mmpos"
+        name = (name or urllib.parse.urlparse(url).hostname or url)[:40]
+        if name not in [r[0] for r in rigs]:
+            rigs.append((name, url))
+    return rigs[:64]
+
+
+class FarmPoller:
+    """Asks every rig's miner API every 15 s (in parallel) and stores the farm hashrate once a minute."""
+    POLL_SEK = 15
+    RECORD_SEK = 60
+
+    def __init__(self, rec, local_fn):
+        self.rec, self.local_fn = rec, local_fn
+        self.rigs, self.include_local = [], True
+        self.state = {}
+        self.lock = threading.Lock()
+        self._last_rec = 0.0
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def configure(self, rigs, include_local: bool):
+        with self.lock:
+            self.rigs, self.include_local = list(rigs), bool(include_local)
+
+    def _poll(self, job):
+        name, url, local = job
+        try:
+            data = self.local_fn() if local else fetch_miner_api(url)
+        except Exception:
+            data = None
+        return name, url, local, data
+
+    def _loop(self):
+        time.sleep(3)   # let the first page run call configure() before the first round
+        while True:
+            try:
+                with self.lock:
+                    jobs = ([(LOCAL_RIG, "", True)] if self.include_local else []) + [(n, u, False) for n, u in self.rigs]
+                if jobs:
+                    with ThreadPoolExecutor(max_workers=min(16, len(jobs))) as ex:
+                        res = list(ex.map(self._poll, jobs))
+                    now = time.time()
+                    with self.lock:
+                        names = {j[0] for j in jobs}
+                        for n in [n for n in self.state if n not in names]:
+                            self.state.pop(n)
+                        for name, url, local, data in res:
+                            s = self.state.setdefault(name, {"name": name, "data": None, "last_ok": None})
+                            s.update(url=url, local=local, ok=data is not None)
+                            if data is not None:
+                                s["data"], s["last_ok"] = data, now
+                    if now - self._last_rec >= self.RECORD_SEK:
+                        self._last_rec = now
+                        self.rec.record_farm([(n, d["total_mhs"] if d else None, d is not None) for n, _, _, d in res])
+            except Exception:
+                pass
+            time.sleep(self.POLL_SEK)
+
+    def snapshot(self):
+        with self.lock:
+            order = ([LOCAL_RIG] if self.include_local else []) + [n for n, _ in self.rigs]
+            return [dict(self.state[n]) for n in order if n in self.state]
 
 
 # --- 7. DESIGN (CSS) ---
@@ -1452,6 +1769,8 @@ body:has([data-testid="stSidebar"][data-collapsed="false"]) #ks-start { backgrou
 }
 [data-testid="stElementContainer"]:has(iframe[height="0"]), .element-container:has(iframe[height="0"]) { display:none; }
 @media (max-width:820px) { #ks-start { display:none; } [data-testid="stSidebarContent"] { padding-bottom:84px; } }
+@media (max-width:1600px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap:4px; padding-right:220px; } .stTabs [role="tab"] { padding:6px 12px 6px 9px; gap:7px; } .stTabs [role="tab"]::before { width:22px; height:22px; } .stTabs [role="tab"] p { font-size:14px; } .tray .d { display:none; } }
+@media (max-width:1300px) { .stTabs [role="tab"]:not([aria-selected="true"]) p { display:none; } }
 @media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
@@ -1501,7 +1820,7 @@ except TypeError:   # older Streamlit: run it from a component frame and copy it
 # Dynamic CSS parts: tab icons and globe from the assets/ folder
 _dyn = "".join(
     f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{uri}"); }}'
-    for i, n in enumerate(("tab_k", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
+    for i, n in enumerate(("tab_k", "chip", "cube", "tab_brain", "tab_brain", "tab_gear"), start=1) if (uri := asset_uri(n)))
 if (_logo := asset_uri("logo")):
     _dyn += f':root {{ --logo:url("{_logo}"); }}'
 if _dyn:
@@ -1693,6 +2012,15 @@ with st.sidebar:
                      "If the API does not answer, the values come from the log as before."))
         miner_api = st.text_input(T("Miner API URL"), value=_st.get("miner_api", MINER_API_DEFAULT),
                                   help=T("mmpOS-format JSON of keryx-miner. Leave empty to disable.")).strip()
+    with st.expander("🏭 " + T("Farm: other rigs (optional)")):
+        st.caption(T("One rig per line: name = miner API address. On each rig start the miner with --api-bind 0.0.0.0:4067 "
+                     "so this PC can reach it. Only do this inside your home network and never forward port 4067 in your router."))
+        farm_text = st.text_area(T("Rigs"), value=_st.get("farm_rigs", ""), height=120,
+                                 placeholder="Rig-2 = 192.168.1.21:4067\nRig-3 = 192.168.1.22:4067")
+        farm_local = st.checkbox(T("Include this PC"), value=bool(_st.get("farm_local", True)))
+        farm_rigs = parse_rigs(farm_text)
+        if farm_text.strip():
+            st.caption(T("{n} rigs recognized.", n=len(farm_rigs)))
     st.session_state.setdefault("currency", _st.get("currency", "USD") if _st.get("currency", "USD") in CURRENCIES else "USD")
     currency = st.selectbox(T("Currency"), list(CURRENCIES), key="currency",
                             help=T("Currency for balances and earnings. The KRX price is quoted in USD and converted."))
@@ -1751,7 +2079,8 @@ with st.sidebar:
                pool_api=pool_api, pool_fee=pool_fee, miner_version=miner_version, miner_api=miner_api,
                ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
                ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, currency=currency,
-               webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price)
+               webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price,
+               farm_rigs=farm_text, farm_local=farm_local)
     hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help=T("Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser)."))
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
@@ -1801,6 +2130,37 @@ alerter = start_alerter()
 alerter.configure(webhook_url, drop_on, drop_pct)
 
 
+def _merged_gpus():
+    return merge_gpus(gpu_readings(), fetch_miner_api(miner_api))
+
+
+def _sample_gpus():
+    return [(g["index"], g["temp"], g["power"], g["mhs"]) for g in _merged_gpus()]
+
+
+def _local_rig():
+    api = fetch_miner_api(miner_api)
+    if api:
+        return api
+    s = get_miner_stats(miner_log_file)
+    if not s["ok"]:
+        return None
+    return {"per_gpu": [], "total_mhs": parse_mhs(s["hashrate"]), "accepted": None, "invalid": None, "rejected": None,
+            "name": "", "version": miner_version}
+
+
+@st.cache_resource
+def start_farm():
+    return FarmPoller(recorder, _local_rig)
+
+
+recorder.gpu_sampler = _sample_gpus
+farm = start_farm()
+farm.configure(farm_rigs, farm_local)
+alerter.gpu_fn = _merged_gpus
+alerter.farm = farm
+
+
 # --- 8b. SUPPORT EXPORT (anonymized, created locally only) ---
 RE_ADDR = re.compile(r"keryx(?:test|dev)?:[a-z0-9]{20,}", re.I)
 RE_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
@@ -1824,6 +2184,27 @@ def anonymize(text: str, extra=()) -> str:
     for n in names:
         text = re.sub(re.escape(n), "<name>", text, flags=re.I)
     return text
+
+
+DEV_DISCORD = "raran88"
+
+
+def issue_url(error: str = "", findings=(), extra=None) -> str:
+    """Link to a new GitHub issue with the error and anonymized system info filled in. Nothing is sent until the user submits it."""
+    info = {"Sentinel": f"v{APP_VERSION} ({'standalone' if getattr(sys, 'frozen', False) else 'Python ' + platform.python_version()})",
+            "OS": platform.platform(terse=True), "Language": LANG}
+    info.update(extra or {})
+    body = ["**What happened?**", "<!-- What did you do, what did you expect, what happened instead? -->", ""]
+    if error:
+        body += ["**Error message**", "```", anonymize(error)[-3500:], "```", ""]
+    body += ["**System**"] + [f"- {k}: {anonymize(str(v))}" for k, v in info.items()]
+    if findings:
+        body += ["", "**Diagnosis**"] + [f"- {anonymize(t)}" for _, t, _ in findings]
+    body += ["", "_If you can, attach the support ZIP (start menu → Support export, anonymized). "
+                 "Never post your private key or seed phrase – nobody needs it._", f"_Developer on Discord: {DEV_DISCORD}_"]
+    title = "Bug: " + (anonymize(error.strip().splitlines()[-1])[:90] if error else "")
+    q = urllib.parse.urlencode({"title": title, "body": "\n".join(body)[:6000], "labels": "bug"})
+    return f"https://github.com/{SENTINEL_REPO}/issues/new?{q}"
 
 
 def build_export(include_logs: bool, extra_terms) -> tuple:
@@ -1893,6 +2274,11 @@ with st.sidebar:
         ONLINE[_k] = st.checkbox(T(_lbl), value=bool(_ps.get(f"online_{_k}", True)) and not _OFF, disabled=_OFF, help=T(_hlp), key=f"online_{_k}")
     save_state(**{f"online_{_k}": ONLINE[_k] for _k in _labels})
     st.markdown("---")
+    st.markdown("### 🐞 " + T("Problem with the Sentinel?"))
+    st.caption(T("The button opens a new GitHub issue with version and system info already filled in (anonymized). "
+                 "You see everything before you send it."))
+    st.link_button(T("Report a problem on GitHub"), issue_url())
+    st.caption(T("Or write to the developer on Discord: {name}", name=DEV_DISCORD))
     st.markdown("### 📦 " + T("Support export"))
     st.caption(T("Creates a ZIP **locally only** on your computer. Nothing is uploaded. "
                  "Wallet address, IPs, user name and computer name are removed."))
@@ -2020,7 +2406,7 @@ def diagnose(f: dict):
     if f.get("recorder_error"):
         add("warn", T("History database problem"), T("The history could not be written:") + " " + str(f["recorder_error"])[:120])
     if not f.get("have_gpu"):
-        add("info", T("No NVIDIA GPU detected"), T("GPU temperature, VRAM, power and efficiency are not available. Everything else works."))
+        add("info", T("No GPU sensors found"), T("GPU temperature, VRAM, power and efficiency need an NVIDIA card or an AMD card under Linux. Everything else works."))
     return out
 
 
@@ -2316,6 +2702,20 @@ def _egg_command():
 
 @st.fragment(run_every=REFRESH_SEK)
 def dashboard():
+    """Draws the live dashboard. If anything breaks, the user gets a one-click GitHub issue with the error filled in."""
+    try:
+        _dashboard()
+    except Exception:
+        import traceback
+        err = traceback.format_exc()
+        st.error(T("Something went wrong in the dashboard. Please report it – the button fills in the error message for you."))
+        st.link_button("🐞 " + T("Report a problem on GitHub"), issue_url(err))
+        st.caption(T("Or write to the developer on Discord: {name}", name=DEV_DISCORD))
+        with st.expander(T("Error details")):
+            st.code(anonymize(err))
+
+
+def _dashboard():
     now = datetime.now()
     # collect data
     gpus = gpu_readings()
@@ -2436,7 +2836,8 @@ def dashboard():
     if alerts:
         st.markdown(f'<div class="alert"><h4>// {esc(T("WARNING"))}</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
                     unsafe_allow_html=True)
-    tab1, tab2, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("AI & INFERENCE"), T("ASK KERYX AI"), T("SETTINGS & INFO")])
+    tab1, tab_gpu, tab_farm, tab2, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
+                                                           T("ASK KERYX AI"), T("SETTINGS & INFO")])
 
     # ---------- Tab 1: Mining & Rig ----------
     with tab1:
@@ -2533,32 +2934,121 @@ def dashboard():
             else f'<div class="srow">{esc(T("Not enough data yet."))}</div>'))
         hp_panel += panel("POWER DRAW (W)", legend([("Watt", BLUE)]) + (
             svg_chart([("W", BLUE, pw_vals)], _nice(max(pw_vals)), time_labels(hist)) if len(hist) > 1 and max(pw_vals) > 0
-            else f'<div class="srow">{esc(T("No power data (NVIDIA GPU needed) or not enough history yet."))}</div>'))
+            else f'<div class="srow">{esc(T("No power data (GPU sensors needed) or not enough history yet."))}</div>'))
         hp_panel += "</div>"
 
-        gpu_table = ""
-        api_gpus = mapi["per_gpu"] if mapi else []
-        if len(gpus) > 1 or len(api_gpus) > 1:
-            rows, used = [], set()
-            for g in gpus:   # match miner API entries to NVML cards by PCI bus, else by order
-                a = next((k for k, x in enumerate(api_gpus) if k not in used and x["busid"] is not None and x["busid"] == g["bus"]), None)
-                if a is None and len(api_gpus) == len(gpus) and g["index"] not in used:
-                    a = g["index"]
-                if a is not None:
-                    used.add(a)
-                rows.append([g["index"], g["name"].replace("NVIDIA GeForce ", ""),
-                             f'{num(api_gpus[a]["mhs"], 3)} MH/s' if a is not None else "–", f'{g["temp"]:.0f} °C',
-                             T("{p} % of {g} GiB", p=f'{g["vram_pct"]:.0f}', g=f'{g["vram_gib"]:.0f}'), f'{g["power"]:.0f} W'])
-            for k, x in enumerate(api_gpus):   # cards the miner uses but NVML does not see (e.g. AMD)
-                if k not in used:
-                    rows.append([k, f'Bus {x["busid"]}' if x["busid"] is not None else f"GPU {k}", f'{num(x["mhs"], 3)} MH/s', "n/a", "n/a", "n/a"])
-            gpu_table = ('<div style="height:12px"></div>' + panel(T("GPUS ({n})", n=len(rows)), html_table(
-                ["#", "GPU", "Hashrate", "Temp", "VRAM", "Power"], rows)
-                + '<div class="srow" style="color:#8fb59a">' + esc(T("The cards above show the hottest GPU, average VRAM and total power.")) + ' '
-                  + esc(T("Hashrate per GPU comes from the miner API.") if mapi else
-                        T("Hashrate per GPU needs the miner API (start the miner with --api-bind 127.0.0.1:4067).")) + '</div>'))
-        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{hp_panel}{gpu_table}'
+        st.markdown(f'<div class="layout">{p_net}{p_live}{p_hw}{p_miner}{p_perf}{p_price}</div>{hp_panel}'
                     f'<div class="foot">{foot_status}{foot_earn}{foot_brand}</div>', unsafe_allow_html=True)
+
+    # ---------- Tab: GPUs (one row per card) ----------
+    _pal = [NEON, BLUE, PINK, "#ffb020", "#b26bff", "#00e0c6", "#ff7a45", "#c6ff3d"]
+    _dot = {"ok": "🟢", "warn": "🟠", "bad": "🔴"}
+
+    def _xl(times):
+        return [(k / 4, times[round(k / 4 * (len(times) - 1))].strftime("%H:%M")) for k in range(5)] if times else []
+
+    with tab_gpu:
+        mg = merge_gpus(gpus, mapi)
+        tot_mhs = sum(g["mhs"] or 0 for g in mg) if mapi else my_mhs
+        if not mg:
+            st.markdown(panel("GPUS", srow("warn", "No GPU found. Temperature, power and VRAM need an NVIDIA card (driver installed) or an AMD card under Linux. "
+                                                   "Hashrate per card needs the miner API (start the miner with --api-bind 127.0.0.1:4067).")),
+                        unsafe_allow_html=True)
+        else:
+            sts = [gpu_status(g, tot_mhs) for g in mg]
+            n_bad, n_warn = sum(s_ == "bad" for s_, _ in sts), sum(s_ == "warn" for s_, _ in sts)
+            hot = max((g for g in mg if g.get("temp")), key=lambda g: g["temp"], default=None)
+            pw_sum = sum(g["power"] or 0 for g in mg)
+            st.markdown(cards(
+                card("GPUS", str(len(mg)), T("{a} OK · {w} warm · {b} problem", a=len(mg) - n_bad - n_warn, w=n_warn, b=n_bad), "chip"),
+                card("TOTAL HASHRATE", f'{num(tot_mhs, 3)} <span class="u">MH/s</span>' if tot_mhs else "–",
+                     "live (miner API)" if mapi else "", "pick"),
+                card("HOTTEST GPU", f'{hot["temp"]:.0f} °C' if hot else "n/a",
+                     f'GPU {hot["index"]} · {short_gpu(hot["name"])}' if hot else "", "thermo"),
+                card("TOTAL POWER", f'{num(pw_sum, 0)} W' if pw_sum else "n/a",
+                     f'{num(tot_mhs / pw_sum * 1000, 2)} kH/s per W' if pw_sum and tot_mhs else "", "bolt")), unsafe_allow_html=True)
+
+            def _v(x, fmt):
+                return fmt.format(x) if x is not None else "–"
+            rows = [[g["index"], short_gpu(g["name"]), f"{_dot[s_]} {T(t_)}",
+                     _v(g["mhs"], "{:.3f} MH/s"), _v(g["temp"] or None, "{:.0f} °C"), _v(g["fan"], "{:.0f} %"),
+                     _v(g["power"] or None, "{:.0f} W"),
+                     f'{g["mhs"] / g["power"] * 1000:.2f}' if g["mhs"] and g["power"] else "–",
+                     T("{p} % of {g} GiB", p=f'{g["vram_pct"]:.0f}', g=f'{g["vram_gib"]:.0f}') if g["vram_gib"] else "–",
+                     _v(g["util"], "{:.0f} %")] for g, (s_, t_) in zip(mg, sts)]
+            st.markdown('<div style="height:12px"></div>' + panel(T("GPUS ({n})", n=len(mg)), html_table(
+                ["#", "GPU", "Status", "Hashrate", "Temp", "Fan", "Power", "kH/s per W", "VRAM", "Load"], rows)
+                + srow("ok", "Hashrate per card comes from the miner API; temperature, fan, power and VRAM from the driver (NVIDIA, or AMD under Linux).")
+                + ("" if mapi else srow("warn", "Hashrate per GPU needs the miner API (start the miner with --api-bind 127.0.0.1:4067)."))),
+                unsafe_allow_html=True)
+            g_t, g_m, g_times = recorder.gpu_series(hist_secs)
+            if g_times:
+                ts_ = [(f"GPU {k}", _pal[n_ % len(_pal)], v) for n_, (k, v) in enumerate(sorted(g_t.items()))]
+                ms_ = [(f"GPU {k}", _pal[n_ % len(_pal)], v) for n_, (k, v) in enumerate(sorted(g_m.items()))]
+                _tmax = max([max(v) for _, _, v in ts_] + [0])
+                _mmax = max([max(v) for _, _, v in ms_] + [0])
+                st.markdown('<div style="height:12px"></div><div class="layout">'
+                            + panel("TEMPERATURE PER GPU (°C)", legend([(n_, c_) for n_, c_, _ in ts_]) + (
+                                svg_chart(ts_, 100 if _tmax <= 95 else _nice(_tmax), _xl(g_times)) if _tmax > 0
+                                else srow("ok", "No temperature readings (no NVIDIA/AMD sensors).")))
+                            + panel("HASHRATE PER GPU (MH/S)", legend([(n_, c_) for n_, c_, _ in ms_]) + (
+                                svg_chart(ms_, _nice(_mmax), _xl(g_times), nd=2) if _mmax > 0
+                                else srow("ok", "Hashrate per GPU needs the miner API (start the miner with --api-bind 127.0.0.1:4067).")))
+                            + "</div>", unsafe_allow_html=True)
+            else:
+                st.markdown('<div style="height:12px"></div>' + panel("HISTORY PER GPU", srow(
+                    "ok", "Per-card charts appear after a few minutes of recording (one point every 30 s).")), unsafe_allow_html=True)
+
+    # ---------- Tab: Farm (all rigs) ----------
+    with tab_farm:
+        rigs = farm.snapshot()
+        online = [r for r in rigs if r["ok"] and r["data"]]
+        farm_mhs = sum(r["data"]["total_mhs"] for r in online)
+
+        def _ngpu(r):
+            if r["local"]:
+                return len(merge_gpus(gpus, mapi))
+            return len(r["data"]["per_gpu"]) if r["data"] else 0
+        farm_gpus = sum(_ngpu(r) for r in rigs)
+        farm_krx = farm_mhs / net_mhs * net["bps"] * 86400 * reward * ((1 - pool_fee / 100) if pool_mode else 1) if net_mhs else None
+        acc = sum(r["data"].get("accepted") or 0 for r in online)
+        rej = sum((r["data"].get("rejected") or 0) + (r["data"].get("invalid") or 0) for r in online)
+        st.markdown(cards(
+            card("RIGS ONLINE", f"{len(online)} / {len(rigs)}" if rigs else "–", "", "gauge"),
+            card("FARM HASHRATE", f'{num(farm_mhs, 3)} <span class="u">MH/s</span>' if farm_mhs else "–",
+                 T("{p} % network share", p=num(farm_mhs / net_mhs * 100, 3)) if farm_mhs and net_mhs else "", "pick"),
+            card("GPUS (FARM)", str(farm_gpus) if farm_gpus else "–", T("{n} rejected", n=rej) if acc or rej else "", "chip"),
+            card("ESTIMATE / DAY (FARM)", f'{num(farm_krx)} <span class="u">KRX</span>' if farm_krx else "–",
+                 f"≈ {SYM}{num(farm_krx * fiat_per_krx)}" if farm_krx else "", "cal",
+                 "Network share of the whole farm × blocks per second × block reward. A rough estimate.")), unsafe_allow_html=True)
+        rows = []
+        for r in rigs:
+            d = r["data"] if r["ok"] else None
+            if r["local"] and not r["ok"]:
+                s_, t_ = "bad", "Miner not running"
+            elif not r["ok"]:
+                s_, t_ = "bad", "Not answering"
+            elif d and d["total_mhs"] <= 0:
+                s_, t_ = "warn", "0 MH/s"
+            else:
+                s_, t_ = "ok", "Online"
+            age = time.time() - r["last_ok"] if r["last_ok"] else None
+            rows.append([f"{_dot[s_]} {T(t_)}", T(r["name"]) if r["local"] else r["name"],
+                         f'{d["total_mhs"]:.3f} MH/s' if d else "–", _ngpu(r) or "–",
+                         d.get("accepted") if d and d.get("accepted") is not None else "–",
+                         (d.get("rejected") or 0) + (d.get("invalid") or 0) if d and d.get("accepted") is not None else "–",
+                         (d.get("version") or "–") if d else "–",
+                         ("–" if age is None else T("{n} s ago", n=f"{age:.0f}"))])
+        st.markdown('<div style="height:12px"></div>' + panel("RIGS", (html_table(
+            ["Status", "Rig", "Hashrate", "GPUs", "Accepted", "Rejected", "Miner", "Last answer"], rows) if rows else "")
+            + (srow("ok", "Add your other rigs in the start menu under 🏭 Farm. On each rig start the miner with --api-bind 0.0.0.0:4067; "
+                          "the Sentinel then asks it every 15 s over your home network. Only inside your home network – never forward port 4067.")
+               if not farm_rigs else srow("ok", "Webhook alerts also report a rig that stops answering or drops to 0 MH/s."))),
+            unsafe_allow_html=True)
+        f_vals, f_times = recorder.farm_series(hist_secs)
+        st.markdown('<div style="height:12px"></div>' + panel("FARM HASHRATE (MH/S)", legend([("MH/s", NEON)]) + (
+            svg_chart([("MH/s", NEON, f_vals)], _nice(max(f_vals)), _xl(f_times), w=1300, h=150, nd=1) if f_vals and max(f_vals) > 0
+            else srow("ok", "Farm history builds up while the Sentinel runs (one point per minute)."))), unsafe_allow_html=True)
 
     # ---------- Tab 2: KI & Inference ----------
     with tab2:
@@ -2757,7 +3247,8 @@ def dashboard():
                  else T("KRX price unavailable – last/default value {v} USD", v=f"{price_usd:.6f}")),
             srow(state(fx_live, True), T("{c} per USD live: {v}", c=currency, v=f"{fx_rate:.4f}") if fx_live
                  else T("Exchange rate unavailable – last/default value {v}", v=f"{fx_rate:.4f}")),
-            srow(state(bool(gpu), True), T("NVIDIA GPU detected") if gpu else T("No NVIDIA GPU / pynvml not available")),
+            srow(state(bool(gpu), True), T("GPU sensors: {n} card(s) ({v})", n=len(gpus), v=", ".join(sorted({g["vendor"] for g in gpus}))) if gpu
+                 else T("No GPU sensors (NVIDIA driver, or AMD under Linux, needed)")),
             srow(state(api_wallet is not None, True), T("Wallet balance via API – {i}", i=wallet_info) if api_wallet is not None
                  else T("Wallet API failed (source now: {s}): {i}", s=T(wallet_src), i=wallet_info)),
             srow(state(nd["fresh"], True), T("Node wRPC connected ({u}) – {i}", u=NODE_WS_URL, i=nd['sub_info']) if nd["fresh"]
@@ -2858,6 +3349,15 @@ def dashboard():
                     f'<div style="height:12px"></div>{trend_panel}'
                     f'<div style="height:12px"></div>{node_panel}'
                     f'<div style="height:12px"></div>{quellen}', unsafe_allow_html=True)
+        st.markdown(f'<div class="sec">// {esc(T("HELP & SUPPORT"))}</div>', unsafe_allow_html=True)
+        _sup = st.columns([1, 2])
+        _sup[0].link_button("🐞 " + T("Report a problem on GitHub"), issue_url(findings=findings, extra={
+            "Mining mode": mode, "Miner": f"{'official' if official_miner else 'fork'} {miner_ver or '?'}",
+            "Miner API": "answers" if mapi else "off / no answer", "GPUs": f"{len(gpus)} ({', '.join(sorted({g['vendor'] for g in gpus})) or 'no sensors'})",
+            "Node wRPC": "connected" if nd["fresh"] else "not connected", "Live stream": "connected" if net["connected"] else "not connected",
+            "Farm rigs": len(farm_rigs)}))
+        _sup[1].markdown(T("The issue opens with version, system info and the diagnosis above filled in (anonymized). "
+                           "You see everything before you send it. Developer: **RaRan88** · Discord: **{name}**", name=DEV_DISCORD))
 
 
 

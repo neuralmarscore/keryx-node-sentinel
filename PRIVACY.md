@@ -34,13 +34,18 @@ These are off until you enter an address for them:
 - **Webhook alerts** (Discord, Slack): short status messages such as "miner stopped" or "GPU 87 °C".
 - **Diagnosis AI**: anonymized facts (hashrate, temperatures, peers, trends; no wallet address, no IP, no user name) go to the endpoint you choose. With a local model such as Ollama nothing leaves your computer.
 - **Ask Keryx AI**: your question goes to the gateway you enter.
+- **Farm rigs**: the miner API of each rig you enter (usually in your home network) is asked for its hashrate every 15 s. Nothing is sent to the rigs.
 
 ## Support export
 
 The support ZIP is created locally and never uploaded. Wallet addresses, IP addresses, user name and computer name are removed before it is written.
 
+## Report a problem
+
+The "Report a problem on GitHub" button only opens a link in your browser. The issue form is filled in with the Sentinel version, operating system, language, diagnosis and, after a crash, the error message – anonymized the same way as the support export. Nothing is sent until you press "Submit" on GitHub yourself, and you can edit or delete anything first. GitHub issues are public.
+
 ## Contact
 
-Questions about privacy: open an issue at https://github.com/neuralmarscore/keryx-node-sentinel/issues.
+Questions about privacy: open an issue at https://github.com/neuralmarscore/keryx-node-sentinel/issues or write to raran88 on Discord.
 
 _Last updated: 2026-12-15_
