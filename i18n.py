@@ -755,6 +755,16 @@ _E = [
      "Wie oft das offene Fenster neu zeichnet. Länger = weniger CPU-/GPU-Last auf dem Mining-PC. Verlaufsaufzeichnung und Alarme laufen im Hintergrund so oder so alle 5 s weiter.",
      "Как часто открытое окно перерисовывается. Дольше = меньше нагрузка на CPU/GPU майнинг-ПК. Запись истории и оповещения в фоне работают каждые 5 с в любом случае.",
      "打开的窗口多久重绘一次。间隔越长，挖矿电脑的 CPU/GPU 负载越低。历史记录和警报无论如何都会在后台每 5 秒运行。"),
+    ("Open on your phone", "Auf dem Handy öffnen", "Открыть на телефоне", "在手机上打开"),
+    ("Watch the dashboard from your phone, tablet or laptop in the same Wi-Fi – then you can close the window on the mining PC and it has almost no load. Scan the code or type the address:",
+     "Schau dir das Dashboard auf Handy, Tablet oder Laptop im selben WLAN an – dann kannst du das Fenster auf dem Mining-PC schließen und er hat fast keine Last. Code scannen oder Adresse eintippen:",
+     "Смотрите панель с телефона, планшета или ноутбука в той же Wi-Fi-сети – тогда окно на майнинг-ПК можно закрыть, и нагрузки почти не будет. Отсканируйте код или введите адрес:",
+     "在同一 Wi-Fi 下用手机、平板或笔记本查看仪表盘——这样可以关闭挖矿电脑上的窗口，几乎没有负载。扫描二维码或输入地址："),
+    ("Does not open? Allow the Sentinel in the Windows firewall for private networks. Everyone in your home network can open this page – only use it at home, never forward the port in your router.",
+     "Öffnet sich nicht? Erlaube den Sentinel in der Windows-Firewall für private Netzwerke. Jeder in deinem Heimnetz kann diese Seite öffnen – nur zu Hause nutzen, den Port nie im Router freigeben.",
+     "Не открывается? Разрешите Sentinel в брандмауэре Windows для частных сетей. Эту страницу может открыть любой в вашей домашней сети – используйте только дома, никогда не пробрасывайте порт в роутере.",
+     "打不开？请在 Windows 防火墙中允许 Sentinel 访问专用网络。家庭网络中的任何人都能打开此页面——仅在家中使用，切勿在路由器中转发该端口。"),
+    ("No home network found on this PC.", "Auf diesem PC wurde kein Heimnetz gefunden.", "На этом ПК не найдена домашняя сеть.", "此电脑上未找到家庭网络。"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

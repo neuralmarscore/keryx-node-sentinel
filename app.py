@@ -181,6 +181,19 @@ with st.sidebar:
     hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help=T("Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser)."))
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
+    with st.expander("📱 " + T("Open on your phone")):
+        _lan = lan_url()
+        if _lan:
+            st.caption(T("Watch the dashboard from your phone, tablet or laptop in the same Wi-Fi – then you can close the window "
+                         "on the mining PC and it has almost no load. Scan the code or type the address:"))
+            _qr = qr_svg(_lan)
+            if _qr:
+                st.markdown(f'<div style="display:flex;justify-content:center;margin:6px 0">{_qr}</div>', unsafe_allow_html=True)
+            st.code(_lan, language=None)
+            st.caption(T("Does not open? Allow the Sentinel in the Windows firewall for private networks. "
+                         "Everyone in your home network can open this page – only use it at home, never forward the port in your router."))
+        else:
+            st.caption(T("No home network found on this PC."))
     _rf = int(_st.get("refresh", REFRESH_SEK)) if str(_st.get("refresh", REFRESH_SEK)).isdigit() else REFRESH_SEK
     refresh_sek = st.select_slider(T("Refresh every (seconds)"), options=[3, 5, 10, 30, 60], value=_rf if _rf in (3, 5, 10, 30, 60) else REFRESH_SEK,
                                    help=T("How often the open window redraws. Longer = less CPU/GPU load on the mining PC. "

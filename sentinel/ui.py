@@ -605,3 +605,32 @@ def header_html(active: bool, now: datetime) -> str:
             f'<span class="d">{wd} {now:%d.%m.%Y}</span><span>{now:%H:%M}</span></div>')
 
 
+# --- open the dashboard on a phone / other device in the same network ---
+def lan_url():
+    """http://<this PC's address in the home network>:<port>, or None if there is no network."""
+    import socket
+    try:
+        port = int(st.get_option("server.port") or 8501)
+    except Exception:   # noqa: BLE001
+        port = 8501
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("10.255.255.255", 1))   # UDP "connect" sends nothing, it only picks the outgoing interface
+            ip = sk.getsockname()[0]
+    except OSError:
+        return None
+    if ip.startswith("127.") or ip == "0.0.0.0":
+        return None
+    return f"http://{ip}:{port}"
+
+
+def qr_svg(text: str) -> str:
+    """QR code as inline SVG (green on dark, like the dashboard). Empty if the optional segno package is missing."""
+    try:
+        import segno
+    except ImportError:
+        return ""
+    import io
+    buf = io.BytesIO()
+    segno.make(text, error="m").save(buf, kind="svg", scale=6, border=2, dark="#3dff5f", light="#02140a", xmldecl=False, svgns=True)
+    return buf.getvalue().decode("utf-8")
