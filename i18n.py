@@ -746,6 +746,11 @@ _E = [
     ("Node wRPC unavailable ({u}): {e}", "Node-wRPC nicht verfügbar ({u}): {e}", "wRPC ноды недоступен ({u}): {e}", "节点 wRPC 不可用（{u}）：{e}"),
     ("No own node – network data comes from the keryx-labs.com live stream", "Kein eigener Node – Netzwerkdaten kommen aus dem Live-Stream von keryx-labs.com",
      "Нет своей ноды – данные сети берутся из live-потока keryx-labs.com", "未使用自己的节点——网络数据来自 keryx-labs.com 实时流"),
+    ("Power saving look (less GPU load)", "Sparmodus-Optik (weniger GPU-Last)", "Экономный вид (меньше нагрузка на GPU)", "省电外观（降低 GPU 负载）"),
+    ("Stops the moving logo and globe and switches off the glow around the windows. Without this the animations already pause by themselves after 20 s without mouse or keyboard.",
+     "Stoppt das bewegte Logo und den Globus und schaltet das Leuchten um die Fenster ab. Auch ohne diesen Haken pausieren die Animationen von selbst nach 20 s ohne Maus oder Tastatur.",
+     "Останавливает анимацию логотипа и глобуса и отключает свечение вокруг окон. Даже без этой галочки анимация сама замирает через 20 с без мыши и клавиатуры.",
+     "停止动态徽标和地球动画，并关闭窗口周围的发光效果。即使不勾选，在 20 秒无鼠标或键盘操作后动画也会自动暂停。"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

@@ -96,6 +96,10 @@ with st.sidebar:
             st.warning(T("The address must start with ws:// (or wss://)."))
             node_ws = NODE_WS_URL
     own_node = not no_node
+    still = st.checkbox("🎞 " + T("Power saving look (less GPU load)"), value=bool(_st.get("still", False)),
+                        help=T("Stops the moving logo and globe and switches off the glow around the windows. Without this the animations already pause by themselves after 20 s without mouse or keyboard."))
+    if still:
+        st.markdown("<style>.alogo, .alogo *, .aglobe * { animation:none !important; } .pw, .cw { filter:none !important; }</style>", unsafe_allow_html=True)
     with st.expander("⛏ " + T("Advanced: miner API (optional)")):
         st.caption(T("Start the miner with --api-bind 127.0.0.1:4067 to get live hashrate per GPU. "
                      "If the API does not answer, the values come from the log as before."))
@@ -173,7 +177,7 @@ with st.sidebar:
                ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
                ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, currency=currency,
                webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price,
-               farm_rigs=farm_text, farm_local=farm_local, no_node=no_node, node_ws=node_ws)
+               farm_rigs=farm_text, farm_local=farm_local, no_node=no_node, node_ws=node_ws, still=still)
     hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help=T("Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser)."))
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]

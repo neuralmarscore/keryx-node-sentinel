@@ -56,7 +56,7 @@ header[data-testid="stHeader"] { background:transparent; }
 .hdrp > .in { padding:5px 20px 5px 16px; }
 .hdr .brand { display:flex; align-items:center; gap:16px; min-width:0; }
 /* animated logo and globe */
-.hdr svg.logo.alogo { height:64px; overflow:visible; animation:ks-glow 3.2s ease-in-out infinite; }
+.hdr svg.logo.alogo { height:64px; overflow:visible; filter:drop-shadow(0 0 9px rgba(61,255,95,.75)); }
 .alogo .ks-sweep { animation:ks-sweep 4.5s linear infinite; filter:drop-shadow(0 0 3px #b6ffc4); }
 .alogo .ks-scan { animation:ks-scan 3.6s ease-in-out infinite; }
 @keyframes ks-glow { 0%,100% { filter:drop-shadow(0 0 6px rgba(61,255,95,.55)); } 50% { filter:drop-shadow(0 0 14px rgba(61,255,95,.95)); } }
@@ -65,11 +65,13 @@ header[data-testid="stHeader"] { background:transparent; }
 .brandp > .in { position:relative; overflow:hidden; }
 .brandp .aglobe { position:absolute; left:10px; bottom:0; height:92%; width:auto; filter:drop-shadow(0 0 6px rgba(61,255,95,.55)); }
 .aglobe .gm { transform-box:fill-box; transform-origin:center; animation:ks-mer 12s linear infinite; }
-.aglobe .gn { animation:ks-node 7s ease-in-out infinite alternate; filter:drop-shadow(0 0 4px #b6ffc4); }
+.aglobe .gn { animation:ks-node 7s ease-in-out infinite alternate; }
 @keyframes ks-mer { 0% { transform:scaleX(0); } 12.5% { transform:scaleX(.383); } 25% { transform:scaleX(.707); } 37.5% { transform:scaleX(.924); }
   50% { transform:scaleX(1); } 62.5% { transform:scaleX(.924); } 75% { transform:scaleX(.707); } 87.5% { transform:scaleX(.383); } 100% { transform:scaleX(0); } }
 @keyframes ks-node { from { transform:translateX(calc(-1 * var(--rx))); } to { transform:translateX(var(--rx)); } }
 @media (prefers-reduced-motion: reduce) { .alogo, .alogo *, .aglobe * { animation:none !important; } }
+/* GPU saving: decorative animations pause while nobody uses the dashboard (html.ks-idle, set by the start script) */
+html.ks-idle .alogo, html.ks-idle .alogo *, html.ks-idle .aglobe * { animation-play-state:paused !important; }
 .hdr img.logo, .hdr svg.logo { height:58px; width:auto; flex:none; filter:drop-shadow(0 0 8px rgba(61,255,95,.6)); }
 .hdr h1 { margin:0; padding:0; font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(22px, 3vw, 42px); letter-spacing:.05em; line-height:1.05; color:var(--neon); text-shadow:0 0 14px rgba(61,255,95,.65); }
 .hdr .subt { margin-top:6px; font-weight:600; font-size:clamp(11px, 1.2vw, 16px); letter-spacing:.34em; color:#d3ecd9; }
@@ -105,7 +107,7 @@ header[data-testid="stHeader"] { background:transparent; }
 .stTabs [role="tab"]::before { filter:drop-shadow(0 0 4px rgba(61,255,95,.6)); }
 /* KERYX globe box: docked in the bottom-right desktop corner, just above the taskbar, on every tab */
 .brandrow { position:fixed; right:16px; bottom:72px; z-index:50; width:min(460px, calc(100vw - 32px)); pointer-events:none; }
-.brandrow > .pw { width:100%; }
+.brandrow > .pw { width:100%; filter:none; }
 .brandrow .panel { margin:0; background:rgba(2,16,7,.92); box-shadow:0 0 22px rgba(61,255,95,.18), 0 10px 30px rgba(0,0,0,.6); }
 .foot.f2 { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); }
 .card .cbody { min-width:0; }
@@ -274,6 +276,15 @@ _START_JS = r"""
   d.documentElement.classList.add('notranslate');
   if (!d.querySelector('meta[name="google"][content="notranslate"]')) {
     const m = d.createElement('meta'); m.name = 'google'; m.content = 'notranslate'; d.head.appendChild(m);
+  }
+  if (!window.__ksIdle) {   // pause decorative animations after 20 s without mouse/keyboard, or while the window is hidden
+    window.__ksIdle = 1;
+    const root = d.documentElement; let t = 0;
+    const idle = () => root.classList.add('ks-idle');
+    const wake = () => { root.classList.remove('ks-idle'); clearTimeout(t); t = setTimeout(idle, 20000); };
+    ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => d.addEventListener(ev, wake, { passive: true, capture: true }));
+    d.addEventListener('visibilitychange', () => (d.hidden ? idle() : wake()));
+    wake();
   }
   if (d.getElementById('ks-start')) return;
   const b = d.createElement('button');
