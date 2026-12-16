@@ -5,11 +5,9 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 
 ![Keryx Node Sentinel](docs/screenshot.png)
 
-<details><summary>Starts like a PC: KERYX NODE OS boot, lock screen and sign-in</summary>
+**Starts like a PC:** KERYX NODE OS boot, lock screen, automatic sign-in – then your desktop.
 
-![KERYX NODE OS sign-in](docs/node-os.png)
-
-</details>
+![KERYX NODE OS start-up](docs/node-os.gif)
 
 📖 **[Wiki / user guide](docs/wiki/Home.md)** – installation, first start, every tab explained, farm setup, Discord alerts, FAQ · **[Deutsch](docs/wiki/de/Home.md)**
 
