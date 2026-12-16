@@ -45,6 +45,8 @@ def find_app_browser():
 
 
 def open_window():
+    if os.environ.pop("KERYX_UPDATED", "") == "1":   # restarted by the one-click update: the open window reloads itself
+        return
     for _ in range(120):
         try:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))

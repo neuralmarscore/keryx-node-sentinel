@@ -489,7 +489,9 @@ def latest_release(repo: str):
         with urllib.request.urlopen(req, timeout=6) as r:
             d = json.loads(r.read().decode())
         if isinstance(d, dict) and d.get("tag_name"):
-            result = {"tag": d["tag_name"], "url": d.get("html_url", "")}
+            result = {"tag": d["tag_name"], "url": d.get("html_url", ""),
+                      "assets": [{"name": a.get("name", ""), "url": a.get("browser_download_url", ""), "digest": a.get("digest") or ""}
+                                 for a in d.get("assets") or [] if isinstance(a, dict)]}
     except urllib.error.HTTPError as e:
         if e.code == 404:           # repo exists but has no (published, non-draft) release
             result = {"tag": None, "url": ""}

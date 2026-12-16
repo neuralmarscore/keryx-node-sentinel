@@ -30,9 +30,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KeryxNodeSentinel-${{ runner.os }}
-          path: KeryxNodeSentinel-*.zip
+          path: KeryxNodeSentinel-*.zip*
       - name: Attach to the release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: KeryxNodeSentinel-*.zip
+          files: KeryxNodeSentinel-*.zip*

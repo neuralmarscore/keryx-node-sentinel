@@ -717,6 +717,19 @@ _E = [
     ("Password", "Passwort", "Пароль", "密码"),
     ("Sign in", "Anmelden", "Войти", "登录"),
     ("Welcome", "Willkommen", "Добро пожаловать", "欢迎"),
+    ("Update now to {tag}", "Jetzt aktualisieren auf {tag}", "Обновить сейчас до {tag}", "立即更新到 {tag}"),
+    ("Downloads the new version from GitHub, checks it, replaces the program and restarts it. Settings and history stay.",
+     "Lädt die neue Version von GitHub, prüft sie, ersetzt das Programm und startet es neu. Einstellungen und Verlauf bleiben erhalten.",
+     "Загружает новую версию с GitHub, проверяет её, заменяет программу и перезапускает. Настройки и история сохраняются.",
+     "从 GitHub 下载新版本，校验后替换程序并重新启动。设置和历史记录会保留。"),
+    ("Downloading update {tag} … {pct} %", "Lade Update {tag} … {pct} %", "Загрузка обновления {tag} … {pct} %", "正在下载更新 {tag} … {pct} %"),
+    ("Checking and unpacking update {tag} …", "Prüfe und entpacke Update {tag} …", "Проверка и распаковка обновления {tag} …", "正在校验并解压更新 {tag} …"),
+    ("Update {tag} is ready. The Sentinel restarts now – this window reloads by itself in a few seconds.",
+     "Update {tag} ist bereit. Der Sentinel startet jetzt neu – dieses Fenster lädt sich in ein paar Sekunden von selbst neu.",
+     "Обновление {tag} готово. Sentinel перезапускается – это окно обновится само через несколько секунд.",
+     "更新 {tag} 已就绪。Sentinel 正在重启——此窗口将在几秒钟后自动刷新。"),
+    ("Update failed, your current version keeps running: {err}", "Update fehlgeschlagen, deine bisherige Version läuft weiter: {err}",
+     "Обновление не удалось, текущая версия продолжает работать: {err}", "更新失败，当前版本继续运行：{err}"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

@@ -25,6 +25,9 @@ from sentinel.assist import *  # noqa: F401,F403
 import sentinel.core as core  # noqa: E402
 from sentinel.core import _default_lang, _OFF  # noqa: E402
 from sentinel.ui import _nice_int  # noqa: E402
+import sentinel.updater as updater  # noqa: E402
+
+updater.cleanup_leftovers()
 
 set_lang(st.session_state.get("lang") or load_state().get("lang") or _default_lang())   # so the start-up screen is in the right language
 inject_page_assets()
@@ -482,6 +485,28 @@ def _dashboard():
             esc(T("{name}: local v{local} → new {new}", name=r["name"], local=r["local"], new=r["rel"]["tag"])) + " "
             f'<a href="{esc(r["rel"]["url"])}" target="_blank" rel="noopener">{esc(T("Open release"))}</a>' for r in news)
         st.markdown(f'<div class="update"><h4>// {esc(T("UPDATE AVAILABLE"))}</h4>{lines}</div>', unsafe_allow_html=True)
+        _own = next((r for r in news if r["name"] == "Sentinel"), None)
+        if _own and updater.can_self_update() and updater.status()["state"] in ("idle", "error"):
+            if st.button("⬇ " + T("Update now to {tag}", tag=_own["rel"]["tag"]), key="self_update", type="primary",
+                         help=T("Downloads the new version from GitHub, checks it, replaces the program and restarts it. "
+                                "Settings and history stay.")):
+                updater.start_update(_own["rel"]["tag"], _own["rel"].get("assets") or [])
+    _up = updater.status()
+    if _up["state"] == "downloading":
+        st.info("⬇ " + T("Downloading update {tag} … {pct} %", tag=_up["tag"], pct=_up["pct"]))
+    elif _up["state"] == "unpacking":
+        st.info("📦 " + T("Checking and unpacking update {tag} …", tag=_up["tag"]))
+    elif _up["state"] == "restarting":
+        st.success("🔄 " + T("Update {tag} is ready. The Sentinel restarts now – this window reloads by itself in a few seconds.", tag=_up["tag"]))
+        try:
+            st.html("<script>(function(){if(window.__ksReload)return;window.__ksReload=1;var down=false;"
+                    "var t=setInterval(function(){fetch('/_stcore/health',{cache:'no-store'}).then(function(r){"
+                    "if(r.ok&&down){clearInterval(t);location.reload();}}).catch(function(){down=true;});},1500);})();</script>",
+                    unsafe_allow_javascript=True)
+        except TypeError:   # older Streamlit: reload the window by hand
+            pass
+    elif _up["state"] == "error":
+        st.error("⚠ " + T("Update failed, your current version keeps running: {err}", err=_up["error"]))
     if alerts:
         st.markdown(f'<div class="alert"><h4>// {esc(T("WARNING"))}</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
                     unsafe_allow_html=True)

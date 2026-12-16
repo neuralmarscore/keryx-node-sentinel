@@ -72,4 +72,10 @@ if os.path.exists(os.path.join(HERE, "LICENSE")):   # MIT requires the notice to
 ai_script = "setup-ai.bat" if system == "windows" else "setup-ai.sh"
 shutil.copy(os.path.join(HERE, ai_script), out)
 archive = shutil.make_archive(os.path.join(HERE, f"KeryxNodeSentinel-{system}"), "zip", os.path.join(HERE, "dist"), "KeryxNodeSentinel")
-print("Built:", archive)
+# checksum next to the zip: the one-click update in the dashboard only installs a download that matches it
+import hashlib  # noqa: E402
+with open(archive, "rb") as f:
+    digest = hashlib.sha256(f.read()).hexdigest()
+with open(archive + ".sha256", "w", encoding="utf-8") as f:
+    f.write(f"{digest}  {os.path.basename(archive)}\n")
+print("Built:", archive, digest)
