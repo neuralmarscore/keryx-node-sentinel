@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for miner and Sentinel updates every 6 hours
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=6h
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

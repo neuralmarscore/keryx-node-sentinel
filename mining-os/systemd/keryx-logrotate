@@ -1,0 +1,9 @@
+/var/lib/keryx/logs/*.log {
+    daily
+    rotate 5
+    maxsize 200M
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

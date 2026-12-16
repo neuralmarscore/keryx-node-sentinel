@@ -1,0 +1,8 @@
+[Unit]
+Description=Keryx Mining OS update check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/keryx/bin/keryx-update auto

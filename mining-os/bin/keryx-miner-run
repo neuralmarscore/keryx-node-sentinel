@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Started by keryx-miner.service: builds the miner command line from /etc/keryx/rig.json and the miner profile."""
+import os
+import socket
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import keryxos as k  # noqa: E402
+
+
+def main():
+    prof = k.load_json(k.LOCAL_PROFILE)          # local copy only: the miner must start even without internet
+    rig = k.rig()
+    if not prof.get("miner") or not rig.get("wallet"):
+        print("keryx-miner-run: not set up yet, run: sudo keryx-setup", file=sys.stderr)
+        return 78                                  # EX_CONFIG: systemd will not hammer restarts (see unit)
+    m = prof["miner"]
+    cur = os.path.join(k.MINER_DIR, "current")
+    start = os.path.join(cur, m["start"])
+    if not os.path.isfile(start):
+        print("keryx-miner-run: no miner installed, run: sudo keryx-update install", file=sys.stderr)
+        return 78
+    server = rig.get("server") or (m["pool_default"] if rig.get("mode") == "pool" else m["solo_default"])
+    fill = {"wallet": rig["wallet"], "worker": rig.get("worker") or socket.gethostname(), "server": server,
+            "tier": rig.get("tier") or "auto", "models": k.MODELS}
+    args = [a.format(**fill) for a in m["args"]]
+    if rig.get("mode") == "solo":                  # solo: rewards go to the plain address, no worker suffix
+        args = [a if a != f"{fill['wallet']}.{fill['worker']}" else fill["wallet"] for a in args]
+    if rig.get("devices"):
+        args += ["--cuda-device", str(rig["devices"])]
+    args += [a for a in str(rig.get("extra_args") or "").split() if a]
+    os.makedirs(k.MODELS, exist_ok=True)
+    print(f"[keryx-os] starting miner {k.state().get('miner_version', '?')}: {os.path.basename(start)} {' '.join(args)}", flush=True)
+    os.chdir(cur)
+    os.execv(start, [start, *args])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

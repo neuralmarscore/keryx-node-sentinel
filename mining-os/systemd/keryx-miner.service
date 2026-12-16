@@ -1,0 +1,26 @@
+[Unit]
+Description=Keryx miner (Keryx Mining OS)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=keryx
+Group=keryx
+SupplementaryGroups=video render
+ExecStart=/opt/keryx/bin/keryx-miner-run
+StandardOutput=append:/var/lib/keryx/logs/keryx-miner.log
+StandardError=inherit
+# the miner shuts down cleanly on SIGINT; never kill -9 it
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=15
+RestartPreventExitStatus=78
+Environment=CUDA_DEVICE_ORDER=PCI_BUS_ID
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

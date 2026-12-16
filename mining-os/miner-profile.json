@@ -1,0 +1,24 @@
+{
+  "profile_version": 1,
+  "_comment": "Everything the rig needs to know about the miner. Change this file when the miner changes; rigs pick it up on the next update check.",
+  "miner": {
+    "repo": "ocminer/keryx-miner-supr",
+    "asset": "keryx-miner-supr-{line}-{version}-linux-x86_64.tar.gz",
+    "checksums_asset": "SHA256SUMS-{line}.txt",
+    "folder": "keryx-miner-supr-{line}",
+    "start": "run.sh",
+    "legacy_below_compute": 7.5,
+    "min_driver": 570,
+    "args": ["-a", "{wallet}.{worker}", "-s", "{server}", "--tier", "{tier}",
+             "--model-dir", "{models}", "--api-bind", "127.0.0.1:4067", "--no-tui"],
+    "pool_default": "stratum+tcp://krx.suprnova.cc:4401",
+    "solo_default": "grpc://127.0.0.1:22110",
+    "api": "http://127.0.0.1:4067/stats",
+    "healthy_after_seconds": 90,
+    "stop_signal": "SIGINT"
+  },
+  "sentinel": {
+    "repo": "neuralmarscore/keryx-node-sentinel",
+    "port": 8501
+  }
+}

@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""keryx-setup: the setup wizard. Asks for wallet, mining mode, node and GPUs and writes /etc/keryx/rig.json.
+Run again any time to change the settings:  sudo keryx-setup"""
+import os
+import re
+import socket
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import keryxos as k  # noqa: E402
+
+G, D, B, R = "\033[92m", "\033[2m", "\033[1m", "\033[0m"
+ADDR_RE = re.compile(r"^keryx:[a-z0-9]{40,90}$")
+
+
+def ask(q, default="", check=None, hint=""):
+    while True:
+        shown = f" [{default}]" if default else ""
+        if hint:
+            print(f"  {D}{hint}{R}")
+        try:
+            v = input(f"{G}?{R} {q}{shown}: ").strip()
+        except EOFError:
+            print("\nno more input, setup cancelled")
+            raise SystemExit(1)
+        v = v or default
+        if check is None or check(v):
+            return v
+        print("  That does not look right, please try again.")
+
+
+def choose(q, options, default=1):
+    print(f"{G}?{R} {q}")
+    for i, (_, label) in enumerate(options, 1):
+        print(f"  {i}) {label}")
+    n = ask("Choice", str(default), lambda v: v.isdigit() and 1 <= int(v) <= len(options))
+    return options[int(n) - 1][0]
+
+
+def port_open(host, port):
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def main():
+    if os.geteuid() != 0 and not k.ROOT:
+        print("please run with sudo:  sudo keryx-setup")
+        return 1
+    old = k.rig()
+    prof = k.load_json(k.LOCAL_PROFILE) or k.profile()
+    print(f"\n{B}{G}KERYX MINING OS{R} {D}· setup · powered by Node Sentinel{R}\n")
+
+    # 1 GPUs
+    gp = k.gpus()
+    if gp:
+        print(f"{B}GPUs found{R}")
+        for i, (name, cap, drv) in enumerate(gp):
+            print(f"  GPU {i}: {name}  (compute {cap}, driver {drv})")
+        line = "legacy" if min(c for _, c, _ in gp) < float(prof.get("miner", {}).get("legacy_below_compute", 7.5)) else "modern"
+        print(f"  -> miner build: {G}{line}{R}\n")
+    else:
+        print("No NVIDIA GPU found (nvidia-smi missing or no driver). The miner needs one.\n")
+
+    # 2 wallet
+    print(f"{B}Wallet{R}")
+    wallet = ask("Your Keryx wallet address", old.get("wallet", ""), lambda v: bool(ADDR_RE.match(v)),
+                 "Only the public address (keryx:...). Never enter a seed phrase or private key.")
+    worker = ask("Rig name", old.get("worker") or socket.gethostname(), lambda v: bool(re.match(r"^[A-Za-z0-9_-]{1,32}$", v)))
+    if "rock" in worker.lower():
+        print(f"  {G}🤘 rock'n'roll rig detected. Let there be hash!{R}")
+
+    # 3 mode and node
+    print(f"\n{B}Mining mode and node{R}")
+    local_node = port_open("127.0.0.1", 22110)
+    mode = choose("How do you want to mine?", [
+        ("pool", "Pool, no node needed (easiest)"),
+        ("solo-net", "Solo, with a Keryx node somewhere in my home network (e.g. a mini PC)"),
+        ("solo-local", "Solo, with a node on this rig" + (" (found one running)" if local_node else " (must already be installed)")),
+    ], {"pool": 1, "solo": 2}.get(old.get("mode"), 1))
+    m = prof.get("miner", {})
+    cfg = {"wallet": wallet, "worker": worker}
+    if mode == "pool":
+        cfg.update(mode="pool", server=ask("Pool URL", old.get("server") if old.get("mode") == "pool" else m.get("pool_default", ""),
+                                           lambda v: v.startswith(("stratum+tcp://", "stratum+ssl://"))), node_ws="")
+    else:
+        if mode == "solo-net":
+            ip = ask("IP address of the node", (old.get("node_host") or ""), lambda v: bool(re.match(r"^[A-Za-z0-9.-]+$", v)))
+        else:
+            ip = "127.0.0.1"
+            if not local_node:
+                print("  No node answers on 127.0.0.1:22110 yet. The miner will keep retrying until it is up.")
+        if port_open(ip, 22110):
+            print(f"  {G}✓{R} node found at {ip}:22110")
+        else:
+            print(f"  ! no answer from {ip}:22110 right now (is the node running and reachable?)")
+        cfg.update(mode="solo", node_host=ip, server=f"grpc://{ip}:22110", node_ws=f"ws://{ip}:24110")
+
+    # 4 tier and extras
+    print(f"\n{B}AI model tier{R}")
+    cfg["tier"] = choose("Which model size?", [
+        ("auto", "auto: each GPU gets the biggest model it can hold (recommended)"),
+        ("very-light", "very-light (needs ~7 GB VRAM)"), ("light", "light (~11 GB)"),
+        ("default", "default (~15 GB)"), ("high", "high (~22 GB)"), ("very-high", "very-high (~28 GB)"),
+    ], 1)
+    cfg["extra_args"] = ask("Extra miner arguments (optional)", old.get("extra_args", ""))
+    cfg["auto_update"] = ask("Install miner updates automatically? (y/n)", "y" if old.get("auto_update", True) else "n",
+                             lambda v: v.lower() in ("y", "n", "yes", "no")).lower().startswith("y")
+    if old.get("line"):
+        cfg["line"] = old["line"]
+
+    k.save_json(k.RIG_FILE, cfg, mode=0o640)
+    _sentinel_defaults(cfg)
+    print(f"\n{G}✓{R} saved to {k.RIG_FILE}")
+    return 0
+
+
+def _sentinel_defaults(cfg):
+    """First start of Sentinel: wallet and node already filled in. Later changes in Sentinel itself are kept."""
+    path = os.path.join(k.VAR, "sentinel", "sentinel_state.json")
+    st = k.load_json(path)
+    st.update(address=cfg["wallet"], mode="Pool" if cfg["mode"] == "pool" else "Solo", miner_build="fork",
+              miner_api="http://127.0.0.1:4067/mmpos", no_node=cfg["mode"] == "pool")
+    if cfg.get("node_ws"):
+        st["node_ws"] = cfg["node_ws"]
+    k.save_json(path, st)
+    if not k.ROOT:
+        subprocess.run(["chown", "-R", "keryx:keryx", os.path.dirname(path)], check=False)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\ncancelled, nothing changed")
+        sys.exit(1)
