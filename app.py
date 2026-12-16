@@ -181,7 +181,11 @@ with st.sidebar:
     hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help=T("Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser)."))
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
-    st.caption(T("Refreshes every {n} s", n=REFRESH_SEK))
+    _rf = int(_st.get("refresh", REFRESH_SEK)) if str(_st.get("refresh", REFRESH_SEK)).isdigit() else REFRESH_SEK
+    refresh_sek = st.select_slider(T("Refresh every (seconds)"), options=[3, 5, 10, 30, 60], value=_rf if _rf in (3, 5, 10, 30, 60) else REFRESH_SEK,
+                                   help=T("How often the open window redraws. Longer = less CPU/GPU load on the mining PC. "
+                                          "History recording and alerts keep running every 5 s in the background either way."))
+    save_state(refresh=refresh_sek)
 
 SYM_PLAIN = CURRENCIES[currency]                  # for plain text / tables
 SYM = SYM_PLAIN.replace("$", "&#36;")             # for HTML cards (a bare $ would trigger LaTeX)
@@ -369,7 +373,6 @@ def _egg_command():
         st.session_state["diag_q"] = ""
 
 
-@st.fragment(run_every=REFRESH_SEK)
 def dashboard():
     """Draws the live dashboard. If anything breaks, the user gets a one-click GitHub issue with the error filled in."""
     try:
@@ -1166,4 +1169,4 @@ if not load_state().get("privacy_ack"):   # one-time privacy notice on the first
             save_state(privacy_ack=True)
             st.rerun()
 
-dashboard()
+st.fragment(run_every=refresh_sek)(dashboard)()   # interval from the start menu

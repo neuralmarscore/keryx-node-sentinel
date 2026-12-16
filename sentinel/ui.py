@@ -531,8 +531,11 @@ def svg_chart(series, ymax: float, xlabels, yticks: int = 4, w: int = 640, h: in
         pts = " ".join(
             f"{pl + iw * i / (n - 1):.1f},{pt + ih - (min(max(v, ymin), ymax) - ymin) / (ymax - ymin) * ih:.1f}"
             for i, v in enumerate(vals))
+        # glow = a wide, faint line underneath (a drop-shadow filter here had to be re-rendered on every refresh)
+        out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="7" stroke-opacity=".18" '
+                   f'stroke-linejoin="round" stroke-linecap="round"/>')
         out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.2" '
-                   f'stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 3px {color})"/>')
+                   f'stroke-linejoin="round" stroke-linecap="round"/>')
     for frac, text in xlabels:
         anchor = "start" if frac <= 0.02 else ("end" if frac >= 0.98 else "middle")
         out.append(f'<text x="{pl + iw * frac:.1f}" y="{h - 8}" text-anchor="{anchor}">{esc(text)}</text>')

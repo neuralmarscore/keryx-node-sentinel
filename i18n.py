@@ -24,7 +24,6 @@ _E = [
     ("OpenAI-compatible", "OpenAI-kompatibel", "Совместимый с OpenAI", "OpenAI 兼容"),
     ("Custom JSON", "Eigenes JSON", "Свой JSON", "自定义 JSON"),
     ("History (charts)", "Verlauf (Diagramme)", "История (графики)", "历史（图表）"),
-    ("Refreshes every {n} s", "Aktualisiert alle {n} s", "Обновление каждые {n} с", "每 {n} 秒刷新"),
     ("Everything else runs locally. Switch off what you do not want; details in PRIVACY.md.",
      "Alles andere läuft lokal. Schalte ab, was du nicht willst; Details in PRIVACY.md.",
      "Всё остальное работает локально. Отключите то, что вам не нужно; подробности в PRIVACY.md.",
@@ -751,6 +750,11 @@ _E = [
      "Stoppt das bewegte Logo und den Globus und schaltet das Leuchten um die Fenster ab. Auch ohne diesen Haken pausieren die Animationen von selbst nach 20 s ohne Maus oder Tastatur.",
      "Останавливает анимацию логотипа и глобуса и отключает свечение вокруг окон. Даже без этой галочки анимация сама замирает через 20 с без мыши и клавиатуры.",
      "停止动态徽标和地球动画，并关闭窗口周围的发光效果。即使不勾选，在 20 秒无鼠标或键盘操作后动画也会自动暂停。"),
+    ("Refresh every (seconds)", "Aktualisieren alle (Sekunden)", "Обновлять каждые (секунд)", "刷新间隔（秒）"),
+    ("How often the open window redraws. Longer = less CPU/GPU load on the mining PC. History recording and alerts keep running every 5 s in the background either way.",
+     "Wie oft das offene Fenster neu zeichnet. Länger = weniger CPU-/GPU-Last auf dem Mining-PC. Verlaufsaufzeichnung und Alarme laufen im Hintergrund so oder so alle 5 s weiter.",
+     "Как часто открытое окно перерисовывается. Дольше = меньше нагрузка на CPU/GPU майнинг-ПК. Запись истории и оповещения в фоне работают каждые 5 с в любом случае.",
+     "打开的窗口多久重绘一次。间隔越长，挖矿电脑的 CPU/GPU 负载越低。历史记录和警报无论如何都会在后台每 5 秒运行。"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

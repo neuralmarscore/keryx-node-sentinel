@@ -63,7 +63,7 @@ BALANCE_UNIT = os.getenv("KERYX_BALANCE_UNIT", "auto").lower()
 
 DEFAULT_GOAL = 2_000_000
 DEFAULT_REWARD = 2.2283
-REFRESH_SEK = 3
+REFRESH_SEK = 5   # default redraw interval of the open window; changeable in the start menu
 LOG_TAIL_BYTES = 120 * 1024
 FALLBACK_KRX_USD = 0.00041
 FALLBACK_FX = {"USD": 1.0, "EUR": 0.94, "GBP": 0.79}  # units of currency per 1 USD (only used if the live rate is unavailable)
