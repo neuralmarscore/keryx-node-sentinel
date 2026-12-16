@@ -5,6 +5,12 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 
 ![Keryx Node Sentinel](docs/screenshot.png)
 
+<details><summary>Starts like a PC: KERYX NODE OS boot, lock screen and sign-in</summary>
+
+![KERYX NODE OS sign-in](docs/node-os.png)
+
+</details>
+
 📖 **[Wiki / user guide](docs/wiki/Home.md)** – installation, first start, every tab explained, farm setup, Discord alerts, FAQ · **[Deutsch](docs/wiki/de/Home.md)**
 
 ## Why this tool
@@ -30,6 +36,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
 - **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
 - **One-click update (standalone program):** when a new Sentinel release is out, the update banner gets an "Update now" button. It downloads the zip for your system from the GitHub release, checks its SHA-256 checksum (a download that does not match is deleted and nothing changes), replaces the program files and restarts – your settings and history stay. Running from source? Use `git pull` as before
+- **Start-up like a PC:** a KERYX NODE OS boot screen, a lock screen with clock and date and an automatic sign-in lead to the desktop – once per start, click or press any key to skip
 - **Desktop look:** tabs live in a taskbar at the bottom with a clock tray, the settings open as a start menu from the start button, panels have window title bars, and the dashboard runs in its own window
 - **Trends & projection:** from your recorded history the Sentinel computes the hashrate and GPU-temperature trend over 24 h and projects your earnings from the *measured* wallet change (per day, 30 days, time to your goal). Trends feed the diagnosis too ("hashrate sinking", "temperature creeping up"). No AI involved, just statistics
 - **Charts:** hashrate and power draw over the selected range (15 min – 24 h) and a 7-day wallet balance curve, all from the local history
