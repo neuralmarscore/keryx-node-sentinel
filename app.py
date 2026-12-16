@@ -26,6 +26,7 @@ import sentinel.core as core  # noqa: E402
 from sentinel.core import _default_lang, _OFF  # noqa: E402
 from sentinel.ui import _nice_int  # noqa: E402
 
+set_lang(st.session_state.get("lang") or load_state().get("lang") or _default_lang())   # so the start-up screen is in the right language
 inject_page_assets()
 
 

@@ -712,11 +712,11 @@ _E = [
      "keryx-labs.com не сообщает о майнинге на этом адресе пула за последние 24 ч, или запрос отключён.",
      "keryx-labs.com 报告该矿池地址最近 24 小时没有挖矿，或查询已关闭。"),
     ("Click to skip", "Klicken zum Überspringen", "Нажмите, чтобы пропустить", "点击跳过"),
-    ("Starting Keryx Node Sentinel …", "Keryx Node Sentinel startet …", "Запуск Keryx Node Sentinel …", "正在启动 Keryx Node Sentinel …"),
-    ("Connecting to the Keryx node …", "Verbinde mit dem Keryx-Node …", "Подключение к узлу Keryx …", "正在连接 Keryx 节点 …"),
-    ("Reading GPU sensors …", "Lese GPU-Sensoren …", "Чтение датчиков GPU …", "正在读取 GPU 传感器 …"),
-    ("Loading miner statistics …", "Lade Miner-Statistik …", "Загрузка статистики майнера …", "正在加载矿工统计 …"),
-    ("Desktop ready", "Desktop bereit", "Рабочий стол готов", "桌面已就绪"),
+    ("Node online", "Node online", "Узел в сети", "节点在线"),
+    ("User name", "Benutzername", "Имя пользователя", "用户名"),
+    ("Password", "Passwort", "Пароль", "密码"),
+    ("Sign in", "Anmelden", "Войти", "登录"),
+    ("Welcome", "Willkommen", "Добро пожаловать", "欢迎"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

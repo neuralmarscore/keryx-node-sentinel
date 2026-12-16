@@ -1,6 +1,7 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """Look and building blocks: CSS, start-menu script, cards, panels, tables, charts, header."""
 from sentinel.core import *  # noqa: F401,F403
+import sentinel.core as core
 
 
 # --- 7. DESIGN (CSS) ---
@@ -208,23 +209,58 @@ body:has([data-testid="stSidebar"][data-collapsed="false"]) #ks-start { backgrou
 @media (max-width:1300px) { .stTabs [role="tab"]:not([aria-selected="true"]) p { display:none; } }
 @media (max-width:820px) { .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { padding:0 10px 0 10px; } .stTabs [role="tablist"]::before, .tray { display:none; } .stTabs [role="tab"] p { font-size:13px; } }
 
-/* ---- Boot screen: shown once per browser session, like a PC starting up ---- */
-#ks-boot { position:fixed; inset:0; z-index:100000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
-  background:radial-gradient(ellipse at 50% 45%, #06301a 0%, #010a04 60%, #000 100%); color:#8cf0a1; font-family:'Rajdhani', sans-serif;
-  transition:opacity .6s ease; cursor:pointer; }
+/* ---- Start-up like a PC: boot (KERYX NODE OS) -> lock screen -> sign-in -> desktop. Once per browser session ---- */
+#ks-boot { position:fixed; inset:0; z-index:100000; overflow:hidden; cursor:pointer; color:#eafff0; font-family:'Rajdhani', sans-serif;
+  background:#000; transition:opacity .7s ease, background .9s ease; }
+#ks-boot::before { content:""; position:absolute; inset:-40px; opacity:0; transition:opacity 1s ease; filter:blur(18px);
+  background:radial-gradient(ellipse at 70% 80%, rgba(61,255,95,.35), transparent 55%), radial-gradient(ellipse at 20% 20%, rgba(45,182,255,.18), transparent 50%),
+  linear-gradient(160deg, #04260f, #010a04 60%, #021a0b); }
+#ks-boot.wall::before { opacity:1; }
 #ks-boot.out { opacity:0; pointer-events:none; }
-#ks-boot svg { width:120px; height:auto; overflow:visible; animation:ksb-in 1s cubic-bezier(.2,.9,.3,1.2) both, ks-glow 2.4s ease-in-out .9s infinite; }
-#ks-boot .bt { font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(26px, 4vw, 46px); color:var(--neon, #3dff5f); letter-spacing:.06em;
-  text-shadow:0 0 14px rgba(61,255,95,.7); animation:ksb-up .7s ease .35s both; }
-#ks-boot .bs { font-size:14px; letter-spacing:.55em; color:#8cf0a1; animation:ksb-up .7s ease .5s both; }
-#ks-boot .bar { width:min(360px, 70vw); height:6px; margin-top:18px; border:1px solid rgba(61,255,95,.5); border-radius:4px; overflow:hidden; background:rgba(61,255,95,.06); }
-#ks-boot .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg, #1fae3c, #3dff5f); box-shadow:0 0 10px #3dff5f; transition:width .45s ease; }
-#ks-boot .log { min-height:22px; font-size:15px; letter-spacing:.08em; color:#9fdcae; }
-#ks-boot .ver { position:absolute; bottom:18px; right:24px; font-size:13px; letter-spacing:.12em; color:rgba(140,240,161,.55); }
-#ks-boot .skip { position:absolute; bottom:18px; left:24px; font-size:13px; letter-spacing:.12em; color:rgba(140,240,161,.45); }
-@keyframes ksb-in { from { opacity:0; transform:scale(.55); filter:drop-shadow(0 0 0 #3dff5f); } to { opacity:1; transform:scale(1); } }
-@keyframes ksb-up { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
-@media (prefers-reduced-motion: reduce) { #ks-boot svg, #ks-boot .bt, #ks-boot .bs { animation:none; } }
+#ks-boot .ph { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; opacity:0; visibility:hidden;
+  transition:opacity .6s ease, transform .7s cubic-bezier(.2,.8,.2,1), visibility 0s linear .7s; }
+#ks-boot.p-boot .ph.boot, #ks-boot.p-lock .ph.lock, #ks-boot.p-login .ph.login, #ks-boot.p-wel .ph.login { opacity:1; visibility:visible; transition:opacity .6s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+/* boot */
+#ks-boot .boot svg { width:110px; height:auto; overflow:visible; filter:drop-shadow(0 0 14px rgba(61,255,95,.7)); }
+#ks-boot .boot .os { margin-top:22px; font-family:'Orbitron', sans-serif; font-weight:800; font-size:clamp(22px, 3vw, 34px); letter-spacing:.28em; color:#3dff5f;
+  text-shadow:0 0 12px rgba(61,255,95,.6); padding-left:.28em; }
+#ks-boot .spin { position:absolute; bottom:16%; width:40px; height:40px; }
+#ks-boot .spin i { position:absolute; inset:0; animation:ksb-orbit 2.2s cubic-bezier(.5,.15,.5,.85) infinite; }
+#ks-boot .spin i::after { content:""; position:absolute; left:50%; top:0; width:5px; height:5px; margin-left:-2.5px; border-radius:50%; background:#eafff0; box-shadow:0 0 6px #3dff5f; }
+#ks-boot .spin i:nth-child(2) { animation-delay:.12s; } #ks-boot .spin i:nth-child(3) { animation-delay:.24s; }
+#ks-boot .spin i:nth-child(4) { animation-delay:.36s; } #ks-boot .spin i:nth-child(5) { animation-delay:.48s; }
+#ks-boot .spin.sm { position:relative; bottom:auto; width:26px; height:26px; flex:none; } #ks-boot .spin.sm i::after { width:4px; height:4px; }
+@keyframes ksb-orbit { 0% { transform:rotate(0); opacity:0; } 8% { opacity:1; } 70% { opacity:1; } 80%,100% { transform:rotate(720deg); opacity:0; } }
+/* lock screen */
+#ks-boot .lock { justify-content:flex-start; padding-top:11vh; text-shadow:0 2px 18px rgba(0,0,0,.6); }
+#ks-boot.p-login .ph.lock, #ks-boot.p-wel .ph.lock { transform:translateY(-100%); }
+#ks-boot .lock .clk { font-size:clamp(70px, 10vw, 128px); font-weight:600; line-height:1; letter-spacing:.02em; }
+#ks-boot .lock .dt { margin-top:8px; font-size:clamp(18px, 1.8vw, 24px); font-weight:500; color:#cfeedd; }
+#ks-boot .lock .st { position:absolute; bottom:28px; right:32px; display:flex; gap:16px; align-items:center; font-size:14px; color:#cfeedd; }
+#ks-boot .lock .st b { width:8px; height:8px; border-radius:50%; background:#3dff5f; box-shadow:0 0 8px #3dff5f; display:inline-block; margin-right:6px; }
+/* sign-in */
+#ks-boot .login { gap:14px; }
+#ks-boot .login .av { width:150px; height:150px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:radial-gradient(circle at 50% 35%, rgba(61,255,95,.25), rgba(2,18,8,.9)); border:2px solid rgba(61,255,95,.6); box-shadow:0 0 30px rgba(61,255,95,.3); }
+#ks-boot .login .av svg { width:74px; height:auto; overflow:visible; }
+#ks-boot .login .nm { font-size:28px; font-weight:600; margin-top:4px; }
+#ks-boot .login .fld { width:min(300px, 80vw); height:38px; box-sizing:border-box; display:flex; align-items:center; padding:0 12px; border-radius:6px;
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.22); border-bottom:2px solid rgba(61,255,95,.7); font-size:16px; letter-spacing:.04em; }
+#ks-boot .login .fld .ph2 { color:rgba(234,255,240,.45); }
+#ks-boot .login .fld .v:not(:empty) + .ph2 { display:none; }
+#ks-boot .login .fld.p .v { letter-spacing:.3em; font-size:18px; }
+#ks-boot .login .fld .c { width:1px; height:18px; background:#eafff0; margin-left:2px; opacity:0; }
+#ks-boot .login .fld.on .c { animation:ksb-caret 1s steps(1) infinite; }
+@keyframes ksb-caret { 50% { opacity:1; } }
+#ks-boot .login .btn { width:min(300px, 80vw); height:38px; display:flex; align-items:center; justify-content:center; border-radius:6px; font-weight:700; letter-spacing:.08em;
+  background:rgba(61,255,95,.18); border:1px solid rgba(61,255,95,.6); color:#eafff0; transition:background .15s, transform .15s; }
+#ks-boot .login .btn.press { background:#3dff5f; color:#02140a; transform:scale(.97); }
+#ks-boot .login .wel { display:none; align-items:center; gap:12px; font-size:22px; font-weight:600; margin-top:4px; }
+#ks-boot.p-wel .login .fld, #ks-boot.p-wel .login .btn { display:none; }
+#ks-boot.p-wel .login .wel { display:flex; }
+#ks-boot .ver { position:absolute; bottom:18px; left:24px; font-size:12px; letter-spacing:.14em; color:rgba(207,238,221,.5); }
+#ks-boot .skip { position:absolute; top:16px; right:22px; font-size:12px; letter-spacing:.12em; color:rgba(207,238,221,.45); }
+@media (prefers-reduced-motion: reduce) { #ks-boot .spin i { animation-duration:4s; } }
 </style>"""
 
 # Start button: a real button in the taskbar that opens / closes the sidebar as a start menu.
@@ -268,16 +304,30 @@ _BOOT_JS = r"""
   let seen = false; try { seen = sessionStorage.getItem('ks-booted') === '1'; sessionStorage.setItem('ks-booted', '1'); } catch (e) {}
   if (seen || d.getElementById('ks-boot')) return;
   const B = __BOOT__;
-  const o = d.createElement('div'); o.id = 'ks-boot'; o.setAttribute('aria-hidden', 'true');
+  const o = d.createElement('div'); o.id = 'ks-boot'; o.className = 'p-boot'; o.setAttribute('aria-hidden', 'true');
   o.innerHTML = B.html;
   d.body.appendChild(o);
-  const bar = o.querySelector('.bar i'), log = o.querySelector('.log');
-  const fast = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const step = fast ? 150 : 520, timers = [];
+  const q = (s) => o.querySelector(s);
+  const now = new Date();
+  try {
+    q('.clk').textContent = now.toLocaleTimeString(B.loc, { hour: '2-digit', minute: '2-digit' });
+    q('.dt').textContent = now.toLocaleDateString(B.loc, { weekday: 'long', day: 'numeric', month: 'long' });
+  } catch (e) {}
+  const k = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0.35 : 1;
+  const timers = [], at = (ms, f) => timers.push(setTimeout(f, ms * k));
   let done = false;
-  const close = () => { if (done) return; done = true; timers.forEach(clearTimeout); o.classList.add('out'); setTimeout(() => o.remove(), 700); };
-  B.lines.forEach((t, i) => timers.push(setTimeout(() => { log.textContent = t; bar.style.width = Math.round((i + 1) / B.lines.length * 100) + '%'; }, 500 + i * step)));
-  timers.push(setTimeout(close, 500 + B.lines.length * step + (fast ? 100 : 500)));
+  const close = () => { if (done) return; done = true; timers.forEach(clearTimeout); o.classList.add('out'); setTimeout(() => o.remove(), 800); };
+  const phase = (p) => { o.className = o.className.replace(/p-\w+/, 'p-' + p); };
+  at(2600, () => { o.classList.add('wall'); phase('lock'); });
+  at(4000, () => { phase('login'); q('.fld.u').classList.add('on'); });
+  [...B.user].forEach((ch, i) => at(4500 + i * 130, () => { q('.fld.u .v').textContent += ch; }));
+  const tp = 4500 + B.user.length * 130 + 250;
+  at(tp, () => { q('.fld.u').classList.remove('on'); q('.fld.p').classList.add('on'); });
+  Array.from({ length: 8 }).forEach((_, i) => at(tp + 150 + i * 70, () => { q('.fld.p .v').textContent += '\u2022'; }));
+  const tb = tp + 150 + 8 * 70 + 300;
+  at(tb, () => { q('.fld.p').classList.remove('on'); q('.btn').classList.add('press'); });
+  at(tb + 250, () => phase('wel'));
+  at(tb + 1700, close);
   o.addEventListener('click', close);
   d.addEventListener('keydown', close, { once: true });
 })();
@@ -286,12 +336,19 @@ _BOOT_JS = r"""
 
 def _boot_js() -> str:
     logo = ANIM_LOGO.replace('class="logo alogo"', 'class="alogo"').replace('<title>psst… some URLs have secrets</title>', '')
-    html = (logo + '<div class="bt">KERYX NODE SENTINEL</div><div class="bs">MINING · NODE · AI · ANALYTICS</div>'
-            '<div class="bar"><i></i></div><div class="log"></div>'
-            f'<div class="ver">v{esc(APP_VERSION)}</div><div class="skip">{esc(T("Click to skip"))}</div>')
-    data = {"html": html,
-            "lines": [T("Starting Keryx Node Sentinel …"), T("Connecting to the Keryx node …"), T("Reading GPU sensors …"),
-                      T("Loading miner statistics …"), T("Desktop ready")]}
+    spin = '<div class="spin">' + '<i></i>' * 5 + '</div>'
+    html = (
+        f'<div class="ph boot">{logo}<div class="os">KERYX NODE OS</div>{spin}</div>'
+        '<div class="ph lock"><div class="clk"></div><div class="dt"></div>'
+        f'<div class="st"><span><b></b>{esc(T("Node online"))}</span></div></div>'
+        f'<div class="ph login"><div class="av">{logo}</div><div class="nm">user</div>'
+        f'<div class="fld u"><span class="v"></span><span class="ph2">{esc(T("User name"))}</span><span class="c"></span></div>'
+        f'<div class="fld p"><span class="v"></span><span class="ph2">{esc(T("Password"))}</span><span class="c"></span></div>'
+        f'<div class="btn">{esc(T("Sign in"))}</div>'
+        f'<div class="wel"><div class="spin sm">' + '<i></i>' * 5 + f'</div>{esc(T("Welcome"))}</div></div>'
+        f'<div class="ver">KERYX NODE OS · v{esc(APP_VERSION)}</div><div class="skip">{esc(T("Click to skip"))}</div>')
+    loc = {"de": "de-DE", "ru": "ru-RU", "zh": "zh-CN"}.get(core.LANG, "en-GB")
+    data = {"html": html, "user": "user", "loc": loc}
     return _BOOT_JS.replace("__BOOT__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))  # no raw tags inside <script>
 
 
