@@ -353,8 +353,20 @@ class NodeRpc:
         self.sub_info = ""
         self.last_raw = ""
         self.last_update = 0.0
+        self.url = NODE_WS_URL       # changed from the start menu through configure()
+        self.enabled = True          # False: the user runs no own node (e.g. pool mining)
+        self._gen = 0                # bumped on every change so a running connection reconnects
         if websocket:
             threading.Thread(target=self._run, daemon=True).start()
+
+    def configure(self, url: str, enabled: bool):
+        """Node address and on/off from the start menu. A change closes the current connection."""
+        url = (url or "").strip() or NODE_WS_URL
+        with self.lock:
+            if url != self.url or enabled != self.enabled:
+                self.url, self.enabled, self._gen = url, enabled, self._gen + 1
+                self.connected, self.daa, self.difficulty, self.last_update = False, 0, 0.0, 0.0
+                self.balance, self.balance_error, self.sub_info, self.last_raw = None, "", "", ""
 
     def set_address(self, address: str):
         with self.lock:
@@ -404,8 +416,16 @@ class NodeRpc:
         bad = set()  # calls after which the node dropped the connection
         while True:
             last_sent, last_feature_t = "Connecting", 0.0
+            with self.lock:
+                url, enabled, gen = self.url, self.enabled, self._gen
+            if not enabled:
+                with self.lock:
+                    self.connected, self.error = False, "switched off (no own node)"
+                time.sleep(1)
+                continue
+            ws = None
             try:
-                ws = websocket.create_connection(NODE_WS_URL, timeout=5)
+                ws = websocket.create_connection(url, timeout=5)
                 ws.settimeout(1)
                 with self.lock:
                     self.connected, self.error = True, ""
@@ -415,6 +435,9 @@ class NodeRpc:
                 last_dag = last_bal = 0.0
                 while True:
                     now = time.time()
+                    with self.lock:
+                        if self._gen != gen:      # address changed or node switched off in the start menu
+                            break
                     if now - last_dag >= 1:
                         self._send(ws, self.ID_DAG, "getBlockDagInfo")
                         last_sent, last_dag = "getBlockDagInfo", now
@@ -436,12 +459,22 @@ class NodeRpc:
                 with self.lock:
                     self.connected = False
                     self.error = f"{type(e).__name__}: {e} (last step: {last_sent})"
+            finally:
+                if ws is not None:
+                    try:
+                        ws.close()
+                    except Exception:
+                        pass
+            with self.lock:
+                if self._gen != gen:          # reconnect right away with the new settings
+                    bad.clear()
+                    continue
             time.sleep(3)
 
     def snapshot(self):
         with self.lock:
             return {
-                "connected": self.connected, "error": self.error, "daa": self.daa,
+                "connected": self.connected, "error": self.error, "daa": self.daa, "url": self.url, "enabled": self.enabled,
                 "difficulty": self.difficulty, "balance": self.balance,
                 "balance_error": self.balance_error, "sub_info": self.sub_info,
                 "last_raw": self.last_raw,

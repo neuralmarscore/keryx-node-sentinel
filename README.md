@@ -30,7 +30,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **Report a problem:** one click opens a GitHub issue with version, system info, diagnosis and (after a crash) the error message filled in, anonymized. You see everything before you send it. Developer on Discord: `raran88`
 - **Diagnosis:** a rule-based check (miner/node down, GPU heat, hashrate drop, few peers, orphans, reject rate …) always runs on the SETTINGS & INFO tab. Optionally a language model explains it: point it to a local [Ollama](https://ollama.com) (default `http://localhost:11434`, e.g. `qwen3:8b`) or any OpenAI-compatible endpoint. You can also type your own question (e.g. “Was last night stable?”): the model then gets the last 24 hours of history (2-hour averages) and your wallet change as context. Only anonymized facts are sent; with a local model nothing leaves your PC. One-click setup for Ollama and a model: run `setup-ai.bat` (Windows) or `setup-ai.sh` (Linux) – optional, not needed for the rest. A model on the mining GPU competes with the miner – run it on the CPU or another PC
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
-- **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log
+- **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log. The node address can be changed in the start menu under "Node" (e.g. a node on another PC in your home network). No own node, e.g. when pool mining? Tick "I don't run my own node" there – the node warning disappears and network data comes from keryx-labs.com
 - **One-click update (standalone program):** when a new Sentinel release is out, the update banner gets an "Update now" button. It downloads the zip for your system from the GitHub release, checks its SHA-256 checksum (a download that does not match is deleted and nothing changes), replaces the program files and restarts – your settings and history stay. Running from source? Use `git pull` as before
 - **Start-up like a PC:** a KERYX NODE OS boot screen, a lock screen with clock and date and an automatic sign-in lead to the desktop – once per start, click or press any key to skip
 - **Desktop look:** tabs live in a taskbar at the bottom with a clock tray, the settings open as a start menu from the start button, panels have window title bars, and the dashboard runs in its own window
@@ -83,7 +83,7 @@ Keep `app.py`, `i18n.py`, the `sentinel/` and `assets/` folders and `.streamlit/
 1. Open the start menu (K button at the bottom left), pick your language and enter your **wallet address** (`keryx:...`).
 2. Pick your **miner build** (Suprnova fork or official) and enter its version (e.g. 0.18.4 for the fork, 0.6.3 for the official miner) so the update check and the diagnosis compare against the right releases. After the H18 hard fork you need the fork v0.18.0+ or the official miner v0.6.3+ and node v1.6.9.
 3. If the logs are not found, set their paths via environment variables (see below).
-4. The node must run with wRPC enabled (`ws://127.0.0.1:24110`) and, for the balance, with the UTXO index.
+4. The node must run with wRPC enabled (`ws://127.0.0.1:24110`) and, for the balance, with the UTXO index. Node on another PC or no own node at all: set it in the start menu under "Node".
 
 Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_data.db`. Do not share either file.
 
@@ -93,7 +93,7 @@ Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_d
 |---|---|
 | `KERYX_WALLET` | default wallet address |
 | `KERYX_MINER_LOG` / `KERYX_NODE_LOG` | path to `keryx-miner.log` / `keryx.log` |
-| `KERYX_NODE_WS` | wRPC address of the node (default `ws://127.0.0.1:24110`) |
+| `KERYX_NODE_WS` | default wRPC address of the node (`ws://127.0.0.1:24110`); can also be changed in the start menu under "Node" |
 | `KERYX_OFFLINE` | `1` switches off all online lookups (price, Keryx network data, wallet balance, update check), see [PRIVACY.md](PRIVACY.md) |
 | `KERYX_MINER_VERSION` / `KERYX_NODE_VERSION` | local versions for the update radar |
 | `KERYX_MINER_REPO` / `KERYX_NODE_REPO` | GitHub repos for the update radar |

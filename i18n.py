@@ -389,7 +389,6 @@ _E = [
     ("Wallet balance via API – {i}", "Wallet-Guthaben über API – {i}", "Баланс кошелька через API – {i}", "通过 API 获取钱包余额——{i}"),
     ("Wallet API failed (source now: {s}): {i}", "Wallet-API fehlgeschlagen (Quelle jetzt: {s}): {i}", "Ошибка API кошелька (источник сейчас: {s}): {i}", "钱包 API 失败（当前来源：{s}）：{i}"),
     ("Node wRPC connected ({u}) – {i}", "Node-wRPC verbunden ({u}) – {i}", "wRPC ноды подключён ({u}) – {i}", "节点 wRPC 已连接（{u}）——{i}"),
-    ("Node wRPC unavailable: {e}", "Node-wRPC nicht verfügbar: {e}", "wRPC ноды недоступен: {e}", "节点 wRPC 不可用：{e}"),
     ("no response to getBlockDagInfo", "keine Antwort auf getBlockDagInfo", "нет ответа на getBlockDagInfo", "getBlockDagInfo 无响应"),
     ("last response:", "letzte Antwort:", "последний ответ:", "最后响应："),
     ("Node balance: {e} (node started with UTXO index?)", "Node-Guthaben: {e} (Node mit UTXO-Index gestartet?)", "Баланс ноды: {e} (нода запущена с индексом UTXO?)", "节点余额：{e}（节点是否以 UTXO 索引启动？）"),
@@ -730,6 +729,23 @@ _E = [
      "更新 {tag} 已就绪。Sentinel 正在重启——此窗口将在几秒钟后自动刷新。"),
     ("Update failed, your current version keeps running: {err}", "Update fehlgeschlagen, deine bisherige Version läuft weiter: {err}",
      "Обновление не удалось, текущая версия продолжает работать: {err}", "更新失败，当前版本继续运行：{err}"),
+    # --- 0.26.0: node settings ---
+    ("Node", "Node", "Нода", "节点"),
+    ("I don't run my own node", "Ich betreibe keinen eigenen Node", "У меня нет своей ноды", "我没有运行自己的节点"),
+    ("For example when you mine in a pool. The Sentinel then stops looking for a node and shows no node warning; network data comes from keryx-labs.com.",
+     "Zum Beispiel beim Pool-Mining. Der Sentinel sucht dann keinen Node mehr und zeigt keine Node-Warnung; Netzwerkdaten kommen von keryx-labs.com.",
+     "Например, при майнинге в пуле. Sentinel перестаёт искать ноду и не показывает предупреждений о ней; данные сети берутся с keryx-labs.com.",
+     "例如在矿池挖矿时。Sentinel 将不再查找节点，也不显示节点警告；网络数据来自 keryx-labs.com。"),
+    ("Node address (JSON wRPC)", "Node-Adresse (JSON-wRPC)", "Адрес ноды (JSON wRPC)", "节点地址（JSON wRPC）"),
+    ("ws://127.0.0.1:24110 when the node runs on this PC. For a node on another PC in your home network enter its address, e.g. ws://192.168.1.20:24110 – that node must be started with --rpclisten-json=0.0.0.0:24110. Never open this port to the internet.",
+     "ws://127.0.0.1:24110, wenn der Node auf diesem PC läuft. Für einen Node auf einem anderen PC im Heimnetz dessen Adresse eintragen, z. B. ws://192.168.1.20:24110 – dieser Node muss mit --rpclisten-json=0.0.0.0:24110 gestartet sein. Diesen Port nie ins Internet freigeben.",
+     "ws://127.0.0.1:24110, если нода работает на этом ПК. Для ноды на другом ПК в домашней сети укажите его адрес, напр. ws://192.168.1.20:24110 – эта нода должна быть запущена с --rpclisten-json=0.0.0.0:24110. Никогда не открывайте этот порт в интернет.",
+     "节点在本机运行时填 ws://127.0.0.1:24110。若节点在家庭网络中的另一台电脑上，请填写其地址，例如 ws://192.168.1.20:24110——该节点必须以 --rpclisten-json=0.0.0.0:24110 启动。切勿将此端口开放到互联网。"),
+    ("The address must start with ws:// (or wss://).", "Die Adresse muss mit ws:// (oder wss://) beginnen.", "Адрес должен начинаться с ws:// (или wss://).", "地址必须以 ws://（或 wss://）开头。"),
+    ("Not used", "Nicht genutzt", "Не используется", "未使用"),
+    ("Node wRPC unavailable ({u}): {e}", "Node-wRPC nicht verfügbar ({u}): {e}", "wRPC ноды недоступен ({u}): {e}", "节点 wRPC 不可用（{u}）：{e}"),
+    ("No own node – network data comes from the keryx-labs.com live stream", "Kein eigener Node – Netzwerkdaten kommen aus dem Live-Stream von keryx-labs.com",
+     "Нет своей ноды – данные сети берутся из live-потока keryx-labs.com", "未使用自己的节点——网络数据来自 keryx-labs.com 实时流"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

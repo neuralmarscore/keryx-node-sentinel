@@ -16,6 +16,9 @@ Normal. After a start the miner first downloads its AI model (minutes, up to ~28
 
 The node must run with wRPC enabled on port 24110 (`ws://127.0.0.1:24110`). For the balance from the node it also needs the UTXO index. Check with `wrpc_test.py` (Python version).
 
+- **Node on another PC:** enter its address in the start menu under "Node" (e.g. `ws://192.168.1.20:24110`) and start that node with `--rpclisten-json=0.0.0.0:24110`. Only inside your home network – never forward this port in your router.
+- **No own node** (e.g. pool mining): tick "I don't run my own node" under "Node". The warning disappears; network data then comes from keryx-labs.com.
+
 ## GPU values show “n/a”
 
 - NVIDIA: install or update the NVIDIA driver.

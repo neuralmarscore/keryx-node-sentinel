@@ -154,7 +154,7 @@ def file_age(path):
         return None
 
 
-def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: bool = True):
     """List of (key, warning text). A process counts as stopped if it is not running AND its log is old."""
     names = running_process_names()
     alerts = []
@@ -165,16 +165,16 @@ def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
                        else T("Miner is not running (no process, no log found).")))
     node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
     age = file_age(node_log_file)
-    if not nd_fresh and not node_proc and (age is None or age > 300):
+    if own_node and not nd_fresh and not node_proc and (age is None or age > 300):
         alerts.append(("node", T("Node is not running (no wRPC response, no process, log is old).")))
     if have_gpu and gpu_temp >= 85:
         alerts.append(("hot", T("GPU very hot: {t} °C.", t=f"{gpu_temp:.0f}")))
     return alerts
 
 
-def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool):
+def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: bool = True):
     """Only the texts (for the banner)."""
-    return [t for _, t in health_items(nd_fresh, gpu_temp, have_gpu)]
+    return [t for _, t in health_items(nd_fresh, gpu_temp, have_gpu, own_node)]
 
 
 # --- 6c. HISTORY IN SQLITE (background thread, independent of the browser) ---

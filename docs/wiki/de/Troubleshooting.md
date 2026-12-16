@@ -16,6 +16,9 @@ Normal. Nach dem Start lädt der Miner zuerst sein KI-Modell herunter (Minuten, 
 
 Die Node muss mit wRPC auf Port 24110 laufen (`ws://127.0.0.1:24110`). Für das Guthaben aus der Node braucht sie außerdem den UTXO-Index. Prüfen kannst du das mit `wrpc_test.py` (Python-Version).
 
+- **Node auf einem anderen PC:** Im Startmenü unter „Node“ dessen Adresse eintragen (z. B. `ws://192.168.1.20:24110`) und diese Node mit `--rpclisten-json=0.0.0.0:24110` starten. Nur im Heimnetz – den Port nie im Router freigeben.
+- **Kein eigener Node** (z. B. Pool-Mining): Unter „Node“ den Haken bei „Ich betreibe keinen eigenen Node“ setzen. Die Warnung verschwindet, Netzwerkdaten kommen dann von keryx-labs.com.
+
 ## GPU-Werte zeigen „k. A.“ oder „n/a“
 
 - NVIDIA: NVIDIA-Treiber installieren oder aktualisieren.

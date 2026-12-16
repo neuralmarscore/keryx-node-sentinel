@@ -84,6 +84,18 @@ with st.sidebar:
         help=T("Version of your miner (e.g. 0.18.4 for the fork, 0.6.3 for the official build). "
                "The update banner only appears if GitHub has a higher version."),
     ).strip().lstrip("vV")
+    with st.expander("🖧 " + T("Node")):
+        no_node = st.checkbox(T("I don't run my own node"), value=bool(_st.get("no_node", False)),
+                              help=T("For example when you mine in a pool. The Sentinel then stops looking for a node and shows "
+                                     "no node warning; network data comes from keryx-labs.com."))
+        node_ws = st.text_input(T("Node address (JSON wRPC)"), value=_st.get("node_ws", NODE_WS_URL), disabled=no_node,
+                                help=T("ws://127.0.0.1:24110 when the node runs on this PC. For a node on another PC in your "
+                                       "home network enter its address, e.g. ws://192.168.1.20:24110 – that node must be started "
+                                       "with --rpclisten-json=0.0.0.0:24110. Never open this port to the internet.")).strip()
+        if node_ws and not node_ws.startswith(("ws://", "wss://")):
+            st.warning(T("The address must start with ws:// (or wss://)."))
+            node_ws = NODE_WS_URL
+    own_node = not no_node
     with st.expander("⛏ " + T("Advanced: miner API (optional)")):
         st.caption(T("Start the miner with --api-bind 127.0.0.1:4067 to get live hashrate per GPU. "
                      "If the API does not answer, the values come from the log as before."))
@@ -161,7 +173,7 @@ with st.sidebar:
                ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
                ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, currency=currency,
                webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price,
-               farm_rigs=farm_text, farm_local=farm_local)
+               farm_rigs=farm_text, farm_local=farm_local, no_node=no_node, node_ws=node_ws)
     hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
                           help=T("Saved to keryx_data.db every 5 s while Streamlit is running (even without an open browser)."))
     hist_secs = {"15 min": 900, "1 h": 3600, "6 h": 21600, "24 h": 86400}[hist_label]
@@ -174,6 +186,7 @@ SYM_MD = SYM_PLAIN.replace("$", "\\$")            # for st.caption / markdown
 feed = start_feed()
 feed.set_address(wallet_address)
 node = start_node()
+node.configure(node_ws, own_node)
 node.set_address(wallet_address)
 
 
@@ -429,7 +442,7 @@ def _dashboard():
     if not hist:  # database still empty / unreadable -> at least show the current point
         hist = [{"t": now, "temp": gpu_temp, "vram": vram_pct, "ram": ram_pct, "bpm": bpm_now, "mhs": my_mhs}]
     nl = get_node_log_stats(node_log_file)
-    alerts = health_alerts(nd["fresh"], gpu_temp, bool(gpu))
+    alerts = health_alerts(nd["fresh"], gpu_temp, bool(gpu), own_node)
 
     # efficiency and power costs (average power of the last hour, falls back to the live reading)
     _, avg_w, _n = recorder.averages(3600)
@@ -460,11 +473,11 @@ def _dashboard():
                     f'Keryx Node Sentinel v{esc(APP_VERSION)} · {esc(T("made by RaRan88 (GitHub: {who}) with too much coffee ☕", who=_who))}</span></div>', unsafe_allow_html=True)
     radar = radar_entries(miner_ver, official_miner)
     news = [r for r in radar if r["newer"]]
-    _keys = {k for k, _ in health_items(nd["fresh"], gpu_temp, bool(gpu))}
+    _keys = {k for k, _ in health_items(nd["fresh"], gpu_temp, bool(gpu), own_node)}
     _m10, _, _ = recorder.averages(600)
     _m24, _, _n24 = recorder.averages(86400, offset=600)
     _tr = trends(recorder.series(86400, 288))
-    facts = {"miner_down": "miner" in _keys, "node_down": "node" in _keys, "node_fresh": nd["fresh"],
+    facts = {"miner_down": "miner" in _keys, "node_down": "node" in _keys, "node_fresh": nd["fresh"] if own_node else None,
              "gpu_temp": gpu_temp if gpu else None, "vram_pct": round(vram_pct, 1) if gpu else 0, "power_w": round(power) if gpu else None,
              "have_gpu": bool(gpu), "gpu_count": len(gpus), "mhs_now": round(my_mhs, 3), "miner_log_ok": m["ok"],
              "mhs_10m": round(_m10, 3) if _m10 is not None else None, "mhs_24h": round(_m24, 3) if _m24 else None, "mhs_24h_samples": _n24,
@@ -676,7 +689,8 @@ def _dashboard():
         log_name = os.path.basename(miner_log_file) if miner_log_file else T("not found")
         foot_status = panel("SYSTEM STATUS", '<div class="stats">' + "".join([
             f'<div class="stat {"" if m["ok"] else "bad"}">{icon("file")}<div>{esc(T("Miner Log:"))}<br><b>{esc(log_name)}</b></div></div>',
-            stat("ok" if nd["fresh"] else "bad", "Node connection:", "Connected" if nd["fresh"] else "Disconnected"),
+            (stat("ok" if nd["fresh"] else "bad", "Node connection:", "Connected" if nd["fresh"] else "Disconnected") if own_node
+             else stat("ok", "Node connection:", "Not used")),
             stat("ok" if net["connected"] else "bad", "Feed connection:", "Connected" if net["connected"] else "Disconnected"),
         ]) + "</div>")
         foot_earn = panel("EARNINGS ESTIMATE", '<div class="earn">' +
@@ -1020,8 +1034,8 @@ def _dashboard():
         quellen = panel("DATA SOURCES", "".join([
             srow(state(bool(miner_log_file)), T("Miner log: {p}", p=miner_log_file) if miner_log_file
                  else T("Miner log not found (set the path via the KERYX_MINER_LOG environment variable)")),
-            srow(state(bool(node_log_file)), T("Node log: {p}", p=node_log_file) if node_log_file
-                 else T("Node log not found (set the path via the KERYX_NODE_LOG environment variable)")),
+            (srow(state(bool(node_log_file)), T("Node log: {p}", p=node_log_file) if node_log_file
+                  else T("Node log not found (set the path via the KERYX_NODE_LOG environment variable)")) if own_node else ""),
             srow(state(price_live, True), T("KRX price live ({src}): {v} USD", src=price_src, v=f"{price_usd:.6f}") + (f" ({price_chg:+.2f} % / 24 h)" if price_chg is not None else "") if price_live
                  else T("KRX price unavailable – last/default value {v} USD", v=f"{price_usd:.6f}")),
             srow(state(fx_live, True), T("{c} per USD live: {v}", c=currency, v=f"{fx_rate:.4f}") if fx_live
@@ -1030,15 +1044,16 @@ def _dashboard():
                  else T("No GPU sensors (NVIDIA driver, or AMD under Linux, needed)")),
             srow(state(api_wallet is not None, True), T("Wallet balance via API – {i}", i=wallet_info) if api_wallet is not None
                  else T("Wallet API failed (source now: {s}): {i}", s=T(wallet_src), i=wallet_info)),
-            srow(state(nd["fresh"], True), T("Node wRPC connected ({u}) – {i}", u=NODE_WS_URL, i=nd['sub_info']) if nd["fresh"]
-                 else T("Node wRPC unavailable: {e}", e=nd['error'] or T('no response to getBlockDagInfo'))
-                      + (" | " + T("last response:") + f" {nd['last_raw']}" if nd["connected"] and nd["last_raw"] else "")),
+            (srow(state(nd["fresh"], True), T("Node wRPC connected ({u}) – {i}", u=nd["url"], i=nd['sub_info']) if nd["fresh"]
+                  else T("Node wRPC unavailable ({u}): {e}", u=nd["url"], e=nd['error'] or T('no response to getBlockDagInfo'))
+                       + (" | " + T("last response:") + f" {nd['last_raw']}" if nd["connected"] and nd["last_raw"] else ""))
+             if own_node else srow("ok", T("No own node – network data comes from the keryx-labs.com live stream"))),
             (srow("warn", T("Node balance: {e} (node started with UTXO index?)", e=nd['balance_error']))
              if nd["connected"] and nd["balance"] is None and nd["balance_error"] else ""),
             *[srow("warn" if r["newer"] else state(bool(r["rel"] and r["local"]), True),
                    f'{r["name"]}: {T("local")} {r["local"] or T("unknown (set {v})", v="KERYX_" + r["name"].upper() + "_VERSION")}'
                    f' · GitHub {(T("check off") if r["rel"].get("off") else r["rel"]["tag"] or T("no release yet")) if r["rel"] else T("unavailable")} ({r["repo"]})'
-                   + (" → " + T("update available") if r["newer"] else "")) for r in radar],
+                   + (" → " + T("update available") if r["newer"] else "")) for r in radar if own_node or r["name"] != "Node"],
             srow("ok", f'Info: {esc(T("original miner"))} <a href="https://github.com/{UPSTREAM_MINER_REPO}" target="_blank" rel="noopener">{UPSTREAM_MINER_REPO}</a>'
                        f' · {esc(T("Fork releases"))} <a href="https://github.com/{MINER_REPO}/releases" target="_blank" rel="noopener">{MINER_REPO}</a>', raw=True),
             srow(state(prov is not None, True), T("AI providers: {m} miners / {s} slots (keryx-labs.com)", m=prov['miners'], s=prov['slots'])
