@@ -168,6 +168,10 @@ Until step 4 is done, "Update now" says the release is not signed yet and Mining
 
 Plain commits without a release do not trigger the banner.
 
+## Forking
+
+Forks are welcome (MIT, see [License](#license)). The one-click update only installs releases signed with the key built into `sentinel/signing.py`, so a fork cannot ship updates to users of this program, and this project's updates never replace a fork. For working one-click updates in your fork: make your own key with `python sign-release.py keygen` (tool in the [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) repository under `tools/`), put your public key into `RELEASE_KEY_PEM` in `sentinel/signing.py`, set `KERYX_SENTINEL_REPO` (or `SENTINEL_REPO` in `sentinel/sources.py`) to your repository, and sign your releases as described above.
+
 ## Privacy
 
 Everything runs on your computer: no account, no telemetry, no private keys. The few online lookups (price, Keryx network data, wallet balance, update check) are listed in [PRIVACY.md](PRIVACY.md) and can each be switched off in the start menu. See also the [code signing policy](CODE_SIGNING_POLICY.md).
