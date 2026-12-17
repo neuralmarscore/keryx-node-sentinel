@@ -26,4 +26,6 @@ PY
   fi
 }
 open_window &
+# HTTPS gateway for phones and other PCs in the home network (https://<this PC>:8443)
+( while true; do python -m sentinel.lan_https; sleep 10; done ) &
 exec python -m streamlit run app.py --server.headless true --server.port 8501

@@ -34,7 +34,10 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **One-click update (standalone program):** when a new Sentinel release is out, the update banner gets an "Update now" button. It downloads the zip for your system from the GitHub release and only installs it if it matches the release's **signed** checksum list (Ed25519 signature made offline by the maintainer, public key built into the program; a hacked GitHub account alone cannot ship an update). Anything that does not match is deleted and nothing changes. Then it replaces the program files and restarts – your settings and history stay. Running from source? Use `git pull` as before
 - **Start-up like a PC:** a KERYX NODE OS boot screen, a lock screen with clock and date and an automatic sign-in lead to the desktop – once per start, click or press any key to skip
 - **Desktop look:** tabs live in a taskbar at the bottom with a clock tray, the settings open as a start menu from the start button, panels have window title bars, and the dashboard runs in its own window. The small animations pause by themselves after 20 s without mouse or keyboard, so a dashboard left open on a mining rig costs next to no GPU time; "Power saving look" in the start menu switches them and the window glow off completely. How often the open window redraws is adjustable too (3–60 s, default 5 s); recording and alerts run in the background either way, so on a single-GPU rig you can also simply close the window
-- **Open on your phone:** the start menu shows the dashboard address in your home network with a QR code – watch everything from your phone, tablet or laptop in the same Wi-Fi while the window on the mining PC stays closed
+- **Open on your phone (HTTPS):** the start menu shows the dashboard address in your home network with a QR code – watch everything from your phone, tablet or laptop in the same Wi-Fi while the window on the mining PC stays closed. Other devices connect encrypted over `https://<PC>:8443`; the dashboard itself only listens on the PC. The browser warns once because a home network has no official certificate – compare the fingerprint shown in the start menu and continue
+- **Farm control for Keryx Mining OS rigs:** pair a rig once with the code from its screen, then restart/stop/start its miner, reboot it, set power limit, core/memory clock and fans per card, save overclock profiles for several rigs and read its command log – all from the FARM tab. End-to-end encrypted (TLS 1.3 straight to the rig, its certificate pinned) and every command signed with this PC's Ed25519 key; no shell, the rig checks every value. New overclocks run on trial and are undone automatically unless you keep them. Locked behind a control password. See [Farm control](docs/wiki/Farm.md#5-farm-control-keryx-mining-os-rigs)
+- **Watchdog on Mining OS rigs:** a miner that hangs at 0 H/s is restarted, a rig whose driver lost a GPU is rebooted (with limits), and you get told
+- **Alerts on your phone and by e-mail:** push messages through the free ntfy app (Android/iPhone, scan a QR code to subscribe), e-mail through your own mail provider (SMTP), and Discord/Slack as before
 - **Trends & projection:** from your recorded history the Sentinel computes the hashrate and GPU-temperature trend over 24 h and projects your earnings from the *measured* wallet change (per day, 30 days, time to your goal). Trends feed the diagnosis too ("hashrate sinking", "temperature creeping up"). No AI involved, just statistics
 - **Charts:** hashrate and power draw over the selected range (15 min – 24 h) and a 7-day wallet balance curve, all from the local history
 - **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)
@@ -146,7 +149,11 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 - `sentinel/core.py` – configuration, language switch `T()`, privacy switches, saved settings, `APP_VERSION`
 - `sentinel/sources.py` – price, keryx-labs.com explorer and live stream, node wRPC, GitHub releases, miner and pool APIs
 - `sentinel/hardware.py` – GPU sensors (NVIDIA, AMD on Linux)
-- `sentinel/monitor.py` – log parsers, SQLite history, webhook alerts, farm poller
+- `sentinel/monitor.py` – log parsers, SQLite history, alerts, farm poller
+- `sentinel/control.py` – farm control: pairing, signed commands to Keryx Mining OS rigs, control password, overclock profiles
+- `sentinel/lan_https.py` – HTTPS gateway for phones and other PCs (port 8443)
+- `sentinel/notify.py` – push (ntfy) and e-mail alerts
+- `tests/` – tests (`python -m unittest discover -s tests`)
 - `sentinel/ui.py` – CSS, cards, panels, tables, charts, header
 - `sentinel/assist.py` – Ask Keryx AI client, issue link, anonymizer, rule-based diagnosis and diagnosis AI
 - `i18n.py` – all translations (English is the source text)

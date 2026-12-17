@@ -3,3 +3,4 @@ psutil
 nvidia-ml-py
 websocket-client
 segno
+cryptography

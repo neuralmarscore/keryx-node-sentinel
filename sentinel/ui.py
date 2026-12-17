@@ -607,21 +607,9 @@ def header_html(active: bool, now: datetime) -> str:
 
 # --- open the dashboard on a phone / other device in the same network ---
 def lan_url():
-    """http://<this PC's address in the home network>:<port>, or None if there is no network."""
-    import socket
-    try:
-        port = int(st.get_option("server.port") or 8501)
-    except Exception:   # noqa: BLE001
-        port = 8501
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
-            sk.connect(("10.255.255.255", 1))   # UDP "connect" sends nothing, it only picks the outgoing interface
-            ip = sk.getsockname()[0]
-    except OSError:
-        return None
-    if ip.startswith("127.") or ip == "0.0.0.0":
-        return None
-    return f"http://{ip}:{port}"
+    """https://<this PC's address in the home network>:8443 (the HTTPS gateway), or None if there is no network."""
+    from sentinel import lan_https
+    return lan_https.url()
 
 
 def qr_svg(text: str) -> str:

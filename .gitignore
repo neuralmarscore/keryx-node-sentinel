@@ -7,3 +7,11 @@ build/
 dist/
 *.spec
 KeryxNodeSentinel-*.zip
+# farm control, HTTPS and alert secrets (never commit these)
+control_key.json
+control_auth.json
+control_rigs.json
+oc_profiles.json
+notify_secrets.json
+https/
+*.tmp

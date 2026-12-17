@@ -448,7 +448,7 @@ class Recorder:
 
 # --- 6d. WEBHOOK ALERTS (background thread, works without an open browser) ---
 class Alerter:
-    """Sends Discord/Slack webhook messages when a problem starts, repeats it hourly while it lasts, and says when it is fixed.
+    """Sends alerts (Discord/Slack webhook, push to the phone via ntfy, e-mail) when a problem starts, repeats it hourly while it lasts, and says when it is fixed.
     A problem must be seen twice in a row (~1 min) before it is reported, so short glitches do not spam you."""
     CHECK_SEK = 30
     REPEAT_SEK = 3600
@@ -467,17 +467,53 @@ class Alerter:
         self._t0 = time.time()
         self.gpu_fn = None         # () -> merged GPU list (per-card alerts)
         self.farm = None           # FarmPoller (rig alerts)
+        self.ntfy = ("", "", "")   # (server, topic, token)
+        self.mail = {}
+        self._ev_sent = set()      # watchdog events of paired rigs that were already reported
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def configure(self, url: str, drop_on: bool, drop_pct: float):
+    def configure(self, url: str, drop_on: bool, drop_pct: float, ntfy=("", "", ""), mail=None):
         self.url, self.drop_on, self.drop_pct = (url or "").strip(), bool(drop_on), float(drop_pct)
+        self.ntfy, self.mail = tuple(ntfy), dict(mail or {})
+
+    def channels(self):
+        """Names of the alert channels that are set up."""
+        from sentinel import notify
+        out = []
+        if self.valid_url(self.url):
+            out.append("webhook")
+        if notify.ntfy_ok(self.ntfy[0], self.ntfy[1]):
+            out.append("push")
+        if notify.mail_ok(self.mail):
+            out.append("e-mail")
+        return out
 
     @staticmethod
     def valid_url(url: str) -> bool:
         return url.startswith("https://") and len(url) > 20
 
-    def send(self, text: str) -> str:
-        """Returns "" on success, otherwise an error text."""
+    def send(self, text: str, urgent: bool = True) -> str:
+        """Sends to every channel that is set up. Returns "" if at least one worked, otherwise the error texts."""
+        from sentinel import notify
+        chans = self.channels() if hasattr(self, "ntfy") else (["webhook"] if self.valid_url(self.url) else [])
+        if not chans:
+            return T("No alert channel set up.")
+        errs, ok = [], False
+        for ch in chans:
+            if ch == "webhook":
+                e = self._send_webhook(text)
+            elif ch == "push":
+                e = notify.send_ntfy(self.ntfy[0], self.ntfy[1], "Keryx Sentinel", text, urgent=urgent, token=self.ntfy[2])
+            else:
+                e = notify.send_mail(self.mail, "Keryx Sentinel: " + text[:80], text)
+            ok = ok or not e
+            if e:
+                errs.append(e)
+        if ok:
+            self.last_sent = time.time()
+        return "" if ok else "; ".join(errs)
+
+    def _send_webhook(self, text: str) -> str:
         if not self.valid_url(self.url):
             return T("Webhook URL must start with https://")
         try:
@@ -488,9 +524,22 @@ class Alerter:
             self.last_sent = time.time()
             return ""
         except urllib.error.HTTPError as e:
-            return f"HTTP {e.code}"
+            return f"webhook: HTTP {e.code}"
         except Exception as e:
-            return f"{type(e).__name__}"
+            return f"webhook: {type(e).__name__}"
+
+    def watchdog_events(self):
+        """New watchdog steps of paired Mining OS rigs (miner restarted, gave up, rig rebooted), each reported once."""
+        out = []
+        for r in (self.farm.snapshot() if self.farm else []):
+            for ev in ((r.get("control") or {}).get("watchdog") or {}).get("events") or []:
+                key = f"{r['name']}:{ev.get('id')}"
+                if key in self._ev_sent:
+                    continue
+                self._ev_sent.add(key)
+                if time.time() - float(ev.get("t") or 0) < 900:      # older ones happened while this PC was off
+                    out.append(T("Rig {name}: {what}", name=r["name"], what=ev.get("detail") or ev.get("kind")))
+        return out
 
     def drop_alert(self):
         """Hashrate of the last 10 min vs. the average of the 24 h before (needs >= 3 h of baseline data)."""
@@ -521,7 +570,8 @@ class Alerter:
             if r["local"]:
                 continue   # this PC is covered by the miner/node alerts
             if not r["ok"]:
-                out.append((f"rig:{r['name']}", T("Rig {name} is not answering ({url}).", name=r["name"], url=r["url"])))
+                out.append((f"rig:{r['name']}", T("Rig {name} is not answering ({url}).", name=r["name"],
+                                                  url=T("encrypted connection") if r.get("secure") else r["url"])))
             elif r["data"] and r["data"]["total_mhs"] <= 0:
                 out.append((f"rigzero:{r['name']}", T("Rig {name} reports 0 MH/s.", name=r["name"])))
         return out
@@ -540,6 +590,8 @@ class Alerter:
                 items.append(d)
                 keys.add("drop")
         now = time.time()
+        for text in self.watchdog_events():
+            self.last_error = self.send(f"🛠 Keryx Sentinel: {text}")
         for k, text in items:
             self._seen[k] = self._seen.get(k, 0) + 1
             if self._seen[k] < 2:
@@ -554,13 +606,13 @@ class Alerter:
                 self._seen.pop(k)
                 if k in self._active:
                     self._active.pop(k)
-                    self.last_error = self.send("✅ Keryx Sentinel: " + T("problem resolved ({what}).", what=alert_name(k)))
+                    self.last_error = self.send("✅ Keryx Sentinel: " + T("problem resolved ({what}).", what=alert_name(k)), urgent=False)
 
     def _loop(self):
         while True:
             time.sleep(self.CHECK_SEK)
             try:
-                if self.valid_url(self.url) and time.time() - self._t0 > self.GRACE_SEK:
+                if self.channels() and time.time() - self._t0 > self.GRACE_SEK:
                     self._check()
             except Exception as e:
                 self.last_error = f"{type(e).__name__}"
@@ -610,29 +662,57 @@ def parse_rigs(text: str):
     return rigs[:64]
 
 
+SECURE = "secure"   # url marker of a rig paired for farm control (asked over the encrypted, signed channel)
+
+
+def farm_data(status):
+    """Status of a paired Mining OS rig (keryx-control) -> the farm row format of fetch_miner_api."""
+    d = parse_miner_api(status.get("stats")) if isinstance(status.get("stats"), dict) else None
+    gpus = status.get("gpus") or []
+    if d is None:
+        d = {"per_gpu": [], "total_mhs": 0.0, "accepted": None, "invalid": None, "rejected": None, "name": "", "version": ""}
+    if not d["per_gpu"] and gpus:
+        d["per_gpu"] = [{"busid": g.get("index"), "mhs": None, "temp": g.get("temp"), "fan": g.get("fan")} for g in gpus]
+    d["version"] = d.get("version") or str((status.get("miner") or {}).get("version") or "")
+    return d
+
+
 class FarmPoller:
-    """Asks every rig's miner API every 15 s (in parallel) and stores the farm hashrate once a minute."""
+    """Asks every rig's miner API every 15 s (in parallel) and stores the farm hashrate once a minute.
+    Rigs paired for farm control are asked over their encrypted, signed channel instead (sentinel.control)."""
     POLL_SEK = 15
     RECORD_SEK = 60
 
     def __init__(self, rec, local_fn):
         self.rec, self.local_fn = rec, local_fn
-        self.rigs, self.include_local = [], True
+        self.rigs, self.include_local, self.secure = [], True, []
         self.state = {}
         self.lock = threading.Lock()
         self._last_rec = 0.0
+        self._wake = threading.Event()
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def configure(self, rigs, include_local: bool):
+    def configure(self, rigs, include_local: bool, secure=()):
         with self.lock:
-            self.rigs, self.include_local = list(rigs), bool(include_local)
+            self.secure = [n for n in secure]
+            self.rigs = [(n, u) for n, u in rigs if n not in self.secure]
+            self.include_local = bool(include_local)
 
     def _poll(self, job):
         name, url, local = job
+        status, err = None, ""
         try:
-            data = self.local_fn() if local else fetch_miner_api(url)
-        except Exception:
-            data = None
+            if url == SECURE:
+                from sentinel import control
+                status = control.call(name, "status", timeout=10)
+                data = farm_data(status)
+            else:
+                data = self.local_fn() if local else fetch_miner_api(url)
+        except Exception as e:
+            data, err = None, str(e)
+        with self.lock:
+            s = self.state.setdefault(name, {"name": name, "data": None, "last_ok": None})
+            s["control"], s["error"] = status if status is not None else s.get("control"), err
         return name, url, local, data
 
     def _loop(self):
@@ -640,7 +720,8 @@ class FarmPoller:
         while True:
             try:
                 with self.lock:
-                    jobs = ([(LOCAL_RIG, "", True)] if self.include_local else []) + [(n, u, False) for n, u in self.rigs]
+                    jobs = (([(LOCAL_RIG, "", True)] if self.include_local else []) + [(n, u, False) for n, u in self.rigs]
+                            + [(n, SECURE, False) for n in self.secure])
                 if jobs:
                     with ThreadPoolExecutor(max_workers=min(16, len(jobs))) as ex:
                         res = list(ex.map(self._poll, jobs))
@@ -651,7 +732,7 @@ class FarmPoller:
                             self.state.pop(n)
                         for name, url, local, data in res:
                             s = self.state.setdefault(name, {"name": name, "data": None, "last_ok": None})
-                            s.update(url=url, local=local, ok=data is not None)
+                            s.update(url=url, local=local, ok=data is not None, secure=url == SECURE)
                             if data is not None:
                                 s["data"], s["last_ok"] = data, now
                     if now - self._last_rec >= self.RECORD_SEK:
@@ -659,11 +740,16 @@ class FarmPoller:
                         self.rec.record_farm([(n, d["total_mhs"] if d else None, d is not None) for n, _, _, d in res])
             except Exception:
                 pass
-            time.sleep(self.POLL_SEK)
+            self._wake.wait(self.POLL_SEK)
+            self._wake.clear()
+
+    def poll_now(self):
+        """Ask all rigs again right away (after a command), instead of waiting for the next round."""
+        self._wake.set()
 
     def snapshot(self):
         with self.lock:
-            order = ([LOCAL_RIG] if self.include_local else []) + [n for n, _ in self.rigs]
+            order = ([LOCAL_RIG] if self.include_local else []) + [n for n, _ in self.rigs] + list(self.secure)
             return [dict(self.state[n]) for n in order if n in self.state]
 
 

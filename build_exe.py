@@ -56,7 +56,7 @@ PyInstaller.__main__.run(EXTRA + [
     "--collect-all", "streamlit",
     "--copy-metadata", "streamlit", "--copy-metadata", "psutil", "--copy-metadata", "nvidia-ml-py", "--copy-metadata", "websocket-client",
     "--hidden-import", "psutil", "--hidden-import", "pynvml", "--hidden-import", "websocket",
-    "--hidden-import", "segno", "--hidden-import", "sqlite3", "--hidden-import", "getpass", "--hidden-import", "zipfile",
+    "--hidden-import", "segno", "--hidden-import", "cryptography", "--hidden-import", "sqlite3", "--hidden-import", "getpass", "--hidden-import", "zipfile",
     "--add-data", data("app.py", "."), "--add-data", data("i18n.py", "."), "--add-data", data("sentinel", "sentinel"), "--add-data", data("assets", "assets"), "--add-data", data(".streamlit", ".streamlit"),
     os.path.join(HERE, "run_sentinel.py"),
 ])

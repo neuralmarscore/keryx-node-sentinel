@@ -26,6 +26,9 @@ import sentinel.core as core  # noqa: E402
 from sentinel.core import _default_lang, _OFF  # noqa: E402
 from sentinel.ui import _nice_int  # noqa: E402
 import sentinel.updater as updater  # noqa: E402
+import sentinel.control as control  # noqa: E402
+import sentinel.notify as notify  # noqa: E402
+from sentinel import lan_https  # noqa: E402
 
 updater.cleanup_leftovers()
 
@@ -114,28 +117,122 @@ with st.sidebar:
         farm_rigs = parse_rigs(farm_text)
         if farm_text.strip():
             st.caption(T("{n} rigs recognized.", n=len(farm_rigs)))
+    with st.expander("🛡 " + T("Farm control (Mining OS rigs)")):
+        st.caption(T("Steer Keryx Mining OS rigs from the FARM tab: miner, reboot, power limit, clocks and fans. "
+                     "End-to-end encrypted (TLS 1.3 straight to the rig) and every command signed with this PC's key."))
+        if not control.has_password():
+            st.caption(T("First set a control password. Anyone in your home network can open the dashboard, "
+                         "but only someone with this password can steer your rigs."))
+            _p1 = st.text_input(T("New control password"), type="password", key="ctl_new1")
+            _p2 = st.text_input(T("Repeat the password"), type="password", key="ctl_new2")
+            if st.button(T("Set password"), key="ctl_setpw"):
+                if _p1 != _p2:
+                    st.error(T("The two passwords are not the same."))
+                else:
+                    try:
+                        control.set_password(_p1)
+                        st.session_state["ctl_ok"] = True
+                        st.rerun()
+                    except control.ControlError as e:
+                        st.error(T("Failed: {err}", err=e))
+        elif not st.session_state.get("ctl_ok"):
+            _pw = st.text_input(T("Control password"), type="password", key="ctl_pw")
+            if st.button(T("Unlock"), key="ctl_unlock"):
+                if control.check_password(_pw):
+                    st.session_state["ctl_ok"] = True
+                    st.rerun()
+                else:
+                    st.error(T("Wrong password."))
+        else:
+            for _rn, _ri in control.rigs().items():
+                _c1, _c2 = st.columns([3, 1])
+                _c1.markdown(f"🔒 **{esc(_rn)}** · {esc(_ri['addr'])}")
+                if _c2.button(T("Forget"), key=f"ctl_forget_{_rn}"):
+                    control.forget(_rn)
+                    st.rerun()
+            st.caption(T("Pair a rig: on its screen (under Control) you see its address and a pairing code. "
+                         "The code is new every 10 minutes."))
+            _addr = st.text_input(T("Rig address"), key="ctl_addr", placeholder="192.168.1.21")
+            _code = st.text_input(T("Pairing code"), key="ctl_code", placeholder="K7M2Q-XP9RT")
+            _nm = st.text_input(T("Name (optional)"), key="ctl_name", placeholder="Rig-2")
+            if st.button(T("Pair"), key="ctl_pair", disabled=not (_addr and _code)):
+                try:
+                    _new = control.pair(_addr, _code, _nm)
+                    st.session_state["ctl_msg"] = ("ok", T("{name} is paired.", name=_new))
+                    st.rerun()
+                except control.ControlError as e:
+                    st.error(T("Not paired: {err}", err=e))
+            if st.button(T("Lock farm control"), key="ctl_lock"):
+                st.session_state["ctl_ok"] = False
+                st.rerun()
+    secure_rigs = list(control.rigs())
     st.session_state.setdefault("currency", _st.get("currency", "USD") if _st.get("currency", "USD") in CURRENCIES else "USD")
     currency = st.selectbox(T("Currency"), list(CURRENCIES), key="currency",
                             help=T("Currency for balances and earnings. The KRX price is quoted in USD and converted."))
     kwh_price = st.number_input(T("Electricity price (per kWh, in your currency)"), min_value=0.0,
                                 value=float(_st.get("kwh_price", 0.0)), step=0.01, format="%.3f",
                                 help=T("Used for the power-cost and net-profit estimate. 0 = hide costs."))
-    with st.expander("🔔 " + T("Advanced: webhook alerts (optional)")):
-        st.caption(T("Leave empty to disable. Works with any Discord or Slack webhook URL."))
+    _sec = notify.load_secrets()
+    with st.expander("🔔 " + T("Alerts: phone, e-mail, Discord (optional)")):
+        st.caption(T("You get a message when the miner/node stops, a GPU gets too hot, the hashrate drops, a rig stops answering "
+                     "or a rig's watchdog restarts its miner. Use one way or several."))
+        st.markdown("**📱 " + T("Push to your phone (ntfy)") + "**")
+        st.caption(T("Install the free ntfy app (Google Play, F-Droid or App Store), tap +, enter the topic below and subscribe. "
+                     "The topic works like a password: anyone who knows it can read your alerts."))
+        push_on = st.checkbox(T("Send push messages"), value=bool(_sec.get("ntfy_topic")), key="push_on")
+        if push_on and not _sec.get("ntfy_topic"):
+            notify.save_secrets(ntfy_topic=notify.new_topic())
+            _sec = notify.load_secrets()
+        ntfy_topic = _sec.get("ntfy_topic", "") if push_on else ""
+        if push_on:
+            st.code(ntfy_topic, language=None)
+            _q = qr_svg(notify.subscribe_link(_sec.get("ntfy_server", notify.NTFY_DEFAULT), ntfy_topic))
+            if _q:
+                st.caption(T("Android: scan this code with the phone's camera, it opens the ntfy app and subscribes:"))
+                st.markdown(f'<div style="display:flex;justify-content:center;margin:6px 0">{_q}</div>', unsafe_allow_html=True)
+            ntfy_server = st.text_input(T("ntfy server"), value=_sec.get("ntfy_server", notify.NTFY_DEFAULT),
+                                        help=T("ntfy.sh is free. You can also run your own ntfy server.")).strip()
+            ntfy_token = st.text_input(T("Access token (only for your own protected server)"), value=_sec.get("ntfy_token", ""),
+                                       type="password").strip()
+            if st.button(T("New topic"), help=T("Makes a new secret topic, e.g. if someone else learned the old one.")):
+                notify.save_secrets(ntfy_topic=notify.new_topic())
+                st.rerun()
+            notify.save_secrets(ntfy_server=ntfy_server, ntfy_token=ntfy_token)
+        else:
+            ntfy_server, ntfy_token = _sec.get("ntfy_server", notify.NTFY_DEFAULT), ""
+            if _sec.get("ntfy_topic"):
+                notify.save_secrets(ntfy_topic="")
+        st.markdown("**✉ " + T("E-mail") + "**")
+        mail_on = st.checkbox(T("Send e-mails"), value=bool(_sec.get("mail_host")), key="mail_on")
+        mail_cfg = {}
+        if mail_on:
+            st.caption(T("Uses your mail provider's server (SMTP). Gmail: smtp.gmail.com, port 587, and an app password "
+                         "(Google account → Security → App passwords). The password stays on this PC in notify_secrets.json."))
+            _m1, _m2 = st.columns([3, 1])
+            mail_cfg["host"] = _m1.text_input(T("SMTP server"), value=_sec.get("mail_host", ""), placeholder="smtp.gmail.com").strip()
+            mail_cfg["port"] = _m2.number_input(T("Port"), 1, 65535, int(_sec.get("mail_port", 587)))
+            mail_cfg["user"] = st.text_input(T("Login (usually your e-mail address)"), value=_sec.get("mail_user", "")).strip()
+            mail_cfg["password"] = st.text_input(T("Password / app password"), value=_sec.get("mail_password", ""), type="password")
+            mail_cfg["to"] = st.text_input(T("Send to"), value=_sec.get("mail_to", ""), placeholder="you@example.com").strip()
+            mail_cfg["from"] = mail_cfg["user"]
+            notify.save_secrets(mail_host=mail_cfg["host"], mail_port=int(mail_cfg["port"]), mail_user=mail_cfg["user"],
+                                mail_password=mail_cfg["password"], mail_to=mail_cfg["to"])
+        elif _sec.get("mail_host"):
+            notify.save_secrets(mail_host="", mail_password="")
+        st.markdown("**💬 " + T("Discord / Slack") + "**")
         webhook_url = st.text_input(T("Webhook URL"), value=_st.get("webhook_url", os.getenv("KERYX_WEBHOOK", "")),
                                     type="password", placeholder="https://discord.com/api/webhooks/…",
-                                    help=T("You get a message when the miner/node stops, the GPU gets too hot or the hashrate drops. "
-                                           "Treat the URL like a password.")).strip()
+                                    help=T("Leave empty to disable. Works with any Discord or Slack webhook URL. Treat the URL like a password.")).strip()
         drop_on = st.checkbox(T("Hashrate-drop alert"), value=bool(_st.get("drop_on", True)),
                               help=T("Compares the last 10 min with the 24 h before. Needs at least 3 h of recorded history."))
         drop_pct = st.slider(T("Alert if hashrate is lower by (%)"), 10, 80, int(_st.get("drop_pct", 30)), 5, disabled=not drop_on)
         if st.button(T("Send test message")):
             _t = Alerter.__new__(Alerter)
-            _t.url = webhook_url
-            st.session_state["wh_test"] = Alerter.send(_t, "🔔 Keryx Sentinel: " + T("test message – alerts are working."))
+            _t.url, _t.ntfy, _t.mail = webhook_url, (ntfy_server, ntfy_topic, ntfy_token), mail_cfg
+            st.session_state["wh_test"] = Alerter.send(_t, "🔔 Keryx Sentinel: " + T("test message – alerts are working."), urgent=False)
         if "wh_test" in st.session_state:
             st.caption("✅ " + T("Sent.") if not st.session_state["wh_test"] else "❌ " + T("Failed: {err}", err=st.session_state['wh_test']))
-        st.caption(T("Sent by a background thread, only while Streamlit is running. The URL is stored in sentinel_state.json (kept out of git)."))
+        st.caption(T("Sent by a background thread, only while the Sentinel is running."))
     with st.expander("🧠 " + T("AI gateway (beta)")):
         st.caption(T("Works with the official keryx-gateway (github.com/Keryx-Labs/keryx-gateway): start it on this PC, "
                      "then enter http://127.0.0.1:8788 and the gateway's API key (KERYX_GATEWAY_API_KEY). "
@@ -186,10 +283,16 @@ with st.sidebar:
         if _lan:
             st.caption(T("Watch the dashboard from your phone, tablet or laptop in the same Wi-Fi – then you can close the window "
                          "on the mining PC and it has almost no load. Scan the code or type the address:"))
+            st.caption(T("The connection is encrypted (HTTPS). Your home network has no official certificate, so the browser "
+                         "warns once (“not private”). Check that its certificate fingerprint starts like the one below, then "
+                         "continue (Chrome: Advanced → Proceed)."))
             _qr = qr_svg(_lan)
             if _qr:
                 st.markdown(f'<div style="display:flex;justify-content:center;margin:6px 0">{_qr}</div>', unsafe_allow_html=True)
             st.code(_lan, language=None)
+            _fp = lan_https.fingerprint()
+            if _fp:
+                st.caption(T("Certificate fingerprint (SHA-256): {fp} …", fp=_fp[:23]))
             st.caption(T("Does not open? Allow the Sentinel in the Windows firewall for private networks. "
                          "Everyone in your home network can open this page – only use it at home, never forward the port in your router."))
         else:
@@ -242,7 +345,7 @@ def start_alerter():
 
 
 alerter = start_alerter()
-alerter.configure(webhook_url, drop_on, drop_pct)
+alerter.configure(webhook_url, drop_on, drop_pct, (ntfy_server, ntfy_topic, ntfy_token), mail_cfg)
 
 
 def _merged_gpus():
@@ -271,7 +374,7 @@ def start_farm():
 
 recorder.gpu_sampler = _sample_gpus
 farm = start_farm()
-farm.configure(farm_rigs, farm_local)
+farm.configure(farm_rigs, farm_local, secure_rigs)
 alerter.gpu_fn = _merged_gpus
 alerter.farm = farm
 
@@ -398,6 +501,189 @@ def dashboard():
         st.caption(T("Or write to the developer on Discord: {name}", name=DEV_DISCORD))
         with st.expander(T("Error details")):
             st.code(anonymize(err))
+
+
+def _ctl(name, op, args=None, ok_text=""):
+    """Sends one signed command and keeps the outcome for the message line of the control panel."""
+    try:
+        res = control.call(name, op, args)
+        st.session_state["ctl_msg"] = ("ok", ok_text or T("Done."))
+        farm.poll_now()
+        return res
+    except control.ControlError as e:
+        st.session_state["ctl_msg"] = ("bad", T("{rig}: {err}", rig=name, err=e))
+        return None
+
+
+def _oc_values(stat, idx):
+    oc = (stat or {}).get("oc") or {}
+    src = (oc.get("trial") or {}).get("settings") or oc.get("confirmed") or {}
+    return src.get(str(idx), {})
+
+
+def farm_control(rigs):
+    """FARM tab: steer paired Mining OS rigs (encrypted, signed). Locked until the control password is entered."""
+    st.markdown('<div style="height:12px"></div>', unsafe_allow_html=True)
+    if not st.session_state.get("ctl_ok"):
+        st.markdown(panel("FARM CONTROL", srow("warn", "Farm control is locked. Unlock it in the start menu under 🛡 Farm control.")),
+                    unsafe_allow_html=True)
+        return
+    msg = st.session_state.pop("ctl_msg", None)
+    if msg:
+        (st.success if msg[0] == "ok" else st.error)(msg[1])
+    names = [r["name"] for r in rigs if r.get("secure")]
+    if not names:
+        return
+    name = st.selectbox(T("Rig to control"), names, key="ctl_rig")
+    r = next(x for x in rigs if x["name"] == name)
+    stat = r.get("control")
+    if not r["ok"] or not stat:
+        st.markdown(panel("FARM CONTROL · " + esc(name), srow("bad", T("Not answering: {err}", err=r.get("error") or "–"), raw=False)),
+                    unsafe_allow_html=True)
+        return
+    mi = stat.get("miner") or {}
+    oc = stat.get("oc") or {}
+    trial = oc.get("trial")
+    head = [srow("ok" if mi.get("active") else "bad", T("Miner {name}: {state}", name=" ".join(x for x in (mi.get("kind"), mi.get("version")) if x) or "–",
+                                                      state=T("running") if mi.get("active") else T("stopped"))),
+            srow("ok", T("Encrypted and signed connection · OS {v}", v=stat.get("os_version") or "?"))]
+    if stat.get("gpu_error"):
+        head.append(srow("bad", T("GPU driver: {err}", err=stat["gpu_error"])))
+    lr = stat.get("last_revert")
+    if lr and not trial and time.time() - lr["t"] < 1800:
+        head.append(srow("warn", T("The last overclock trial was undone at {t}: {why}", t=datetime.fromtimestamp(lr["t"]).strftime("%H:%M"),
+                                   why=lr.get("detail") or "")))
+    if trial:
+        left = max(0, int(trial["until"] - time.time()))
+        head.append(srow("warn", T("New overclock on trial: it is undone in {s} s unless you keep it.", s=left)))
+    st.markdown(panel("FARM CONTROL · " + esc(name), "".join(head)), unsafe_allow_html=True)
+    if trial:
+        c1, c2, _ = st.columns([1, 1, 3])
+        if c1.button("✅ " + T("Keep the new overclock"), key="ctl_keep"):
+            _ctl(name, "oc_confirm", ok_text=T("Overclock kept. It also comes back after a restart."))
+            st.rerun()
+        if c2.button("↩ " + T("Undo now"), key="ctl_undo"):
+            _ctl(name, "oc_reset", ok_text=T("All cards are back on their default settings."))
+            st.rerun()
+    c1, c2, c3, c4 = st.columns(4)
+    if c1.button("🔄 " + T("Restart miner"), key="ctl_mrestart"):
+        _ctl(name, "miner_restart", ok_text=T("Miner restarts."))
+    if c2.button("⏹ " + T("Stop miner"), key="ctl_mstop"):
+        _ctl(name, "miner_stop", ok_text=T("Miner stopped."))
+    if c3.button("▶ " + T("Start miner"), key="ctl_mstart"):
+        _ctl(name, "miner_start", ok_text=T("Miner starts."))
+    sure = c4.checkbox(T("Really reboot"), key="ctl_rb_sure")
+    if c4.button("⏻ " + T("Reboot rig"), key="ctl_reboot", disabled=not sure):
+        _ctl(name, "reboot", ok_text=T("The rig restarts. It answers again in 1–3 minutes."))
+    gpus = stat.get("gpus") or []
+    rows = [[g["index"], str(g.get("name", "")).replace("NVIDIA GeForce ", ""),
+             f'{g["temp"]:.0f} °C' if g.get("temp") is not None else "–",
+             f'{g["power"]:.0f} / {g["power_limit"]:.0f} W' if g.get("power") is not None and g.get("power_limit") else "–",
+             f'{g["core"]:.0f} / {g["mem"]:.0f} MHz' if g.get("core") is not None and g.get("mem") is not None else "–",
+             f'{g["fan"]:.0f} %' if g.get("fan") is not None else "–"] for g in gpus]
+    st.markdown(panel("CARDS (LIVE)", html_table(["GPU", "Card", "Temp", "Power / limit", "Core / memory", "Fan"], rows)
+                      if rows else srow("warn", "No cards found.")), unsafe_allow_html=True)
+    if gpus:
+        with st.form(f"ctl_oc_{name}"):
+            st.markdown("**" + T("Overclock per card") + "** · " + T("0 = driver default. Clocks are locked to the value you enter."))
+            settings = {}
+            for g in gpus:
+                i, cur = g["index"], _oc_values(stat, g["index"])
+                cols = st.columns([2, 1, 1, 1, 1])
+                cols[0].markdown(f"GPU {i} · {esc(str(g.get('name', '')).replace('NVIDIA GeForce ', ''))}")
+                pl = cols[1].number_input(T("Power W ({lo}–{hi})", lo=f"{g.get('pl_min') or 0:.0f}", hi=f"{g.get('pl_max') or 0:.0f}"),
+                                          0, int(g.get("pl_max") or 1000), int(cur.get("pl", 0)), 5, key=f"ctl_pl_{name}_{i}")
+                core = cols[2].number_input(T("Core MHz (≤ {hi})", hi=f"{g.get('core_max') or 0:.0f}"), 0, int(g.get("core_max") or 5000),
+                                            int(cur.get("core", 0)), 15, key=f"ctl_core_{name}_{i}")
+                mem = cols[3].number_input(T("Memory MHz (≤ {hi})", hi=f"{g.get('mem_max') or 0:.0f}"), 0, int(g.get("mem_max") or 15000),
+                                           int(cur.get("mem", 0)), 50, key=f"ctl_mem_{name}_{i}")
+                fan = cols[4].number_input(T("Fan % ({lo}–{hi})", lo=g.get("fan_min") or "–", hi=g.get("fan_max") or "–"), 0, 100,
+                                           int(cur.get("fan", 0)), 5, key=f"ctl_fan_{name}_{i}", disabled=g.get("fan_min") is None)
+                settings[str(i)] = {k: v for k, v in (("pl", pl), ("core", core), ("mem", mem), ("fan", fan)) if v}
+            tcol, acol, rcol = st.columns([2, 1, 1])
+            trial_s = tcol.select_slider(T("Trial time"), [60, 120, 300, 600], 120, format_func=lambda s: f"{s // 60} min",
+                                         key=f"ctl_trial_{name}")
+            apply_ = acol.form_submit_button("🧪 " + T("Try it"))
+            reset_ = rcol.form_submit_button("↺ " + T("All default"))
+        if apply_:
+            _ctl(name, "oc_apply", {"gpus": settings, "trial_seconds": trial_s},
+                 ok_text=T("Running on trial. Watch temperature and hashrate, then press “Keep”."))
+            st.rerun()
+        if reset_:
+            _ctl(name, "oc_reset", ok_text=T("All cards are back on their default settings."))
+            st.rerun()
+    wd = stat.get("watchdog") or {}
+    wcfg = wd.get("config") or {}
+    if wcfg:
+        with st.expander("🐕 " + T("Watchdog: {state}", state=T("on") if wcfg.get("enabled") else T("off"))):
+            st.caption(T("Restarts a miner that hashed and then hangs at 0 H/s, and reboots the rig when the driver loses a GPU. "
+                         "Each step is sent to your alert channels (phone, e-mail, Discord)."))
+            with st.form(f"ctl_wd_{name}"):
+                w_on = st.checkbox(T("Watchdog on"), value=bool(wcfg.get("enabled")))
+                w1, w2 = st.columns(2)
+                w_min = w1.number_input(T("Restart after (minutes without hashrate)"), 3, 120, int(wcfg.get("stall_minutes", 10)))
+                w_max = w2.number_input(T("At most restarts per hour"), 1, 10, int(wcfg.get("max_restarts_per_hour", 3)))
+                w_rb = st.checkbox(T("Reboot the rig when the driver loses a GPU (at most once an hour)"),
+                                   value=bool(wcfg.get("reboot_on_gpu_lost", True)))
+                if st.form_submit_button(T("Save watchdog")):
+                    _ctl(name, "watchdog_set", {"enabled": w_on, "stall_minutes": int(w_min), "max_restarts_per_hour": int(w_max),
+                                                 "reboot_on_gpu_lost": w_rb}, ok_text=T("Watchdog settings saved on the rig."))
+                    st.rerun()
+            evs = wd.get("events") or []
+            if evs:
+                st.markdown(html_table(["Time", "Step"], [[datetime.fromtimestamp(e_["t"]).strftime("%d.%m. %H:%M"), e_.get("detail", "")]
+                                                         for e_ in reversed(evs)]), unsafe_allow_html=True)
+            else:
+                st.caption(T("No watchdog steps so far."))
+    with st.expander("📁 " + T("Overclock profiles (several rigs at once)")):
+        profs = control.profiles()
+        st.caption(T("A profile gives every card of the chosen rigs the same values, on trial like above. 0 = driver default."))
+        pc = st.columns(5)
+        p_name = pc[0].text_input(T("Profile name"), key="prof_name")
+        p_vals = {"pl": pc[1].number_input(T("Power W"), 0, 1000, 0, 5, key="prof_pl"),
+                  "core": pc[2].number_input(T("Core MHz"), 0, 5000, 0, 15, key="prof_core"),
+                  "mem": pc[3].number_input(T("Memory MHz"), 0, 15000, 0, 50, key="prof_mem"),
+                  "fan": pc[4].number_input(T("Fan %"), 0, 100, 0, 5, key="prof_fan")}
+        if st.button(T("Save profile"), key="prof_save"):
+            try:
+                control.save_profile(p_name, p_vals)
+                st.rerun()
+            except control.ControlError as e:
+                st.error(T("Failed: {err}", err=e))
+        if profs:
+            st.markdown(html_table(["Profile", "Power", "Core", "Memory", "Fan"],
+                                   [[n, v.get("pl", "–"), v.get("core", "–"), v.get("mem", "–"), v.get("fan", "–")] for n, v in profs.items()]),
+                        unsafe_allow_html=True)
+            ac = st.columns([2, 3, 1, 1])
+            which = ac[0].selectbox(T("Profile"), list(profs), key="prof_pick")
+            targets = ac[1].multiselect(T("Rigs"), names, default=[name], key="prof_rigs")
+            if ac[2].button("🧪 " + T("Try on rigs"), key="prof_apply", disabled=not targets):
+                done, bad = [], []
+                by_name = {x["name"]: x for x in rigs}
+                for t in targets:
+                    stt = (by_name.get(t) or {}).get("control")
+                    try:
+                        control.call(t, "oc_apply", {"gpus": control.profile_for(stt, profs[which]), "trial_seconds": 120})
+                        done.append(t)
+                    except control.ControlError as e:
+                        bad.append(f"{t}: {e}")
+                st.session_state["ctl_msg"] = (("bad", "; ".join(bad)) if bad else
+                                               ("ok", T("Profile {p} on trial on: {rigs}. Keep it on each rig.", p=which, rigs=", ".join(done))))
+                farm.poll_now()
+                st.rerun()
+            if ac[3].button("🗑 " + T("Delete"), key="prof_del"):
+                control.delete_profile(which)
+                st.rerun()
+    with st.expander("📜 " + T("Command log of this rig")):
+        try:
+            entries = control.call(name, "log", {"limit": 30}) or []
+        except control.ControlError as e:
+            entries = []
+            st.caption(T("Failed: {err}", err=e))
+        st.markdown(html_table(["Time", "From", "Command", "Result"],
+                               [[datetime.fromtimestamp(e_["t"]).strftime("%d.%m. %H:%M:%S"), str(e_.get("who", "")),
+                                 str(e_.get("op", "")), ("✅ " if e_.get("ok") else "❌ ") + str(e_.get("detail") or "")]
+                                for e_ in reversed(entries)]) if entries else "", unsafe_allow_html=True)
 
 
 def _dashboard():
@@ -833,7 +1119,7 @@ def _dashboard():
             else:
                 s_, t_ = "ok", "Online"
             age = time.time() - r["last_ok"] if r["last_ok"] else None
-            rows.append([f"{_dot[s_]} {T(t_)}", T(r["name"]) if r["local"] else r["name"],
+            rows.append([f"{_dot[s_]} {T(t_)}", T(r["name"]) if r["local"] else ("🔒 " if r.get("secure") else "") + r["name"],
                          f'{d["total_mhs"]:.3f} MH/s' if d else "–", _ngpu(r) or "–",
                          d.get("accepted") if d and d.get("accepted") is not None else "–",
                          (d.get("rejected") or 0) + (d.get("invalid") or 0) if d and d.get("accepted") is not None else "–",
@@ -845,6 +1131,8 @@ def _dashboard():
                           "the Sentinel then asks it every 15 s over your home network. Only inside your home network – never forward port 4067.")
                if not farm_rigs else srow("ok", "Webhook alerts also report a rig that stops answering or drops to 0 MH/s."))),
             unsafe_allow_html=True)
+        if secure_rigs:
+            farm_control(rigs)
         f_vals, f_times = recorder.farm_series(hist_secs)
         st.markdown('<div style="height:12px"></div>' + panel("FARM HASHRATE (MH/S)", legend([("MH/s", NEON)]) + (
             svg_chart([("MH/s", NEON, f_vals)], _nice(max(f_vals)), _xl(f_times), w=1300, h=150, nd=1) if f_vals and max(f_vals) > 0

@@ -37,7 +37,8 @@ Starte deinen Miner mit `--api-bind 127.0.0.1:4067`. Dann liest der Sentinel die
 |---|---|---|
 | Währung, Strompreis | Werte in USD, EUR oder GBP; Stromkosten und Nettogewinn pro Tag | – |
 | 🏭 Farm | Deine anderen Rigs beobachten | [Farm](Farm.md) |
-| 🔔 Webhook-Alarme | Discord/Slack-Nachrichten bei Problemen | [Alarme](Alerts.md) |
+| 🔔 Alarme | Push aufs Handy (ntfy), E-Mail oder Discord/Slack bei Problemen | [Alarme](Alerts.md) |
+| 🛡 Farm-Steuerung | Keryx-Mining-OS-Rigs steuern (Miner, Neustart, Übertaktung, Watchdog) | [Farm](Farm.md) |
 | Diagnose-KI | Probleme von einer lokalen KI erklären lassen | [Diagnose-KI](Diagnosis-AI.md) |
 | 🔒 Datenschutz | Jede Online-Abfrage einzeln abschalten | [PRIVACY.md](../../../PRIVACY.md) |
 | Verlauf (Diagramme) | 15 Min., 1 h, 6 h oder 24 h in den Diagrammen | – |
