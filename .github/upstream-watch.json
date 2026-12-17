@@ -1,0 +1,101 @@
+{
+  "_comment": "What the upstream watcher (tools/upstream_watch.py) keeps an eye on. 'since' = everything up to this time has been checked against our tools. Move it forward when an update has been handled.",
+  "label": "upstream-update",
+  "repos": [
+    {
+      "repo": "Keryx-Labs/keryx-miner",
+      "watch": "releases",
+      "since": "2026-12-17T15:30:00Z",
+      "used_by": [
+        "Mining OS: Standard-Miner (bin/miner-profile.json: Dateiname, Startoptionen, Treiber-Minimum, Stats-API)",
+        "Sentinel: liest die Stats-API des Miners (sentinel/sources.py) und zeigt die Upstream-Version"
+      ]
+    },
+    {
+      "repo": "ocminer/keryx-miner-supr",
+      "watch": "releases",
+      "since": "2026-12-17T15:30:00Z",
+      "used_by": [
+        "Mining OS: optionaler Suprnova-Miner (bin/miner-profile.json: Dateinamen, SHA256SUMS, Startoptionen, Stats-API)",
+        "Sentinel: Standard-Miner fuer Version und Stats (MINER_REPO in sentinel/sources.py)"
+      ]
+    },
+    {
+      "repo": "Keryx-Labs/keryx-node",
+      "watch": "releases",
+      "since": "2026-12-17T15:30:00Z",
+      "used_by": [
+        "Sentinel: Node-Update-Button, Node-Version, wRPC-Abfragen und Log-Auswertung"
+      ]
+    },
+    {
+      "repo": "Keryx-Labs/keryx-gateway",
+      "watch": "commits",
+      "since": "2026-12-17T15:30:00Z",
+      "used_by": [
+        "Sentinel: Keryx-KI fragen (OpenAI-kompatible API auf 127.0.0.1:8788, Tier-Namen keryx-t2 bis keryx-t7)"
+      ]
+    }
+  ],
+  "orgs": [
+    {
+      "org": "Keryx-Labs",
+      "since": "2026-12-17T15:30:00Z",
+      "_comment": "Reports repositories created after 'since', so a new official tool is not missed."
+    }
+  ],
+  "apis": [
+    {
+      "name": "Keryx-KI-Anbieter (keryx-labs.com)",
+      "url": "https://keryx-labs.com/api/v1/ai/providers",
+      "fields": ["cohort", "cohort[].tier", "cohort[].identity", "cohort[].model", "virtual_daa_score"],
+      "used_by": "Sentinel: KI-Anbieter je Tier (fetch_providers)"
+    },
+    {
+      "name": "Wallet-Guthaben (keryx-labs.com)",
+      "url": "https://keryx-labs.com/api/v1/addresses/{address}/balance",
+      "needs_address": true,
+      "any_of": ["balance", "availableBalance", "total", "data.balance", "data.availableBalance", "data.total"],
+      "used_by": "Sentinel: Wallet-Guthaben (fetch_wallet_balance)"
+    },
+    {
+      "name": "Holder-Reward (keryx-labs.com)",
+      "url": "https://keryx-labs.com/api/v1/addresses/{address}/holder-reward",
+      "needs_address": true,
+      "fields": ["bracket_bps", "ratio", "is_miner", "production_24h_sompi", "full_bracket_ratio"],
+      "used_by": "Sentinel: Holder-Reward-Anzeige (fetch_holder_reward)"
+    },
+    {
+      "name": "Service-Strikes (keryx-labs.com)",
+      "url": "https://keryx-labs.com/api/v1/addresses/{address}/service-strikes",
+      "needs_address": true,
+      "fields": ["consecutive_misses", "lifetime_strikes"],
+      "used_by": "Sentinel: Inferenz-Dienst-Status (fetch_service_status)"
+    },
+    {
+      "name": "Beantwortete Anfragen (keryx-labs.com)",
+      "url": "https://keryx-labs.com/api/v1/addresses/{address}/inferences-served",
+      "needs_address": true,
+      "any_of": ["served", "answered"],
+      "used_by": "Sentinel: Inferenz-Dienst-Status (fetch_service_status)"
+    },
+    {
+      "name": "KRX-Kurs (CoinPaprika)",
+      "url": "https://api.coinpaprika.com/v1/tickers/krx-keryx",
+      "fields": ["quotes.USD.price"],
+      "used_by": "Sentinel: KRX-Preis (fetch_krx_quote)"
+    },
+    {
+      "name": "KRX-Kurs Reserve (nonkyc)",
+      "url": "https://api.nonkyc.io/api/v2/ticker/KRX_USDT",
+      "any_of": ["last_price", "lastPrice", "last", "[].last_price", "[].lastPrice", "[].last"],
+      "used_by": "Sentinel: KRX-Preis, Reservequelle (_fetch_nonkyc)"
+    },
+    {
+      "name": "Wechselkurse (Frankfurter)",
+      "url": "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR",
+      "fields": ["rates.EUR"],
+      "used_by": "Sentinel: Umrechnung in EUR/GBP (fetch_fx_rate)"
+    }
+  ]
+}

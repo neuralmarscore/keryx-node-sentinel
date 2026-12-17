@@ -1,0 +1,34 @@
+# Upstream watcher: once a day, looks for new Keryx Labs / Suprnova releases, new commits on
+# keryx-gateway, new Keryx-Labs repositories and changed public APIs, and opens an issue for each.
+# It changes no code. Run it by hand under Actions -> Upstream watcher -> Run workflow.
+# Optional: repository variable WATCH_ADDRESS = a public KRX miner address, so the
+# address-based explorer APIs (balance, holder reward, service strikes) are checked too.
+name: Upstream watcher
+
+on:
+  schedule:
+    - cron: "23 5 * * *"   # daily, 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Look for upstream changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WATCH_ADDRESS: ${{ vars.WATCH_ADDRESS }}
+        run: python tools/upstream_watch.py
