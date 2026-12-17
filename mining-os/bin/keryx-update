@@ -246,9 +246,38 @@ def sentinel():
     finally:
         shutil.rmtree(work, ignore_errors=True)
     k.save_json(k.STATE_FILE, {**k.state(), "sentinel_version": ver})
+    _refresh_os_tools(os.path.join(app, "mining-os"))
     k.systemctl("restart", "keryx-sentinel")
     k.log(f"Node Sentinel {ver} installed")
     return 0
+
+
+def _refresh_os_tools(src):
+    """The OS tools ship inside every Sentinel release (folder mining-os), so they update together with Sentinel."""
+    if not os.path.isdir(os.path.join(src, "bin")):
+        return
+    changed_units = False
+    for name in os.listdir(os.path.join(src, "bin")):
+        s, d = os.path.join(src, "bin", name), os.path.join(k.OPT, "bin", name)
+        if os.path.isfile(s) and not name.endswith(".pyc"):
+            shutil.copy2(s, d + ".new")
+            os.chmod(d + ".new", 0o644 if name.endswith((".py", ".html", ".css")) else 0o755)
+            os.replace(d + ".new", d)
+    unit_dir = k.ROOT + "/etc/systemd/system"
+    for name in os.listdir(os.path.join(src, "systemd")) if os.path.isdir(os.path.join(src, "systemd")) else []:
+        if name.endswith((".service", ".timer")):
+            s, d = os.path.join(src, "systemd", name), os.path.join(unit_dir, name)
+            new = open(s).read()
+            if not os.path.exists(d) or open(d).read() != new:
+                os.makedirs(unit_dir, exist_ok=True)
+                with open(d, "w") as f:
+                    f.write(new)
+                changed_units = True
+    if not os.path.exists(k.LOCAL_PROFILE) and os.path.exists(os.path.join(src, "miner-profile.json")):
+        shutil.copy2(os.path.join(src, "miner-profile.json"), k.LOCAL_PROFILE)
+    if changed_units:
+        k.systemctl("daemon-reload")
+    k.log("OS tools refreshed from the Sentinel release")
 
 
 def status():

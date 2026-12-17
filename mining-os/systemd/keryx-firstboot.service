@@ -1,0 +1,14 @@
+[Unit]
+Description=Keryx Mining OS first start (grow stick, identity, NVIDIA driver)
+After=local-fs.target network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/keryx/firstboot-done
+
+[Service]
+Type=oneshot
+ExecStart=/opt/keryx/bin/keryx-firstboot
+TimeoutStartSec=45min
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

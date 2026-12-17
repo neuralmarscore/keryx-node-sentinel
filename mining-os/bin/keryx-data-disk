@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# keryx-data-disk <disk>: erase a spare disk and use it for the AI models (/var/lib/keryx/models).
+# Called by the setup page only after the user ticked "the selected disk will be completely erased".
+set -euo pipefail
+DISK="/dev/${1:?usage: keryx-data-disk sdb}"
+[[ "$1" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+|vd[a-z]+)$ ]] || { echo "refusing: unexpected disk name $1"; exit 1; }
+ROOTDEV=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" 2>/dev/null || true)
+[ "$1" != "$ROOTDEV" ] || { echo "refusing: $DISK holds the running system"; exit 1; }
+if lsblk -no MOUNTPOINT "$DISK" | grep -q .; then echo "refusing: $DISK has mounted partitions"; exit 1; fi
+wipefs -a "$DISK" >/dev/null
+parted -s "$DISK" mklabel gpt mkpart keryx-data ext4 1MiB 100%
+udevadm settle
+PART=$(lsblk -lnpo NAME,TYPE "$DISK" | awk '$2=="part"{print $1; exit}')
+mkfs.ext4 -q -F -L keryx-data "$PART"
+UUID=$(blkid -s UUID -o value "$PART")
+MNT=/var/lib/keryx/models
+mkdir -p "$MNT"
+if [ -n "$(ls -A "$MNT" 2>/dev/null)" ]; then           # keep models that were already downloaded
+  mkdir -p /mnt/keryx-data && mount "$PART" /mnt/keryx-data && cp -a "$MNT"/. /mnt/keryx-data/ && umount /mnt/keryx-data
+fi
+sed -i '\#/var/lib/keryx/models#d' /etc/fstab
+echo "UUID=$UUID $MNT ext4 defaults,noatime,nofail 0 2" >> /etc/fstab
+mount "$MNT"
+chown keryx:keryx "$MNT"
+echo "data disk $PART mounted on $MNT"

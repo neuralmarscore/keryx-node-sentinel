@@ -1,0 +1,13 @@
+[Unit]
+Description=Keryx Mining OS setup page (port 80)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'P=/opt/keryx/sentinel/venv/bin/python; [ -x "$P" ] || P=/usr/bin/python3; exec "$P" /opt/keryx/bin/keryx-web'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

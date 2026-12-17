@@ -1,0 +1,38 @@
+# Builds the Keryx Mining OS USB image and attaches it to the GitHub release (next to the Sentinel downloads).
+# Runs when you publish a release, or by hand under Actions -> Build Mining OS image -> Run workflow (test build).
+name: Build Mining OS image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq debootstrap gdisk dosfstools mtools xz-utils
+      - name: Build image
+        run: |
+          VER="${{ github.event.release.tag_name || format('test-{0}', github.run_number) }}"
+          sudo bash mining-os/image/build-image.sh "${VER#v}" "$PWD/dist"
+          sudo chown -R "$(id -u)" dist
+      - name: Keep the image as a workflow artifact (test builds)
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keryx-mining-os
+          path: dist/*
+          retention-days: 3
+          compression-level: 0
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/keryx-mining-os-*

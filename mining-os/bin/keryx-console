@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""keryx-console: the status screen on the rig's own monitor (tty1). Shows the setup QR code until the rig is set up,
+then a small live status. Login for maintenance stays on the other consoles (Ctrl+Alt+F2)."""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import keryxos as k  # noqa: E402
+
+G, D, B, R, P = "\033[92m", "\033[2m", "\033[1m", "\033[0m", "\033[95m"
+LOGO = r"""
+   .-----.   _  __ _____ ______   ___  __
+   | |/  |  | |/ /| ____|  _ \ \ / | \/ /    MINING OS
+   | |\  |  | ' / |  _| | |_) \ V / \  /
+    \   /   | . \ | |___|  _ < | |  /  \     headless · powered by Node Sentinel
+     '-'    |_|\_\|_____|_| \_\|_| /_/\_\
+"""
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def qr(text):
+    try:
+        return subprocess.run(["qrencode", "-t", "ansiutf8", "-m", "1", text], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def active(unit):
+    return subprocess.run(["systemctl", "is-active", "--quiet", unit], stderr=subprocess.DEVNULL).returncode == 0
+
+
+def hashrate():
+    try:
+        d = json.loads(_LOCAL.open("http://127.0.0.1:4067/stats", timeout=2).read().decode())
+    except Exception:
+        return None
+    for key in ("hashrate", "total_hashrate", "hs"):
+        if isinstance(d.get(key), (int, float)):
+            return d[key]
+    return d
+
+
+def ok(flag):
+    return f"{G}●{R}" if flag else f"{P}●{R}"
+
+
+def screen():
+    ip = k.lan_ip()
+    rig = k.rig()
+    st = k.state()
+    out = ["\033[2J\033[H", G + LOGO + R]
+    gp = k.gpus()
+    drv = gp[0][2] if gp else None
+    out.append(f"  {ok(ip != '127.0.0.1')} Network   {ip if ip != '127.0.0.1' else 'no network yet (plug in a cable)'}")
+    out.append(f"  {ok(bool(gp))} GPUs      " + (", ".join(n for n, _, _ in gp) + f"  (driver {drv})" if gp
+                                                  else "none found yet (driver install may still be running)"))
+    fb = open(k.VAR + "/firstboot-status").read().strip() if os.path.exists(k.VAR + "/firstboot-status") else ""
+    if fb:
+        out.append(f"  {P}●{R} First start: {fb}")
+    if not rig.get("wallet"):
+        code = open(k.VAR + "/setup-code").read().strip() if os.path.exists(k.VAR + "/setup-code") else "------"
+        url = f"http://{ip}/?pin={code}"
+        out += ["", f"  {B}FIRST START{R}  scan with your phone, or open {G}{B}http://{ip}{R} on any PC in your home network",
+                f"  setup code: {G}{B}{code}{R}", "", qr(url)]
+    else:
+        miner = active("keryx-miner")
+        hr = hashrate() if miner else None
+        out.append(f"  {ok(miner)} Miner     {st.get('miner_version', '-')}  " + (f"{hr}" if hr is not None else ("starting / loading AI model" if miner else "stopped")))
+        out.append(f"  {ok(active('keryx-sentinel'))} Sentinel  {G}{B}http://{ip}:8501{R}")
+        up = k.load_json(k.UPDATE_FILE)
+        if up.get("last_error"):
+            out.append(f"  {P}!{R} {up['last_error']}")
+        out += ["", f"  {D}rig {rig.get('worker', '')} · {rig.get('mode', '')} · auto-update {'on' if rig.get('auto_update') else 'off'}{R}",
+                "", qr(f"http://{ip}:8501")]
+    out.append(f"  {D}maintenance login: Ctrl+Alt+F2 · {time.strftime('%H:%M')}{R}")
+    return "\n".join(out)
+
+
+def main():
+    while True:
+        try:
+            sys.stdout.write(screen())
+            sys.stdout.flush()
+        except Exception as e:     # never die on the console; show the problem and keep going
+            print(f"keryx-console: {e}")
+        time.sleep(10)
+
+
+if __name__ == "__main__":
+    if "--once" in sys.argv:
+        print(screen())
+    else:
+        main()

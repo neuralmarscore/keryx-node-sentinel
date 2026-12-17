@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import tarfile
 import tempfile
@@ -200,13 +201,39 @@ def safe_extract(tar_path, dest):
         t.extractall(dest)
 
 
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def write_rig(cfg):
+    """Save the rig settings and pre-fill Sentinel (wallet, mode, node). Used by keryx-setup and the web setup."""
+    save_json(RIG_FILE, cfg, mode=0o640)
+    path = os.path.join(VAR, "sentinel", "sentinel_state.json")
+    st = load_json(path)
+    st.update(address=cfg["wallet"], mode="Pool" if cfg["mode"] == "pool" else "Solo", miner_build="fork",
+              miner_api="http://127.0.0.1:4067/mmpos", no_node=cfg["mode"] == "pool")
+    if cfg.get("node_ws"):
+        st["node_ws"] = cfg["node_ws"]
+    save_json(path, st)
+    if not ROOT:
+        subprocess.run(["chgrp", "keryx", RIG_FILE], check=False)
+        subprocess.run(["chown", "-R", "keryx:keryx", os.path.dirname(path)], check=False)
+
+
 def systemctl(*args):
     if os.environ.get("KERYX_TEST_NO_SYSTEMD") == "1":
         return _fake_systemctl(*args)
     return subprocess.run(["systemctl", *args], capture_output=True, text=True).returncode == 0
 
 
-def _fake_systemctl(action, unit="keryx-miner"):
+def _fake_systemctl(action, unit="keryx-miner", *_):
     """Tests only: run the miner as a plain child process instead of a systemd service."""
     pidf = VAR + "/test-miner.pid"
     if action in ("restart", "stop"):

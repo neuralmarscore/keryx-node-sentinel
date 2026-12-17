@@ -4,7 +4,6 @@ Run again any time to change the settings:  sudo keryx-setup"""
 import os
 import re
 import socket
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -123,23 +122,9 @@ def main():
     if old.get("line"):
         cfg["line"] = old["line"]
 
-    k.save_json(k.RIG_FILE, cfg, mode=0o640)
-    _sentinel_defaults(cfg)
+    k.write_rig(cfg)
     print(f"\n{G}✓{R} saved to {k.RIG_FILE}")
     return 0
-
-
-def _sentinel_defaults(cfg):
-    """First start of Sentinel: wallet and node already filled in. Later changes in Sentinel itself are kept."""
-    path = os.path.join(k.VAR, "sentinel", "sentinel_state.json")
-    st = k.load_json(path)
-    st.update(address=cfg["wallet"], mode="Pool" if cfg["mode"] == "pool" else "Solo", miner_build="fork",
-              miner_api="http://127.0.0.1:4067/mmpos", no_node=cfg["mode"] == "pool")
-    if cfg.get("node_ws"):
-        st["node_ws"] = cfg["node_ws"]
-    k.save_json(path, st)
-    if not k.ROOT:
-        subprocess.run(["chown", "-R", "keryx:keryx", os.path.dirname(path)], check=False)
 
 
 if __name__ == "__main__":
