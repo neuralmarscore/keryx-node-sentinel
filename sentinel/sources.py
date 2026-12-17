@@ -597,39 +597,94 @@ MINER_API_DEFAULT = "http://127.0.0.1:4067/mmpos"
 _HASH_UNITS = {"hs": 1e-6, "khs": 1e-3, "mhs": 1.0, "ghs": 1e3}
 
 
+OFFICIAL_STATS_PATH = "/v1/miner/stats"
+
+
+def _get_json(url: str):
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=1.5) as r:
+        return json.loads(r.read().decode("utf-8", errors="replace"))
+
+
+def _parse_mmpos(d: dict) -> dict:
+    f = _HASH_UNITS.get(str(d.get("units", "hs")).lower(), 1e-6)
+    hashes = [float(h or 0) * f for h in (d.get("hash") or [])]
+    bus = list(d.get("busid") or [])
+    bus += [None] * (len(hashes) - len(bus))
+    air = [int(float(x)) for x in (d.get("air") or [])[:3]] + [0, 0, 0]
+
+    def _arr(key):   # optional per-GPU arrays some miners add (temp, fan); missing -> None
+        vals = list(d.get(key) or [])
+        out = []
+        for k in range(len(hashes)):
+            try:
+                out.append(float(vals[k]))
+            except (IndexError, TypeError, ValueError):
+                out.append(None)
+        return out
+    temps, fans = _arr("temp"), _arr("fan")
+    return {"per_gpu": [{"busid": b, "mhs": h, "temp": t, "fan": f} for b, h, t, f in zip(bus, hashes, temps, fans)],
+            "total_mhs": sum(hashes),
+            "accepted": air[0], "invalid": air[1], "rejected": air[2],   # mmpOS order: accepted, invalid, rejected
+            "name": str(d.get("miner_name") or ""), "version": str(d.get("miner_version") or "").lstrip("vV")}
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_official(d: dict) -> dict:
+    """Stats API of the official Keryx Labs keryx-miner (--stats-bind 127.0.0.1 --stats-port 4067)."""
+    gpus = []
+    for dev in d.get("devices") or []:
+        if not isinstance(dev, dict):
+            continue
+        gpus.append({"busid": None, "mhs": (_num(dev.get("hashrate_hs")) or 0.0) * 1e-6,
+                     "temp": _num(dev.get("temp_c")), "fan": _num(dev.get("fan_percent"))})
+    total = _num(d.get("total_hashrate_hs"))
+    out = {"per_gpu": gpus, "total_mhs": total * 1e-6 if total is not None else sum(g["mhs"] for g in gpus),
+           "accepted": int(_num(d.get("accepted_blocks")) or 0), "invalid": 0,
+           "rejected": int(_num(d.get("rejected_blocks")) or 0),
+           "name": "keryx-miner", "version": str(d.get("version") or d.get("miner_version") or "").lstrip("vV")}
+    sompi = _num(d.get("escrow_pending_sompi"))
+    if sompi is not None:
+        out["escrow_krx"] = sompi / 1e8
+    return out
+
+
+def _parse_miner_json(d) -> dict:
+    if not isinstance(d, dict):
+        raise ValueError("unexpected miner API answer")
+    if "total_hashrate_hs" in d or ("devices" in d and "hash" not in d):
+        return _parse_official(d)
+    return _parse_mmpos(d)
+
+
 @st.cache_data(ttl=4, show_spinner=False)
 def fetch_miner_api(url: str):
-    """Local miner API in mmpOS format (keryx-miner --api-bind 127.0.0.1:4067).
-    Example: {"busid":[0],"hash":[1718630.4],"units":"hs","air":["3","0","0"],"miner_name":"keryx-miner-supr","miner_version":"0.18.4"}
-    Returns None if the API is off or unreadable, so the dashboard falls back to the log."""
+    """Local miner API. Understands both miners:
+    - Suprnova fork, mmpOS format (keryx-miner-supr --api-bind 127.0.0.1:4067, path /mmpos).
+      Example: {"busid":[0],"hash":[1718630.4],"units":"hs","air":["3","0","0"],"miner_name":"keryx-miner-supr","miner_version":"0.18.4"}
+    - official Keryx Labs miner (keryx-miner --stats-bind 127.0.0.1 --stats-port 4067, path /v1/miner/stats).
+      Example: {"total_hashrate_hs":1485429,"accepted_blocks":3,"devices":[{"hashrate_hs":1485429,"temp_c":58,"fan_percent":61}]}
+    If the mmpOS address does not answer, the official path on the same host and port is tried too, so the default
+    address works for both miners. Returns None if the API is off or unreadable, so the dashboard falls back to the log."""
     if not url:
         return None
     try:
-        req = urllib.request.Request(url, headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=1.5) as r:
-            d = json.loads(r.read().decode("utf-8", errors="replace"))
-        f = _HASH_UNITS.get(str(d.get("units", "hs")).lower(), 1e-6)
-        hashes = [float(h or 0) * f for h in (d.get("hash") or [])]
-        bus = list(d.get("busid") or [])
-        bus += [None] * (len(hashes) - len(bus))
-        air = [int(float(x)) for x in (d.get("air") or [])[:3]] + [0, 0, 0]
-
-        def _arr(key):   # optional per-GPU arrays some miners add (temp, fan); missing -> None
-            vals = list(d.get(key) or [])
-            out = []
-            for k in range(len(hashes)):
-                try:
-                    out.append(float(vals[k]))
-                except (IndexError, TypeError, ValueError):
-                    out.append(None)
-            return out
-        temps, fans = _arr("temp"), _arr("fan")
-        return {"per_gpu": [{"busid": b, "mhs": h, "temp": t, "fan": f} for b, h, t, f in zip(bus, hashes, temps, fans)],
-                "total_mhs": sum(hashes),
-                "accepted": air[0], "invalid": air[1], "rejected": air[2],   # mmpOS order: accepted, invalid, rejected
-                "name": str(d.get("miner_name") or ""), "version": str(d.get("miner_version") or "").lstrip("vV")}
+        return _parse_miner_json(_get_json(url))
     except Exception:
-        return None
+        pass
+    u = urllib.parse.urlparse(url)
+    if u.path.rstrip("/").endswith("/mmpos"):
+        try:
+            return _parse_miner_json(_get_json(u._replace(path=OFFICIAL_STATS_PATH, query="").geturl()))
+        except Exception:
+            pass
+    return None
 
 
 @st.cache_data(ttl=30, show_spinner=False)

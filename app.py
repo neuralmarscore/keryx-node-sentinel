@@ -101,10 +101,10 @@ with st.sidebar:
     if still:
         st.markdown("<style>.alogo, .alogo *, .aglobe * { animation:none !important; } .pw, .cw { filter:none !important; }</style>", unsafe_allow_html=True)
     with st.expander("⛏ " + T("Advanced: miner API (optional)")):
-        st.caption(T("Start the miner with --api-bind 127.0.0.1:4067 to get live hashrate per GPU. "
-                     "If the API does not answer, the values come from the log as before."))
+        st.caption(T("Start the miner with --api-bind 127.0.0.1:4067 (Suprnova fork) or --stats-bind 127.0.0.1 --stats-port 4067 "
+                     "(official miner) to get live hashrate per GPU. If the API does not answer, the values come from the log as before."))
         miner_api = st.text_input(T("Miner API URL"), value=_st.get("miner_api", MINER_API_DEFAULT),
-                                  help=T("mmpOS-format JSON of keryx-miner. Leave empty to disable.")).strip()
+                                  help=T("Suprnova fork: …/mmpos, official miner: …/v1/miner/stats (found by itself on the same port). Leave empty to disable.")).strip()
     with st.expander("🏭 " + T("Farm: other rigs (optional)")):
         st.caption(T("One rig per line: name = miner API address. On each rig start the miner with --api-bind 0.0.0.0:4067 "
                      "so this PC can reach it. Only do this inside your home network and never forward port 4067 in your router."))
@@ -409,6 +409,8 @@ def _dashboard():
     ram_pct = psutil.virtual_memory().percent
     m = get_miner_stats(miner_log_file)
     mapi = fetch_miner_api(miner_api)
+    if mapi and mapi.get("escrow_krx") is not None and not m["escrow"]:   # official miner: escrow straight from its API
+        m["escrow"] = mapi["escrow_krx"]
     ai_rec = recorder.ai_stats()
     miner_ver = mapi["version"] if mapi and mapi["version"] else miner_version   # the API knows the real version
 
