@@ -3,8 +3,9 @@
 
 How it works:
 1. Download the zip for this system from the latest GitHub release.
-2. Check its SHA-256 against the checksum GitHub lists for that file (or the .sha256 file attached to the release).
-   A file that does not match is deleted and nothing changes.
+2. Check it against the signed checksum list of the release (SHA256SUMS + SHA256SUMS.sig, see sentinel/signing.py).
+   The signature is made offline by the maintainer, so a hacked GitHub account alone cannot ship an update.
+   A release without a valid signature, or a download that does not match, is refused and nothing changes.
 3. Unpack it next to the program (folder _update/) and check that it really is a Keryx Node Sentinel build.
 4. Start a tiny helper script, close the Sentinel, let the helper swap the program files and start the new version.
 
@@ -22,6 +23,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+from sentinel import signing
 from sentinel.core import HOME_DIR
 
 APP_NAME = "KeryxNodeSentinel"
@@ -71,24 +73,63 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_SafeRedirect)
 
 
-def _get(url: str, timeout: int = 30):
-    req = urllib.request.Request(_check_url(url), headers={"User-Agent": "KeryxSentinel", "Accept": "application/octet-stream"})
+def _get(url: str, timeout: int = 30, accept: str = "application/octet-stream"):
+    req = urllib.request.Request(_check_url(url), headers={"User-Agent": "KeryxSentinel", "Accept": accept})
     return _OPENER.open(req, timeout=timeout)
 
 
 def pick_asset(assets: list) -> tuple:
-    """(download url, expected sha256 or None, url of a .sha256 file or None) for this system."""
+    """(download url, sha256 GitHub lists for it or None, url of SHA256SUMS, url of SHA256SUMS.sig) for this system."""
     name = asset_name()
-    zip_url = sha = sum_url = None
+    zip_url = gh_sha = sums_url = sig_url = None
     for a in assets or []:
         if a.get("name") == name:
             zip_url = a.get("url")
             dg = a.get("digest") or ""
             if dg.startswith("sha256:"):
-                sha = dg.split(":", 1)[1].lower()
-        elif a.get("name") == name + ".sha256":
-            sum_url = a.get("url")
-    return zip_url, sha, sum_url
+                gh_sha = dg.split(":", 1)[1].lower()
+        elif a.get("name") == signing.MANIFEST:
+            sums_url = a.get("url")
+        elif a.get("name") == signing.MANIFEST + ".sig":
+            sig_url = a.get("url")
+    return zip_url, gh_sha, sums_url, sig_url
+
+
+def _fresh_assets(tag: str) -> list:
+    import json
+    from sentinel.sources import SENTINEL_REPO
+    try:
+        with _get(f"https://api.github.com/repos/{SENTINEL_REPO}/releases/tags/{urllib.parse.quote(tag)}",
+                  accept="application/vnd.github+json") as r:
+            d = json.loads(r.read().decode())
+    except Exception:  # noqa: BLE001 – then the cached list is all we have
+        return []
+    return [{"name": x.get("name", ""), "url": x.get("browser_download_url", ""), "digest": x.get("digest") or ""}
+            for x in d.get("assets") or [] if isinstance(x, dict)]
+
+
+def signed_sha(tag: str, assets: list) -> tuple:
+    """(download url, SHA-256) of this system's zip; the checksum comes from the release's signed SHA256SUMS.
+    Raises if anything is off."""
+    zip_url, gh_sha, sums_url, sig_url = pick_asset(assets)
+    if not sums_url or not sig_url:      # the release list is cached for an hour: the signature may have come since
+        assets = _fresh_assets(tag)
+        zip_url, gh_sha, sums_url, sig_url = pick_asset(assets)
+    if not zip_url:
+        raise RuntimeError(f"the release {tag} has no {asset_name()}")
+    if not sums_url or not sig_url:
+        raise RuntimeError(f"the release {tag} is not signed (yet) – update stopped for safety, try again later")
+    with _get(sums_url) as r:
+        data = r.read(65536)
+    with _get(sig_url) as r:
+        sig = r.read(1024)
+    version = tag[1:] if tag[:1] in "vV" else tag
+    sha = signing.read_manifest(data, sig, version).get(asset_name())
+    if not sha or len(sha) != 64:
+        raise RuntimeError(f"the signed checksum list has no entry for {asset_name()}")
+    if gh_sha and gh_sha != sha:
+        raise RuntimeError("the file on GitHub is not the one that was signed – update stopped")
+    return zip_url, sha
 
 
 def _safe_extract(zf: zipfile.ZipFile, dest: str) -> None:
@@ -107,14 +148,7 @@ def _safe_extract(zf: zipfile.ZipFile, dest: str) -> None:
 
 def _download(tag: str, assets: list) -> str:
     """Downloads, checks and unpacks the new version. Returns the folder with the new program files."""
-    zip_url, sha, sum_url = pick_asset(assets)
-    if not zip_url:
-        raise RuntimeError(f"the release {tag} has no {asset_name()}")
-    if not sha and sum_url:
-        with _get(sum_url) as r:
-            sha = r.read(4096).decode("utf-8", "replace").split()[0].strip().lower()
-    if not sha or len(sha) != 64:
-        raise RuntimeError("no checksum for the download – update stopped for safety")
+    zip_url, sha = signed_sha(tag, assets)
     shutil.rmtree(_UPD_DIR, ignore_errors=True)
     os.makedirs(_UPD_DIR, exist_ok=True)
     zpath = os.path.join(_UPD_DIR, asset_name())
