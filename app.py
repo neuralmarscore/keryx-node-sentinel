@@ -26,6 +26,7 @@ import sentinel.core as core  # noqa: E402
 from sentinel.core import _default_lang, _OFF  # noqa: E402
 from sentinel.ui import _nice_int  # noqa: E402
 import sentinel.updater as updater  # noqa: E402
+import sentinel.minerstart as minerstart  # noqa: E402
 import sentinel.control as control  # noqa: E402
 import sentinel.notify as notify  # noqa: E402
 from sentinel import lan_https  # noqa: E402
@@ -110,6 +111,49 @@ with st.sidebar:
                      "(official miner) to get live hashrate per GPU. If the API does not answer, the values come from the log as before."))
         miner_api = st.text_input(T("Miner API URL"), value=_st.get("miner_api", MINER_API_DEFAULT),
                                   help=T("Suprnova fork: …/mmpos, official miner: …/v1/miner/stats (found by itself on the same port). Leave empty to disable.")).strip()
+    with st.expander("🚀 " + T("Start file for the miner")):
+        st.caption(T("Writes {name} into your miner's folder. It starts the miner with the right options, including the "
+                     "stats API for live hashrate, and starts it again if it stops. The miner itself is not changed.",
+                     name=minerstart.FILE_WIN if minerstart.windows() else minerstart.FILE_LINUX))
+        ms_folder = st.text_input(T("Miner folder"), value=_st.get("ms_folder", ""),
+                                  placeholder=r"F:\keryx-miner" if minerstart.windows() else "/home/me/keryx-miner").strip().strip('"')
+        ms_tier = st.selectbox(T("AI tier"), minerstart.TIERS,
+                               index=minerstart.TIERS.index(_st.get("ms_tier", "auto")) if _st.get("ms_tier") in minerstart.TIERS else 0,
+                               help=T("auto lets the miner pick the biggest model that fits your card."))
+        ms_worker = ""
+        if mode == "Pool":
+            ms_worker = st.text_input(T("Worker name"), value=_st.get("ms_worker", "rig1")).strip()
+            ms_server = st.text_input(T("Pool server"), value=_st.get("ms_pool_server") or minerstart.POOL_DEFAULT).strip()
+        else:
+            ms_server = st.text_input(T("Node for solo mining"), value=minerstart.solo_server(node_ws),
+                                      help=T("The miner talks to your node over gRPC (port 22110).")).strip()
+        ms_models = st.text_input(T("Models folder (optional)"), value=_st.get("ms_models", ""),
+                                  help=T("Where the miner keeps its AI models. Empty: the miner's own default.")).strip().strip('"')
+        ms_cert = ""
+        if official_miner:
+            ms_cert = st.text_input(T("Escrow certificate (optional)"), value=_st.get("ms_cert", ""), type="password",
+                                    help=T("The long hex code your wallet gave you for --escrow-cert. Stays on this PC.")).strip()
+        ms_extra = st.text_input(T("Extra options (optional)"), value=_st.get("ms_extra", ""),
+                                 help=T("Anything else your miner needs.")).strip()
+        save_state(ms_folder=ms_folder, ms_tier=ms_tier, ms_models=ms_models, ms_cert=ms_cert if official_miner else _st.get("ms_cert", ""), ms_worker=ms_worker or _st.get("ms_worker", "rig1"), ms_extra=ms_extra,
+                   **({"ms_pool_server": ms_server} if mode == "Pool" else {}))
+        try:
+            _ms_name, _ms_text = minerstart.build(ms_folder, official_miner, wallet_address, ms_worker, mode == "Pool",
+                                                  ms_server, ms_tier, ms_extra, cert=ms_cert, models=ms_models)
+        except ValueError as e:
+            for _err in e.args[0]:
+                st.warning(T(_err))
+        else:
+            st.code(_ms_text.replace(ms_cert.lower(), "…") if ms_cert else _ms_text,
+                    language="batch" if _ms_name.endswith(".bat") else "bash")
+            if st.button(T("Create {name} in the miner folder", name=_ms_name), key="ms_write"):
+                try:
+                    _ms_path = minerstart.write(ms_folder, _ms_name, _ms_text)
+                    st.success(T("Saved: {path}. Start the miner with a double-click on it.", path=_ms_path))
+                except ValueError as e:
+                    st.error(T(e.args[0][0]))
+                except OSError as e:
+                    st.error(T("Could not write the file: {err}", err=str(e)))
     with st.expander("🏭 " + T("Farm: other rigs (optional)")):
         st.caption(T("One rig per line: name = miner API address. On each rig start the miner with --api-bind 0.0.0.0:4067 "
                      "so this PC can reach it. Only do this inside your home network and never forward port 4067 in your router."))
