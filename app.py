@@ -29,6 +29,8 @@ import sentinel.updater as updater  # noqa: E402
 import sentinel.control as control  # noqa: E402
 import sentinel.notify as notify  # noqa: E402
 from sentinel import lan_https  # noqa: E402
+from sentinel import gateway as gw  # noqa: E402
+from sentinel.inference_log import durations as ai_durations  # noqa: E402
 
 updater.cleanup_leftovers()
 
@@ -241,6 +243,10 @@ with st.sidebar:
                                placeholder="http://127.0.0.1:8788").strip()
         ai_token = st.text_input(T("Bearer token (optional)"), type="password",
                                  help=T("Not saved to disk – you have to enter it again after a restart."))
+        ai_daily = st.number_input(T("Daily limit of the gateway (KRX, 0 = none)"), min_value=0.0, step=5.0,
+                                   value=float(_st.get("ai_daily", 0.0)),
+                                   help=T("The value you gave the gateway as KERYX_GATEWAY_DAILY_LIMIT_SOMPI, in KRX (sompi ÷ 100,000,000). "
+                                          "Only used to show how much of it the Sentinel's own requests used today."))
         ai_fmt = st.radio(T("Request format"), ["OpenAI-compatible", "Custom JSON"], horizontal=True, format_func=T,
                           index=1 if _st.get("ai_fmt") == "custom" else 0,
                           help=T("OpenAI-compatible fits a local keryx-gateway (…/v1/chat/completions). Use Custom for anything else."))
@@ -272,7 +278,7 @@ with st.sidebar:
     save_state(address=wallet_address, manual_wallet=manual_wallet, mode=mode,
                pool_api=pool_api, pool_fee=pool_fee, pool_addr=pool_addr, miner_version=miner_version, miner_api=miner_api,
                ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
-               ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, currency=currency,
+               ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, ai_daily=ai_daily, currency=currency,
                webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price,
                farm_rigs=farm_text, farm_local=farm_local, no_node=no_node, node_ws=node_ws, still=still)
     hist_label = st.radio(T("History (charts)"), ["15 min", "1 h", "6 h", "24 h"], horizontal=True,
@@ -332,6 +338,12 @@ def start_recorder():
 
 
 recorder = start_recorder()
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def gw_status(url: str, token: str):
+    """Health and model list of the local keryx-gateway (free, read-only routes), at most every 30 s."""
+    return gw.probe(url, token)
 
 
 def _alert_state():
@@ -696,6 +708,7 @@ def _dashboard():
     m = get_miner_stats(miner_log_file)
     mapi = fetch_miner_api(miner_api)
     ai_rec = recorder.ai_stats()
+    ai_t = recorder.ai_timing(86400)     # every AI request of the last 24 h, timed
     miner_ver = mapi["version"] if mapi and mapi["version"] else miner_version   # the API knows the real version
 
     price_raw, price_src, price_chg = fetch_krx_quote(ONLINE["price"])
@@ -795,6 +808,8 @@ def _dashboard():
              "miner_version": parse_ver(miner_ver), "miner_api": bool(mapi),
              "ai_req_7d": ai_rec["d7"] if ai_rec else None,
              "ai_req_idle_h": round((time.time() - ai_rec["last"]) / 3600, 1) if ai_rec and ai_rec["last"] else None, "official_miner": official_miner,
+             "ai_24h": ai_t["requests"], "ai_failed_24h": ai_t["failed"], "ai_gpu_s_avg": round(ai_t["gpu"]["avg"], 1) if ai_t["gpu"] else None,
+             "ai_audits_24h": ai_t["audits"], "ai_audits_ok_24h": ai_t["audits_ok"],
              "trend_mhs_pct": _tr["mhs_pct"], "trend_temp": _tr["temp_delta"],
              "history_text": history_text(recorder.series(86400, 12), recorder.wallet_stats(wallet_address, 86400),
                                           recorder.wallet_stats(wallet_address, 7 * 86400))}
@@ -917,8 +932,8 @@ def _dashboard():
                if _svc["burns"] else "")
             + _note))
 
-    tab1, tab_gpu, tab_farm, tab2, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
-                                                           T("ASK KERYX AI"), T("SETTINGS & INFO")])
+    tab1, tab_gpu, tab_farm, tab2, tab_gw, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
+                                                                   T("GATEWAY"), T("ASK KERYX AI"), T("SETTINGS & INFO")])
 
     # KERYX brand box with the animated globe: bottom right on every tab
     foot_brand = ('<div class="pw"><section class="panel brandp"><div class="in">' + ANIM_GLOBE + '<div class="brandbox"><div>'
@@ -1173,6 +1188,64 @@ def _dashboard():
                 ('<div style="height:9px"></div>' + legend([("Requests per hour (24 h)", NEON)]) +
                  svg_chart([("req/h", NEON, _hrs)], _nice_int(max(_hrs)), _xl) if any(_hrs) else
                  srow("ok", "No AI requests recorded in the last 24 hours yet. Every completed inference in the miner log is stored with its time (never its content) while the Sentinel runs."))), unsafe_allow_html=True)
+        # timing of each request, measured from the miner log (sentinel/inference_log.py)
+        _jobs = recorder.ai_jobs(86400, limit=40)
+        st.markdown(f'<div class="sec">// {esc(T("EVERY AI REQUEST, TIMED (24 H)"))}</div>', unsafe_allow_html=True)
+        _act = ai_t["active"]
+        if _act:
+            st.markdown(srow("warn", T("An AI request is on the GPU right now: {s} so far. Mining pauses until it is answered.",
+                                       s=fmt_secs(time.time() - (_act["t_start"] or _act["t_seen"])))), unsafe_allow_html=True)
+        _st_sub = lambda x: (T("median {a} · fastest {b} · slowest {c}", a=fmt_secs(x["med"]), b=fmt_secs(x["min"]), c=fmt_secs(x["max"]))  # noqa: E731
+                             if x else "")
+        _inf24 = ((_api_hr or {}).get("income") or {}).get("inference") if not _hr_pool else None
+        _per_req = (_inf24 / ai_t["ok"]) if (_inf24 and ai_t["ok"]) else None
+        st.markdown(panel("HOW LONG EACH REQUEST TAKES", cards(
+            card("ON THE GPU", fmt_secs(ai_t["gpu"]["avg"]) if ai_t["gpu"] else "–", _st_sub(ai_t["gpu"]), "chip",
+                 "Average time the model needed to write the answer (start of the inference until it is complete)"),
+            card("WAITING", fmt_secs(ai_t["wait"]["avg"]) if ai_t["wait"] else "–", _st_sub(ai_t["wait"]), "clock",
+                 "From the moment the miner saw the request until the GPU started on it (solo mining only)"),
+            card("TO THE NETWORK", fmt_secs(ai_t["send"]["avg"]) if ai_t["send"] else "–", _st_sub(ai_t["send"]), "cube",
+                 "From the finished answer until the network accepted it (upload and AiResponse transaction, solo mining only)"),
+            card("IN TOTAL", fmt_secs(ai_t["total"]["avg"]) if ai_t["total"] else "–", _st_sub(ai_t["total"]), "target",
+                 "From the moment the request arrived until the answer was delivered")) +
+            '<div style="height:9px"></div>' + cards(
+            card("ANSWERED", f'{ai_t["ok"]} <span class="u">/ {ai_t["requests"]}</span>',
+                 T("{p} % delivered", p=f'{ai_t["ok"] / ai_t["requests"] * 100:.0f}') if ai_t["requests"] else "", "brain",
+                 "Requests whose answer the network accepted, of all requests the miner started on"),
+            card("MINING PAUSED FOR AI", fmt_secs(ai_t["gpu_busy_s"]) if ai_t["gpu_busy_s"] else "–",
+                 T("{p} % of 24 h", p=f'{ai_t["gpu_busy_pct"]:.2f}'), "pick",
+                 "While the GPU answers a request it does not mine. Sum of all inference times in the last 24 h."),
+            card("EARNED PER REQUEST", f'{num(_per_req, 3)} <span class="u">KRX</span>' if _per_req else "–",
+                 f"≈ {SYM}{num(_per_req * fiat_per_krx, 4)}" if _per_req else "", "coins",
+                 "Estimate: inference rewards of the last 24 h (keryx-labs.com) ÷ answered requests of the last 24 h. "
+                 "Rewards are counted about 12 h after the request, so this evens out over a few days."),
+            card("AUDITS", f'{ai_t["audits_ok"]} <span class="u">/ {ai_t["audits"]}</span>' if ai_t["audits"] else "–", "", "shield",
+                 "Audit challenges of the network that your miner answered (solo mining). A missed audit can give a strike."))),
+            unsafe_allow_html=True)
+        _done = [j for j in reversed(_jobs) if j["kind"] == "request" and j["outcome"] == "ok" and ai_durations(j)["gpu"] is not None][-30:]
+        if len(_done) >= 2:
+            _gv = [ai_durations(j)["gpu"] for j in _done]
+            _tv = [ai_durations(j)["total"] or ai_durations(j)["gpu"] for j in _done]
+            st.markdown(legend([("On the GPU (s)", NEON), ("In total (s)", BLUE)]) +
+                        svg_chart([("gpu", NEON, _gv), ("total", BLUE, _tv)], _nice_int(max(_tv)),
+                                  [(0, T("older")), (1, T("newest"))]), unsafe_allow_html=True)
+        if _jobs:
+            _out = {"ok": "✅ " + T("delivered"), "failed": "❌ " + T("failed"), "unknown": "⏳ " + T("no reply in the log")}
+            _kind = {"request": T("Request"), "audit": T("Audit")}
+            st.markdown(html_table(
+                ["Time", "Type", "ID", "Waiting", "On the GPU", "To the network", "In total", "max_tokens", "Result"],
+                [[datetime.fromtimestamp(j["t_start"] or j["t_seen"]).strftime("%d.%m. %H:%M:%S"),
+                  _kind.get(j["kind"], j["kind"]) + (" · " + T("pool") if j["mode"] == "pool" else ""),
+                  (j["rid"] or "–")[:10], fmt_secs(ai_durations(j)["wait"]), fmt_secs(ai_durations(j)["gpu"]),
+                  fmt_secs(ai_durations(j)["send"]), fmt_secs(ai_durations(j)["total"]),
+                  str(j["max_tokens"] or "–"), (("✅ " + T("answered")) if j["kind"] == "audit" and j["outcome"] == "ok" else _out.get(j["outcome"], j["outcome"])) + (f' · {j["retries"]}× ' + T("retried") if j["retries"] else "")]
+                 for j in _jobs[:15]]), unsafe_allow_html=True)
+            st.caption(T("Measured from the miner log while the Sentinel runs: each step is stamped the second its line appears "
+                         "(accurate to about 1 s). Only times and the short request ID are stored, never a question or an answer."))
+        else:
+            st.markdown(srow("ok", "No timed AI request yet. From now on every request your miner answers is timed here: waiting, GPU time, "
+                                   "delivery to the network and the total."), unsafe_allow_html=True)
+
         _g = lambda lvl, t: srow(lvl, t)  # noqa: E731
         if service_panel:
             st.markdown(service_panel, unsafe_allow_html=True)
@@ -1237,6 +1310,89 @@ def _dashboard():
         r[1].metric(T("Per day ({c})", c="USD"), f"${usd_day_inf:,.4f}")
         if currency != "USD":
             r[2].metric(T("Per day ({c})", c=currency), f"{SYM_PLAIN}{usd_day_inf * fx_rate:,.4f}")
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
+
+    # ---------- Tab: keryx-gateway ----------
+    with tab_gw:
+        st.markdown(f'<div class="sec">// {esc(T("KERYX GATEWAY"))}</div>', unsafe_allow_html=True)
+        gwp = gw_status(ai_url, ai_token) if ai_url else None
+        if not gwp:
+            st.markdown(srow("warn", "No gateway set up yet. The keryx-gateway lets programs, AI agents and the Ask tab use Keryx "
+                                     "like any OpenAI model, paid from its own wallet."), unsafe_allow_html=True)
+        else:
+            _auth = {"ok": ("ok", "API key accepted"), "wrong": ("bad", "API key wrong – check KERYX_GATEWAY_API_KEY"),
+                     "missing": ("warn", "Online. Enter the gateway's API key in the start menu to see models and prices."),
+                     None: ("ok", "Online")}[gwp["auth"]] if gwp["online"] else ("bad", "Not reachable")
+            st.markdown(panel("STATUS", cards(
+                card("GATEWAY", ("ONLINE" if gwp["online"] else "OFFLINE"), esc(gwp["base"]), "shield",
+                     "Checked with GET /healthz every 30 s. This costs nothing."),
+                card("RESPONSE TIME", f'{gwp["ping_ms"]:.0f} <span class="u">ms</span>' if gwp["ping_ms"] is not None else "–", "", "clock",
+                     "Time for the gateway to answer the health check (not a Keryx request)"),
+                card("MODELS", str(len(gwp["models"])) if gwp["models"] else "–", "", "brain", "Chat models that have miners serving them right now"),
+                card("CHEAPEST", (f'{num(min(x["cost_krx"] for x in gwp["models"] if x["cost_krx"] is not None))} <span class="u">KRX</span>'
+                                  if any(x["cost_krx"] is not None for x in gwp["models"]) else "–"), "", "coins",
+                     "Lowest price per request among the models the gateway offers")) +
+                '<div style="height:9px"></div>' + srow(_auth[0], _auth[1]) +
+                (srow("bad", esc(gwp["error"]), raw=True) if gwp["error"] and gwp["online"] else "")), unsafe_allow_html=True)
+            if not gwp["online"] and gwp["error"]:
+                st.caption(gwp["error"])
+            if gwp["models"]:
+                st.markdown(f'<div class="sec">// {esc(T("MODELS AND PRICES (LIVE FROM YOUR GATEWAY)"))}</div>', unsafe_allow_html=True)
+                st.markdown(html_table(
+                    ["Model", "Tier", "Name", "Price / request", "≈ " + currency, "Miners serving it"],
+                    [[x["id"], f'T{x["tier"]}' if x["tier"] is not None else "–", x["name"] or "–",
+                      f'{x["cost_krx"]:,.2f} KRX' if x["cost_krx"] is not None else "–",
+                      f'{SYM_PLAIN}{x["cost_krx"] * fiat_per_krx:,.4f}' if x["cost_krx"] is not None else "–",
+                      str(x["miners"]) if x["miners"] is not None else "–"] for x in gwp["models"]],
+                    highlight=next((i for i, x in enumerate(gwp["models"]) if my_tier and f'T{x["tier"]}' == my_tier[0]), None)),
+                    unsafe_allow_html=True)
+                st.caption(T("Prices are set by the network and include the request; the 0.2 KRX change returns to the gateway's wallet. "
+                             "The highlighted row is the tier your GPU can serve – every request sent there is work for miners like you."))
+
+        # the Sentinel's own requests through the gateway (Ask tab)
+        _gr = recorder.gw_requests()
+        _gs = gw.spend_summary(_gr)
+        st.markdown(f'<div class="sec">// {esc(T("YOUR REQUESTS THROUGH THE GATEWAY"))}</div>', unsafe_allow_html=True)
+        st.markdown(cards(
+            card("TODAY (UTC)", f'{_gs["today_n"]} <span class="u">' + esc(T("requests")) + "</span>", "", "cal",
+                 "The gateway's daily limit resets at 00:00 UTC"),
+            card("SPENT TODAY", f'{num(_gs["today_krx"])} <span class="u">KRX</span>',
+                 (T("{p} % of your daily limit", p=f'{_gs["today_krx"] / ai_daily * 100:.0f}') if ai_daily else
+                  f"≈ {SYM}{num(_gs['today_krx'] * fiat_per_krx)}"), "wallet",
+                 "Sum of the costs on the receipts of today's answers"),
+            card("ANSWER TIME", fmt_secs(_gs["avg_s"]), (T("fastest {a} · slowest {b}", a=fmt_secs(_gs["min_s"]), b=fmt_secs(_gs["max_s"]))
+                                                         if _gs["avg_s"] is not None else ""), "clock",
+                 "From pressing Ask until the whole answer arrived, average of the last 7 days"),
+            card("7 DAYS", f'{_gs["week_ok"]} <span class="u">/ {_gs["week_n"]}</span>', num(_gs["week_krx"]) + " KRX", "brain",
+                 "Answered of all requests sent, and what they cost")), unsafe_allow_html=True)
+        if ai_daily:
+            _pct = min(_gs["today_krx"] / ai_daily, 1.0) * 100
+            _col = NEON if _pct < 75 else "#ffb02e" if _pct < 95 else PINK
+            st.markdown('<div style="height:10px"></div><div style="font-size:.85rem;opacity:.85;margin-bottom:4px">'
+                        + esc(T("{a} of {b} KRX daily limit used by the Sentinel today", a=num(_gs["today_krx"]), b=num(ai_daily))) + "</div>"
+                        f'<div style="height:8px;border-radius:4px;background:rgba(61,255,95,.12);overflow:hidden">'
+                        f'<div style="width:{_pct:.1f}%;height:100%;background:{_col};box-shadow:0 0 8px {_col}"></div></div>'
+                        '<div style="height:12px"></div>', unsafe_allow_html=True)
+        if _gr:
+            st.markdown(html_table(
+                ["Time", "Tier", "Answer time", "Cost", "Result"],
+                [[datetime.fromtimestamp(r["ts"]).strftime("%d.%m. %H:%M:%S"), r["tier"] or "–", fmt_secs(r["secs"]),
+                  f'{r["cost_sompi"] / 1e8:,.4f} KRX' if r["cost_sompi"] is not None else "–",
+                  "✅" if r["ok"] else f'❌ HTTP {r["code"]}' if r["code"] else "❌"] for r in _gr[:10]]), unsafe_allow_html=True)
+            st.caption(T("Only time, tier, answer time and cost are stored – never the question or the answer."))
+
+        with st.expander("🛠️ " + T("Set up the keryx-gateway (5 minutes)"), expanded=not ai_url):
+            st.markdown(T(
+                "1. Download the package for your system from [github.com/Keryx-Labs/keryx-gateway/releases]"
+                "(https://github.com/Keryx-Labs/keryx-gateway/releases) and check it against `SHA256SUMS`.\n"
+                "2. Create its wallet: `keryx-agent init`. It prints an address – send a few KRX to it. "
+                "Keep the wallet folder private and backed up.\n"
+                "3. Start it with a token of your choice and spending limits, e.g. 5 KRX per request and 50 KRX per day:\n"
+                "   `KERYX_GATEWAY_API_KEY=…  KERYX_GATEWAY_MAX_COST_SOMPI=500000000  KERYX_GATEWAY_DAILY_LIMIT_SOMPI=5000000000  keryx-gateway`\n"
+                "4. In the start menu under 🧠 AI gateway enter `http://127.0.0.1:8788`, the token and the daily limit (50).\n"
+                "5. Any OpenAI app or AI agent can now use `http://127.0.0.1:8788/v1` as its base URL with the token as API key."))
+            st.caption(T("The gateway only listens on this PC. The Sentinel never sees its wallet key; it only reads /healthz and /v1/models, "
+                         "which cost nothing. Paid requests are only sent when you press Ask."))
         st.info(T("The x402 gateway (Base/Solana) will be shown here later."))
         st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
@@ -1262,13 +1418,16 @@ def _dashboard():
         if go and question.strip():
             with st.spinner(T("Waiting for the answer…")):
                 res = ask_ai(ai_url_call, ai_token, ai_body, question.strip(), ask_tier, ask_ctx)
+            _rc = res.get("receipt") or {}
+            recorder.gw_record(ask_tier, res.get("secs"), _rc.get("cost_sompi") if isinstance(_rc.get("cost_sompi"), (int, float)) else None,
+                               not res.get("error"), res.get("code"))
             hist_ai.insert(0, {"q": question.strip(), "tier": ask_tier, "t": datetime.now(), **res})
             del hist_ai[20:]
         elif go:
             st.warning(T("Please enter a question."))
         for h in hist_ai:
             with st.container(border=True):
-                st.caption(f"{h['t']:%H:%M:%S} · {h['tier']}")
+                st.caption(f"{h['t']:%H:%M:%S} · {h['tier']}" + (" · " + T("answer in {s}", s=fmt_secs(h["secs"])) if h.get("secs") is not None else ""))
                 st.markdown("**" + md_safe(h["q"]) + "**")
                 if h.get("error"):
                     st.error(h["error"])

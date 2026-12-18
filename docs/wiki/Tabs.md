@@ -31,10 +31,22 @@ All your rigs in one table: online status, hashrate, GPUs, accepted and rejected
 
 - Your **tier** (by VRAM), the model and the tier reward.
 - **AI requests (recorded):** how many inference requests your miner completed in the last hour, 24 hours and 7 days, and requests per hour as a chart. Only the time is stored, never the content.
+- **Every AI request, timed:** each request your miner answers is followed through the miner log, to about a second: waiting (seen → GPU start), on the GPU (the model writes the answer), to the network (answer accepted), and in total. Cards show the average with median, fastest and slowest; plus answered vs. started, how long mining paused for AI in 24 h, KRX earned per request (inference rewards ÷ answered requests) and audit challenges answered. A chart and a table list the last requests. Pool mode is timed too (the pool sends the request id). Only times, the short request id and max_tokens are stored.
 - **Inference service:** answered and paid requests, standing, misses in a row, strikes and pending burns (live from keryx-labs.com).
 - **Good to know:** proof-of-model, reward split, probation for new addresses, strikes.
 - **AI providers online:** how many miners currently serve each tier.
 - **Price draft and cost calculator** (draft from the Keryx Discord, not an official tariff).
+
+## GATEWAY
+
+Everything about your local [keryx-gateway](https://github.com/Keryx-Labs/keryx-gateway):
+
+- **Status:** online or not, response time of the health check, whether the API key is accepted, number of models and the cheapest price.
+- **Models and prices:** live from your gateway (`/v1/models`): every tier with its model, price per request in KRX and your currency, and how many miners serve it. Your own tier is highlighted.
+- **Your requests through the gateway:** requests and KRX spent today (UTC, like the gateway's daily limit), the share of your daily limit as a bar (enter the limit in the start menu → 🧠 AI gateway), answer times and the last 10 requests.
+- **Setup** in five steps.
+
+The Sentinel only reads `/healthz` and `/v1/models`, which cost nothing. Paid requests are only sent from ASK KERYX AI.
 
 ## ASK KERYX AI
 

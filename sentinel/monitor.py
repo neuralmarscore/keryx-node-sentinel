@@ -3,6 +3,7 @@
 from sentinel.core import *  # noqa: F401,F403
 from sentinel.sources import *  # noqa: F401,F403
 from sentinel.hardware import *  # noqa: F401,F403
+from sentinel.inference_log import RE_COMPLETE, InferenceTracker, summarize as ai_summarize
 
 
 # --- 6. LOG-PARSER ---
@@ -56,7 +57,7 @@ def get_miner_stats(log_path):
         m = RE_HASH.search(line)
         if m:
             stats["hashrate"] = m.group(1)
-        if "OPoI: inference complete" in line:
+        if RE_COMPLETE.search(line):
             stats["ai_requests"] += 1
         if RE_SHARE_BAD.search(line):
             stats["shares_bad"] += 1
@@ -196,9 +197,11 @@ class Recorder:
         self._lock = threading.Lock()
         self.error = ""
         self._ai_pos = None            # (path, byte offset) of the miner log already scanned for AI requests
+        self.ai_track = InferenceTracker()   # timing of each AI request (fed once a second)
         self.gpu_sampler = None        # () -> [(idx, temp, power, mhs)], recorded every 30 s
         self._init_db()
         threading.Thread(target=self._loop, daemon=True).start()
+        threading.Thread(target=self._ai_loop, daemon=True).start()
 
     def _conn(self):
         return sqlite3.connect(DB_FILE, timeout=5)
@@ -219,6 +222,11 @@ class Recorder:
                 c.execute("CREATE INDEX IF NOT EXISTS farm_ts ON farm (ts)")
                 c.execute("CREATE TABLE IF NOT EXISTS ai_req (k TEXT PRIMARY KEY, ts REAL)")
                 c.execute("CREATE INDEX IF NOT EXISTS ai_req_ts ON ai_req (ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS ai_job (k TEXT PRIMARY KEY, t_end REAL, mode TEXT, kind TEXT, rid TEXT, "
+                          "t_seen REAL, t_start REAL, t_done REAL, t_sent REAL, max_tokens INTEGER, retries INTEGER, outcome TEXT)")
+                c.execute("CREATE INDEX IF NOT EXISTS ai_job_end ON ai_job (t_end)")
+                c.execute("CREATE TABLE IF NOT EXISTS gw_req (ts REAL, tier TEXT, secs REAL, cost_sompi INTEGER, ok INTEGER, code INTEGER)")
+                c.execute("CREATE INDEX IF NOT EXISTS gw_req_ts ON gw_req (ts)")
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 
@@ -239,7 +247,6 @@ class Recorder:
                         c.execute("DELETE FROM gpu WHERE ts < ?", (_old,))
                         c.execute("DELETE FROM farm WHERE ts < ?", (_old,))
                 self.error = ""
-                self.poll_ai_requests()
                 if self.balance_fn:
                     b = self.balance_fn()
                     if b:
@@ -248,6 +255,15 @@ class Recorder:
                 self.error = f"{type(e).__name__}: {e}"
             n += 1
             time.sleep(SAMPLE_SEK)
+
+    def _ai_loop(self):
+        """Reads new miner log lines once a second, so every AI request is timed to about 1 s."""
+        while True:
+            try:
+                self.poll_ai_requests()
+            except Exception as e:
+                self.error = f"AI log: {type(e).__name__}: {e}"
+            time.sleep(1)
 
     def poll_ai_requests(self):
         """Writes every completed AI inference from the miner log into ai_req (time only, never any content).
@@ -267,10 +283,12 @@ class Recorder:
         end = start + data.rfind(b"\n") + 1          # only complete lines; the rest is read next time
         if end <= start:
             return
-        rows, now, pos, seen = [], time.time(), start, {}
+        rows, now, pos, seen, jobs = [], time.time(), start, {}, []
         for raw in data[:end - start].split(b"\n"):
             line = raw.decode("utf-8", errors="ignore")
-            if "OPoI: inference complete" in line:
+            if not first or RE_ANY_TS.search(line):   # back-filled lines without their own time cannot be timed
+                jobs += self.ai_track.feed(line, now)
+            if RE_COMPLETE.search(line):
                 tm = RE_ANY_TS.search(line)
                 ts = None
                 if tm:
@@ -285,10 +303,53 @@ class Recorder:
                     rows.append((hashlib.sha1(f"{path}|{size}|{pos}|{line}".encode()).hexdigest(), now))
             pos += len(raw) + 1
         self._ai_pos = (path, end)
-        if rows:
+        jobs += self.ai_track.expire(now)
+        if rows or jobs:
             with self._conn() as c:
                 c.executemany("INSERT OR IGNORE INTO ai_req (k, ts) VALUES (?, ?)", rows)
+                c.executemany("INSERT OR IGNORE INTO ai_job (k, t_end, mode, kind, rid, t_seen, t_start, t_done, t_sent, max_tokens, retries, outcome) "
+                              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                              [(hashlib.sha1(f"{j['mode']}|{j['kind']}|{j['rid']}|{j['t_seen']:.3f}".encode()).hexdigest(), j["t_end"],
+                                j["mode"], j["kind"], j["rid"], j["t_seen"], j["t_start"], j["t_done"], j["t_sent"],
+                                j["max_tokens"], j["retries"], j["outcome"]) for j in jobs])
                 c.execute("DELETE FROM ai_req WHERE ts < ?", (now - 90 * 86400,))
+                c.execute("DELETE FROM ai_job WHERE t_end < ?", (now - 90 * 86400,))
+
+    def ai_jobs(self, secs=86400, limit=None):
+        """Finished AI requests of the last `secs` seconds, newest first (dicts like InferenceTracker's)."""
+        cols = ("mode", "kind", "rid", "t_seen", "t_start", "t_done", "t_sent", "max_tokens", "retries", "outcome", "t_end")
+        try:
+            with self._conn() as c:
+                rows = c.execute(f"SELECT {', '.join(cols)} FROM ai_job WHERE t_end >= ? ORDER BY t_end DESC"
+                                 + (f" LIMIT {int(limit)}" if limit else ""), (time.time() - secs,)).fetchall()
+        except Exception:
+            return []
+        return [dict(zip(cols, r)) for r in rows]
+
+    def ai_timing(self, secs=86400):
+        """Summary of request timing for the dashboard, plus the request on the GPU right now."""
+        s = ai_summarize(self.ai_jobs(secs), window=secs)
+        s["active"] = self.ai_track.active()
+        return s
+
+    def gw_record(self, tier, secs, cost_sompi, ok, code):
+        """One request the Sentinel sent through the keryx-gateway (Ask tab): time, tier, answer time, cost. No text."""
+        try:
+            with self._conn() as c:
+                c.execute("INSERT INTO gw_req (ts, tier, secs, cost_sompi, ok, code) VALUES (?,?,?,?,?,?)",
+                          (time.time(), tier, secs, cost_sompi, 1 if ok else 0, code))
+                c.execute("DELETE FROM gw_req WHERE ts < ?", (time.time() - 90 * 86400,))
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def gw_requests(self, secs=30 * 86400):
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT ts, tier, secs, cost_sompi, ok, code FROM gw_req WHERE ts >= ? ORDER BY ts DESC",
+                                 (time.time() - secs,)).fetchall()
+        except Exception:
+            return []
+        return [dict(zip(("ts", "tier", "secs", "cost_sompi", "ok", "code"), r)) for r in rows]
 
     def ai_stats(self):
         """Recorded AI requests: counts for 1 h / 24 h / 7 d, time of the last one, and 24 hourly buckets."""
