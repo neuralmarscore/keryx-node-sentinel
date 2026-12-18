@@ -31,10 +31,22 @@ Alle deine Rigs in einer Tabelle: Status, Hashrate, GPUs, akzeptierte und abgele
 
 - Dein **Tier** (nach VRAM), das Modell und die Tier-Belohnung.
 - **KI-Anfragen (aufgezeichnet):** wie viele Inferenz-Anfragen dein Miner in der letzten Stunde, in 24 Stunden und in 7 Tagen erledigt hat, plus Anfragen pro Stunde als Diagramm. Gespeichert wird nur die Uhrzeit, nie der Inhalt.
+- **Jede KI-Anfrage mit Zeitmessung:** jede Anfrage, die dein Miner beantwortet, wird im Miner-Log auf etwa eine Sekunde genau verfolgt: Wartezeit (gesehen → GPU-Start), auf der GPU (das Modell schreibt die Antwort), ins Netzwerk (Antwort angenommen) und gesamt. Karten zeigen den Durchschnitt mit Median, schnellster und langsamster; dazu beantwortet von begonnen, wie lange das Mining in 24 h für KI pausiert hat, verdiente KRX pro Anfrage (Inferenz-Belohnungen ÷ beantwortete Anfragen) und beantwortete Prüf-Challenges. Ein Diagramm und eine Tabelle zeigen die letzten Anfragen. Im Pool-Modus wird auch gemessen (der Pool schickt die Anfrage-ID). Gespeichert werden nur Zeiten, die kurze Anfrage-ID und max_tokens.
 - **Inferenzdienst:** beantwortete und bezahlte Anfragen, Status, Fehlschüsse in Folge, Strikes und anstehende Verbrennungen (live von keryx-labs.com).
 - **Gut zu wissen:** Proof-of-Model, Aufteilung der Belohnung, Probezeit für neue Adressen, Strikes.
 - **KI-Anbieter online:** wie viele Miner gerade welches Tier bedienen.
 - **Preisentwurf und Kostenrechner** (Entwurf aus dem Keryx-Discord, kein offizieller Tarif).
+
+## GATEWAY
+
+Alles zu deinem lokalen [keryx-gateway](https://github.com/Keryx-Labs/keryx-gateway):
+
+- **Status:** online oder nicht, Antwortzeit der Statusabfrage, ob der API-Schlüssel passt, Zahl der Modelle und der günstigste Preis.
+- **Modelle und Preise:** live von deinem Gateway (`/v1/models`): jeder Tier mit Modell, Preis pro Anfrage in KRX und deiner Währung und wie viele Miner ihn bedienen. Dein eigener Tier ist markiert.
+- **Deine Anfragen über das Gateway:** Anfragen und ausgegebene KRX heute (UTC, wie das Tageslimit des Gateways), der Anteil an deinem Tageslimit als Balken (Limit im Startmenü → 🧠 KI-Gateway eintragen), Antwortzeiten und die letzten 10 Anfragen.
+- **Einrichtung** in fünf Schritten.
+
+Der Sentinel liest nur `/healthz` und `/v1/models`, das kostet nichts. Bezahlte Anfragen gehen nur aus KERYX-KI FRAGEN raus.
 
 ## KERYX-KI FRAGEN
 

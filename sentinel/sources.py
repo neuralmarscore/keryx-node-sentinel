@@ -663,6 +663,15 @@ def _parse_miner_json(d) -> dict:
     return _parse_mmpos(d)
 
 
+
+def parse_miner_api(d):
+    """mmpOS JSON or the official miner's stats -> {"per_gpu", "total_mhs", ...}, or None if unreadable."""
+    try:
+        return _parse_miner_json(d)
+    except Exception:
+        return None
+
+
 @st.cache_data(ttl=4, show_spinner=False)
 def fetch_miner_api(url: str):
     """Local miner API. Understands both miners:

@@ -376,7 +376,7 @@ def inject_page_assets() -> None:
     # Dynamic CSS parts: taskbar tab icons and the logo
     _dyn = "".join(
         f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{icon_uri(n)}"); }}'
-        for i, n in enumerate(("shield", "chip", "cube", "brain", "brain", "gear"), start=1))
+        for i, n in enumerate(("shield", "chip", "cube", "brain", "plug", "brain", "gear"), start=1))
     if (_logo := asset_uri("logo")):
         _dyn += f':root {{ --logo:url("{_logo}"); }}'
     if _dyn:
@@ -426,6 +426,8 @@ ICONS = {
     "gear": '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.5 2.4 2.8-.6.6 2.8 2.4 1.5-1.3 2.6 1.3 2.6-2.4 1.5-.6 2.8-2.8-.6L12 21.2l-1.5-2.4-2.8.6-.6-2.8-2.4-1.5 1.3-2.6-1.3-2.6 2.4-1.5.6-2.8 2.8.6z"/>',
     "shield": '<path d="M12 2.5l8 3v6.2c0 4.8-3.3 8.3-8 9.8-4.7-1.5-8-5-8-9.8V5.5z"/><path d="M9.3 7.6v8.8M9.3 12.2l5.2-4.6M11.2 10.6l3.6 5.8"/>',
 }
+ICONS["plug"] = ('<path d="M8.5 2.8v4.4M15.5 2.8v4.4"/><path d="M6 7.2h12v3.6a6 6 0 0 1-12 0z"/>'
+                 '<path d="M12 16.8v4.4"/><circle cx="12" cy="10.8" r="1.3" fill="currentColor"/>')
 ICONS["coins_gold"] = ICONS["coins"]
 
 
@@ -486,6 +488,19 @@ def holder_reward(balance: float, produced_day: float):
     missing = max(nxt[0] * produced_day - balance, 0.0) if nxt else 0.0
     headroom = balance - HOLDER_LADDER[idx][0] * produced_day if idx else None  # KRX you can move before falling a bracket
     return {"ratio": ratio, "bracket": idx, "pct": HOLDER_LADDER[idx][1], "next": nxt, "missing": missing, "headroom": headroom}
+
+
+def fmt_secs(v) -> str:
+    """Seconds as "0.8 s", "42 s", "3 min 05 s" or "2 h 10 min"; "–" for None."""
+    if v is None:
+        return "–"
+    if v < 10:
+        return f"{v:.1f} s"
+    if v < 60:
+        return f"{v:.0f} s"
+    if v < 3600:
+        return f"{int(v // 60)} min {int(v % 60):02d} s"
+    return f"{int(v // 3600)} h {int(v % 3600 // 60):02d} min"
 
 
 def fmt_min(v: float) -> str:
@@ -607,21 +622,9 @@ def header_html(active: bool, now: datetime) -> str:
 
 # --- open the dashboard on a phone / other device in the same network ---
 def lan_url():
-    """http://<this PC's address in the home network>:<port>, or None if there is no network."""
-    import socket
-    try:
-        port = int(st.get_option("server.port") or 8501)
-    except Exception:   # noqa: BLE001
-        port = 8501
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
-            sk.connect(("10.255.255.255", 1))   # UDP "connect" sends nothing, it only picks the outgoing interface
-            ip = sk.getsockname()[0]
-    except OSError:
-        return None
-    if ip.startswith("127.") or ip == "0.0.0.0":
-        return None
-    return f"http://{ip}:{port}"
+    """https://<this PC's address in the home network>:8443 (the HTTPS gateway), or None if there is no network."""
+    from sentinel import lan_https
+    return lan_https.url()
 
 
 def qr_svg(text: str) -> str:

@@ -51,7 +51,28 @@ The farm hashrate chart stores one point per minute.
 
 ## 4. Alerts
 
-With a [webhook](Alerts.md) you also get a message when a rig stops answering or drops to 0 MH/s, and another one when it is back.
+With [alerts](Alerts.md) (phone, e-mail or Discord) you also get a message when a rig stops answering or drops to 0 MH/s, and another one when it is back.
+
+## 5. Farm control (Keryx Mining OS rigs)
+
+Rigs that run [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) 0.3.0 or newer can be steered from here, not only watched.
+
+**Once: control password.** Start menu → **🛡 Farm control** → set a control password (8+ characters). Anyone in your home network can open the dashboard, only you can steer the rigs. After a restart of the Sentinel (or on another device) you unlock it with the password.
+
+**Pair a rig.** The rig's screen shows a line **Control** with its address and a pairing code like `K7M2Q-XP9RT` (new every 10 minutes; over SSH: `sudo keryx-control code`). In **🛡 Farm control** enter the address (e.g. `192.168.1.21`) and the code, press **Pair**. The rig now appears in the RIGS list with a 🔒 and gets a **FARM CONTROL** panel:
+
+| What | How |
+|---|---|
+| Miner | Restart · Stop · Start |
+| Reboot | Tick “Really reboot”, then press the button |
+| Overclock per card | Power limit (W), core clock and memory clock (MHz, locked to that value), fan (%). 0 = driver default. **Try it** runs the values on trial (1–10 minutes); **Keep the new overclock** makes them permanent, otherwise the rig undoes them. It also undoes them earlier when a card reaches 87 °C, the GPU driver fails or the miner stops |
+| Overclock profiles | Save values under a name and try them on several rigs at once (same values for every card) |
+| Watchdog | On by default: restarts a miner that hashed and then hangs at 0 H/s (after 10 minutes, at most 3× per hour) and reboots the rig when the driver loses a GPU (at most once an hour). Every step goes to your [alerts](Alerts.md) |
+| Command log | Every command with time, sender and result, kept on the rig |
+
+**How it is protected.** TLS 1.3 straight from this PC to the rig, no server in between; the rig's certificate is pinned at pairing. Pairing proves both sides know the code and saw the same certificate, so someone in between is noticed. Every command (also status requests) is signed with this PC's Ed25519 key over the rig's fingerprint, a growing counter, the command and its values: changed or replayed commands are refused. There is no shell: the rig only knows this fixed list and checks every value against what the card allows.
+
+Remove a pairing: **Forget** in the start menu, or on the rig `sudo keryx-control unpair <name>`. Undo all overclocks on the rig: `sudo keryx-control reset-oc`. Never forward port 4443 in your router.
 
 ## Limits
 

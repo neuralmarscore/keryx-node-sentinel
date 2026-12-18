@@ -12,7 +12,7 @@ Keryx Node Sentinel is a free dashboard for Keryx (KRX) miners. It shows your mi
 | [First start](First-start.md) | Language, wallet address, miner build, the start menu |
 | [The tabs](Tabs.md) | What every tab and every card means |
 | [Farm: several rigs](Farm.md) | Watch 2, 10 or 50 rigs from one PC |
-| [Discord alerts](Alerts.md) | Get a message when a miner, node, GPU or rig has a problem |
+| [Alerts: phone, e-mail, Discord](Alerts.md) | Get a message when a miner, node, GPU or rig has a problem |
 | [Diagnosis AI](Diagnosis-AI.md) | Let a local AI explain problems (optional) |
 | [Troubleshooting & FAQ](Troubleshooting.md) | Common problems and how to fix them |
 

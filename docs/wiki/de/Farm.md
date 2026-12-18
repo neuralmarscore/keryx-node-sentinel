@@ -51,7 +51,28 @@ Der Farm-Verlauf speichert einen Punkt pro Minute.
 
 ## 4. Alarme
 
-Mit einem [Webhook](Alerts.md) bekommst du auch eine Nachricht, wenn ein Rig nicht mehr antwortet oder auf 0 MH/s fällt, und eine weitere, wenn es wieder läuft.
+Mit [Alarmen](Alerts.md) (Handy, E-Mail oder Discord) bekommst du auch eine Nachricht, wenn ein Rig nicht mehr antwortet oder auf 0 MH/s fällt, und eine weitere, wenn es wieder läuft.
+
+## 5. Farm-Steuerung (Keryx-Mining-OS-Rigs)
+
+Rigs mit [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) 0.3.0 oder neuer kannst du von hier aus steuern, nicht nur ansehen.
+
+**Einmalig: Steuer-Passwort.** Startmenü → **🛡 Farm-Steuerung** → Steuer-Passwort festlegen (mindestens 8 Zeichen). Jeder in deinem Heimnetz kann das Dashboard öffnen, steuern kannst nur du. Nach einem Neustart des Sentinel (oder auf einem anderen Gerät) entsperrst du es mit dem Passwort.
+
+**Rig koppeln.** Auf dem Bildschirm des Rigs steht eine Zeile **Control** mit seiner Adresse und einem Kopplungscode wie `K7M2Q-XP9RT` (alle 10 Minuten neu; per SSH: `sudo keryx-control code`). Unter **🛡 Farm-Steuerung** Adresse (z. B. `192.168.1.21`) und Code eintragen, **Koppeln** drücken. Das Rig erscheint dann in der Liste RIGS mit 🔒 und bekommt ein Feld **FARM-STEUERUNG**:
+
+| Was | Wie |
+|---|---|
+| Miner | Neu starten · Stoppen · Starten |
+| Neustart | „Wirklich neu starten“ ankreuzen, dann den Knopf drücken |
+| Übertaktung pro Karte | Power-Limit (W), Kern- und Speichertakt (MHz, fest auf diesen Wert), Lüfter (%). 0 = Treiber-Standard. **Ausprobieren** lässt die Werte auf Probe laufen (1–10 Minuten); **Neues OC behalten** macht sie dauerhaft, sonst nimmt das Rig sie zurück. Früher zurückgenommen wird auch, wenn eine Karte 87 °C erreicht, der GPU-Treiber ausfällt oder der Miner stoppt |
+| OC-Profile | Werte unter einem Namen speichern und auf mehreren Rigs gleichzeitig ausprobieren (gleiche Werte für jede Karte) |
+| Watchdog | Standardmäßig an: startet einen Miner neu, der lief und dann bei 0 H/s hängt (nach 10 Minuten, höchstens 3× pro Stunde), und startet das Rig neu, wenn der Treiber eine GPU verliert (höchstens einmal pro Stunde). Jeder Schritt geht an deine [Alarme](Alerts.md) |
+| Befehlsprotokoll | Jeder Befehl mit Zeit, Absender und Ergebnis, gespeichert auf dem Rig |
+
+**So ist es geschützt.** TLS 1.3 direkt von diesem PC zum Rig, kein Server dazwischen; das Zertifikat des Rigs wird beim Koppeln festgehalten. Beim Koppeln beweisen beide Seiten, dass sie den Code kennen und dasselbe Zertifikat sehen – jemand dazwischen fällt auf. Jeder Befehl (auch Statusabfragen) wird mit dem Ed25519-Schlüssel dieses PCs signiert, über den Fingerabdruck des Rigs, einen wachsenden Zähler, den Befehl und seine Werte: veränderte oder wiederholte Befehle werden abgelehnt. Es gibt keine Shell: Das Rig kennt nur diese feste Liste und prüft jeden Wert gegen das, was die Karte erlaubt.
+
+Kopplung entfernen: **Entfernen** im Startmenü oder auf dem Rig `sudo keryx-control unpair <name>`. Alle Übertaktungen auf dem Rig zurücknehmen: `sudo keryx-control reset-oc`. Port 4443 nie im Router freigeben.
 
 ## Grenzen
 

@@ -119,3 +119,37 @@ def read_manifest(data: bytes, sig: bytes, version: str, key_pem: str = RELEASE_
         if len(parts) == 2 and len(parts[0]) == 64:
             sums[parts[1].lstrip("*")] = parts[0].lower()
     return sums
+
+
+# --- Signing (only for the farm control key of this PC; release signing happens offline, never here) ---
+def _compress(pt) -> bytes:
+    x, y, z, _ = pt
+    zi = pow(z, _P - 2, _P)
+    x, y = x * zi % _P, y * zi % _P
+    return int.to_bytes(y | ((x & 1) << 255), 32, "little")
+
+
+def _expand(secret: bytes):
+    if len(secret) != 32:
+        raise ValueError("an Ed25519 secret key has 32 bytes")
+    h = hashlib.sha512(secret).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return a, h[32:]
+
+
+def ed25519_public(secret: bytes) -> bytes:
+    a, _ = _expand(secret)
+    return _compress(_mul(a, _G))
+
+
+def ed25519_sign(secret: bytes, msg: bytes) -> bytes:
+    """RFC 8032 Ed25519 (deterministic). Plain Python like the check above, so no extra package is needed."""
+    a, prefix = _expand(secret)
+    public = _compress(_mul(a, _G))
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), "little") % _Q
+    big_r = _compress(_mul(r, _G))
+    h = int.from_bytes(hashlib.sha512(big_r + public + msg).digest(), "little") % _Q
+    s = (r + h * a) % _Q
+    return big_r + int.to_bytes(s, 32, "little")

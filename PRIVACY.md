@@ -7,10 +7,14 @@ Keryx Node Sentinel runs entirely on your own computer. It has no account, no an
 | What | Where | Contents |
 | --- | --- | --- |
 | Settings | `sentinel_state.json` next to the program | Your settings, including the wallet address you enter (plain text) |
-| History | `keryx_data.db` next to the program | GPU, hashrate and network samples, wallet balance history (wallet stored only as a hash), and the time of each completed AI request (never its content) |
+| History | `keryx_data.db` next to the program | GPU, hashrate and network samples, wallet balance history (wallet stored only as a hash), the times of each AI request your miner answers (arrival, GPU start and end, delivery; short request ID and max_tokens, never its content) and of each request you send through the keryx-gateway (tier, answer time, cost, never the question or answer) |
 | Log files it reads | your miner and node folders | Read only, never changed or uploaded |
 
-Delete both files to remove all stored data.
+| Farm control | `control_key.json`, `control_rigs.json`, `control_auth.json`, `oc_profiles.json` next to the program | This PC's signing key (keep it private), the paired rigs with their certificate fingerprints, the control password as a salted hash (PBKDF2-SHA512), your overclock profiles |
+| HTTPS | `https/cert.pem`, `https/key.pem` next to the program | The certificate this PC shows to phones and other devices |
+| Alert channels | `notify_secrets.json` next to the program | ntfy topic and token, e-mail server login and password |
+
+Delete these files to remove all stored data.
 
 ## Connections the Sentinel makes on its own
 
@@ -35,6 +39,9 @@ These are off until you enter an address for them:
 - **Diagnosis AI**: anonymized facts (hashrate, temperatures, peers, trends; no wallet address, no IP, no user name) go to the endpoint you choose. With a local model such as Ollama nothing leaves your computer.
 - **Ask Keryx AI**: your question goes to the gateway you enter.
 - **Farm rigs**: the miner API of each rig you enter (usually in your home network) is asked for its hashrate every 15 s. Nothing is sent to the rigs.
+- **Farm control** (Keryx Mining OS rigs you pair): status requests every 15 s and the commands you give, end-to-end encrypted and signed, straight to the rig in your home network. No server in between.
+- **Push alerts** (ntfy): the alert texts go to the ntfy server you use (ntfy.sh by default, or your own) under your secret topic. Anyone who knows the topic can read them.
+- **E-mail alerts**: the alert texts go through the SMTP server you enter, logged in with your account, encrypted (TLS).
 
 ## Support export
 
@@ -48,4 +55,4 @@ The "Report a problem on GitHub" button only opens a link in your browser. The i
 
 Questions about privacy: open an issue at https://github.com/neuralmarscore/keryx-node-sentinel/issues or write to raran88 on Discord.
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-17_

@@ -71,6 +71,10 @@ def main():
     print("Keryx Node Sentinel is starting - it opens in its own window.")
     print("Keep THIS window open; closing it stops the Sentinel (and the history recording and alerts).")
     threading.Thread(target=open_window, daemon=True).start()
+    if base_dir() not in sys.path:
+        sys.path.insert(0, base_dir())
+    from sentinel import lan_https             # HTTPS for phones and other PCs in the home network (:8443)
+    lan_https.start_background()
     from streamlit.web import cli
     sys.argv = ["streamlit", "run", app, "--server.headless", "true", "--server.port", str(PORT),
                 "--global.developmentMode", "false", "--browser.gatherUsageStats", "false"]
