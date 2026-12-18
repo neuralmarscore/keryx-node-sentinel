@@ -608,6 +608,19 @@ def fetch_miner_api(url: str):
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=1.5) as r:
             d = json.loads(r.read().decode("utf-8", errors="replace"))
+        return parse_miner_api(d)
+    except Exception:
+        return None
+
+
+def parse_miner_api(d):
+    """mmpOS JSON (or the official miner's stats) -> {"per_gpu", "total_mhs", "accepted", "invalid", "rejected", "name", "version"}."""
+    try:
+        if "hash" not in d and isinstance(d.get("total_hashrate_hs"), (int, float)):     # official keryx-miner stats
+            return {"per_gpu": [], "total_mhs": float(d["total_hashrate_hs"]) / 1e6,
+                    "accepted": d.get("accepted_shares", d.get("accepted")), "invalid": None,
+                    "rejected": d.get("rejected_shares", d.get("rejected")),
+                    "name": "keryx-miner", "version": str(d.get("version") or "").lstrip("vV")}
         f = _HASH_UNITS.get(str(d.get("units", "hs")).lower(), 1e-6)
         hashes = [float(h or 0) * f for h in (d.get("hash") or [])]
         bus = list(d.get("busid") or [])

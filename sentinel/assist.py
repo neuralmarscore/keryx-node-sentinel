@@ -92,6 +92,7 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
                "Idempotency-Key": hashlib.sha256(f"{json.dumps(body, sort_keys=True)}|{int(time.time() // 600)}".encode()).hexdigest()[:40]}
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    t0 = time.perf_counter()
     try:
         req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=90) as r:
@@ -100,16 +101,18 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
         extra = {401: "wrong or missing API key", 402: "above the gateway's per-request spending limit, or payment required",
                  429: "daily limit reached or gateway busy", 503: "Keryx requests paused or web search unavailable – nothing was paid",
                  504: "answer is late – ask the same question again within 10 minutes to get it without paying twice"}.get(e.code)
-        return {"error": f"HTTP {e.code}{' (' + extra + ')' if extra else ''}: {e.read().decode('utf-8', errors='replace')[:300]}"}
+        return {"error": f"HTTP {e.code}{' (' + extra + ')' if extra else ''}: {e.read().decode('utf-8', errors='replace')[:300]}",
+                "code": e.code, "secs": time.perf_counter() - t0}
     except Exception as e:
-        return {"error": f"{type(e).__name__}: {e}"}
+        return {"error": f"{type(e).__name__}: {e}", "secs": time.perf_counter() - t0}
+    secs = time.perf_counter() - t0   # question sent -> whole answer received
     try:
         d = json.loads(raw)
     except json.JSONDecodeError:
-        return {"answer": raw[:6000], "sources": [], "raw": raw[:500]}
+        return {"answer": raw[:6000], "sources": [], "raw": raw[:500], "secs": secs, "code": 200}
     ans = _extract_answer(d)
     if ans is None:
-        return {"error": f"No answer field found. Raw response: {raw[:400]}"}
+        return {"error": f"No answer field found. Raw response: {raw[:400]}", "secs": secs, "code": 200}
     srcs = []
     try:   # OpenAI-style url_citation annotations (keryx-gateway web search)
         for a in d["choices"][0]["message"].get("annotations") or []:
@@ -119,7 +122,7 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
     except (KeyError, IndexError, TypeError, AttributeError):
         pass
     receipt = d.get("keryx") if isinstance(d, dict) and isinstance(d.get("keryx"), dict) else None
-    return {"answer": ans, "sources": srcs or _extract_sources(d), "raw": raw[:500], "receipt": receipt}
+    return {"answer": ans, "sources": srcs or _extract_sources(d), "raw": raw[:500], "receipt": receipt, "secs": secs, "code": 200}
 
 
 def md_safe(text: str) -> str:
@@ -224,6 +227,17 @@ def diagnose(f: dict):
     if f.get("ai_req_7d") and idle is not None and idle >= 6 and not f.get("miner_down"):
         add("info", T("No AI request for {h} h", h=f"{idle:.0f}"), T("Your miner served AI requests in the last 7 days, but none recently. Demand may just be low; "
             "if it lasts, check that the miner still runs with the right tier flag and that the model is loaded."))
+    n, bad = f.get("ai_24h") or 0, f.get("ai_failed_24h") or 0
+    if n >= 3 and bad / n >= 0.25:
+        add("warn", T("{b} of {n} AI requests not delivered (24 h)", b=bad, n=n),
+            T("The miner computed answers that never reached the network. Look in the miner log for 'IPFS upload failed' or "
+              "'AiResponse rejected': often the IPFS node (port 4001) is not reachable or the node is not synced. "
+              "Undelivered answers can give strikes."))
+    au, au_ok = f.get("ai_audits_24h") or 0, f.get("ai_audits_ok_24h") or 0
+    if au and au_ok < au:
+        add("bad", T("{m} audit challenge(s) not answered (24 h)", m=au - au_ok),
+            T("The network checked your model and the miner did not answer every audit. Missed audits give strikes; three strikes suspend payouts for 24 h. "
+              "Check that the model is fully loaded and the GPU has enough free VRAM."))
     t = f.get("gpu_temp") or 0
     if t >= 85:
         add("bad", T("GPU is very hot ({t} °C)", t=f"{t:.0f}"), T("Clean the dust filter, raise the fan curve or lower the power limit. Sustained heat above ~85 °C throttles the card and shortens its life."))
