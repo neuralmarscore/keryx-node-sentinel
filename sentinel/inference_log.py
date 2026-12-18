@@ -18,10 +18,11 @@ The miner answers one request at a time, so a "spawning" line belongs to the old
 "complete" line to the request on the GPU. Only times, the short request id and max_tokens are kept – never a prompt
 or an answer (the log does not contain them anyway).
 """
+import calendar
 import re
 import time
 
-RE_ANY_TS = re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})")
+RE_ANY_TS = re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z)?")
 # completed inference, any build: "Inference: inference complete", "Inference [id]: inference complete", "OPoI: inference complete"
 RE_COMPLETE = re.compile(r"(?:OPoI|Inference)(?: \[[^\]]*\])?: inference complete")
 
@@ -53,7 +54,9 @@ def line_time(line: str):
     if not m:
         return None
     try:
-        return time.mktime(time.strptime(m.group(1).replace("T", " "), "%Y-%m-%d %H:%M:%S"))
+        t = time.strptime(m.group(1).replace("T", " "), "%Y-%m-%d %H:%M:%S")
+        # "…Z" is UTC: env_logger writes it that way when the miner's output goes to a file (Mining OS rigs)
+        return calendar.timegm(t) if m.group(2) else time.mktime(t)
     except ValueError:
         return None
 

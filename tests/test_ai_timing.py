@@ -86,6 +86,10 @@ class TrackerTests(unittest.TestCase):
         out = tr.expire(tr.gpu["t_start"] + 3600)
         self.assertEqual(out[0]["outcome"], "unknown")
 
+    def test_utc_stamp_of_env_logger(self):
+        from sentinel.inference_log import line_time
+        self.assertEqual(line_time("[2026-12-18T01:00:00Z INFO  keryx_miner::client::grpc] Inference: queued AiRequest id=a"), 1797555600)
+
     def test_completion_counter_matches_every_build(self):
         for line in ("[INFO] Inference: inference complete, request_hash=01", "Inference [7]: inference complete, IPFS CID=Q",
                      "2026-12-15 10:00:00 OPoI: inference complete"):
