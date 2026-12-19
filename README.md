@@ -7,6 +7,8 @@ A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tie
 
 ![KERYX NODE OS start-up](docs/node-os.gif)
 
+🧮 **[KRX earnings calculator (web page)](docs/calculator/index.html)** – tier reward, holder bracket, service bond and pool fee, with the known KRX pools. Also online once GitHub Pages is on: `https://neuralmarscore.github.io/keryx-node-sentinel/calculator/`
+
 📖 **[Wiki / user guide](docs/wiki/Home.md)** – installation, first start, every tab explained, farm setup, Discord alerts, FAQ · **[Deutsch](docs/wiki/de/Home.md)**
 
 ## Why this tool

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KRX earnings calculator</title>
+<meta name="claude:search" content="Community earnings calculator for Keryx (KRX) mining. Enter hashrate, AI tier, holder bracket and pool to see KRX per day, where each block's reward goes, every tier compared, and a list of the known KRX pools with fees. Dark green dashboard look, English and German.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#020b05;--panel:#06200f;--ink:#e3f6e8;--mute:#9fcbaa;--neon:#3dff5f;--line:rgba(61,255,95,.35);--pink:#ff4f86;--gold:#ffc845}
+:root[data-theme=light]{color-scheme:light;--bg:#eef7f0;--panel:#ffffff;--ink:#062012;--mute:#3c6a4a;--neon:#0f8a2c;--line:rgba(15,138,44,.35);--pink:#c4135a;--gold:#9a6b00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Rajdhani,system-ui,sans-serif;overflow-x:clip}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px;opacity:.12}
+.wrap{max-width:1240px;margin:0 auto;padding:20px 18px 40px;position:relative}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font:800 clamp(26px,5vw,46px)/1.05 Orbitron,sans-serif;color:var(--neon);margin:0;text-shadow:0 0 14px rgba(61,255,95,.35)}
+h2{font:700 22px/1.1 Rajdhani,sans-serif;color:var(--neon);margin:30px 0 10px}
+.sub{color:var(--mute);margin:4px 0 0}
+.lang button{font:700 15px Rajdhani;padding:8px 14px;min-height:44px;background:none;color:var(--mute);border:1.5px solid var(--line);cursor:pointer}
+.lang button[aria-pressed=true]{color:var(--ink);border-color:var(--neon);background:rgba(61,255,95,.14)}
+.panel{background:var(--panel);border:1.5px solid var(--line);padding:18px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.calc{grid-template-columns:minmax(0,1fr)}}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+@media(max-width:480px){.fields{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-weight:700;font-size:14px;color:var(--mute);margin-bottom:4px}
+input,select{width:100%;font:16px ui-monospace,monospace;padding:10px 12px;min-height:44px;background:var(--bg);color:var(--ink);border:1.5px solid var(--line)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--neon);outline-offset:1px}
+.chk{display:flex;gap:10px;align-items:center;grid-column:1/-1;font-weight:600;color:var(--ink)}
+.chk input{width:22px;min-height:22px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.big{font:800 clamp(34px,6vw,56px)/1 Orbitron,sans-serif;color:var(--neon)}
+.big small{font-size:.4em;color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpis div{border:1px solid var(--line);padding:10px}.kpis b{display:block;font-size:22px}.kpis span{font-size:14px;color:var(--mute)}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:15px}
+@media(max-width:480px){.bar{grid-template-columns:minmax(0,1fr) 6em}.bar .t{grid-column:1/-1}}
+.bar .tr{height:16px;background:rgba(127,127,127,.15)}.bar .f{height:100%}
+.bar .v{text-align:end;font-variant-numeric:tabular-nums}
+.keep{background:var(--neon)}.bond{background:#2db6ff}.burn{background:var(--pink)}.dev{background:#8a8a8a}.fee{background:var(--gold)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{text-align:start;color:var(--mute);font-weight:700;font-size:14px;padding:8px;border-bottom:1.5px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid rgba(127,127,127,.18)}
+tr.me td{background:rgba(61,255,95,.12)}td.n{font-variant-numeric:tabular-nums;text-align:end}th.n{text-align:end}
+code{font-size:14px;overflow-wrap:anywhere}
+a{color:var(--neon)}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+footer{margin-top:34px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>KRX earnings calculator</h1><p class="sub" data-t="tag">With AI tier reward, holder bracket, service bond and pool fee. Community tool, not by Keryx Labs.</p></div>
+  <div class="lang" role="group" aria-label="Language"><button id="l-en" aria-pressed="true">English</button> <button id="l-de" aria-pressed="false">Deutsch</button></div>
+</header>
+
+<section class="calc">
+  <div class="panel">
+    <div class="fields">
+      <div><label for="mhs" data-t="mhs">Your hashrate (MH/s)</label><input id="mhs" type="number" min="0" step="any" value="30"></div>
+      <div><label for="net" data-t="net">Network hashrate (MH/s)</label><input id="net" type="number" min="0" step="any" value="28000"></div>
+      <div><label for="tier" data-t="tier">AI tier (by VRAM)</label><select id="tier"></select></div>
+      <div><label for="hold" data-t="hold">Holder bracket</label><select id="hold"></select></div>
+      <div><label for="pool" data-t="pool">Pool</label><select id="pool"></select></div>
+      <div><label for="fee" data-t="fee">Pool fee (%)</label><input id="fee" type="number" min="0" max="100" step="0.1" value="0"></div>
+      <div><label for="price" data-t="price">KRX price (USD)</label><input id="price" type="number" min="0" step="any" value="0.00041"></div>
+      <div><label for="sub" data-t="subsidy">Block subsidy (KRX)</label><input id="sub" type="number" min="0" step="0.01" value="5.4"></div>
+      <div><label for="watt" data-t="watt">GPU power (W)</label><input id="watt" type="number" min="0" step="1" value="0"></div>
+      <div><label for="kwh" data-t="kwh">Electricity (USD per kWh)</label><input id="kwh" type="number" min="0" step="0.01" value="0"></div>
+      <label class="chk"><input id="bond" type="checkbox" checked> <span data-t="bond">Count the 20 % service bond that comes back after about 22 h</span></label>
+    </div>
+    <p class="hint" data-t="sample">Start values are examples (network about 28 GH/s, December 2026). Enter the current network hashrate from keryx-labs.com/stats.</p>
+  </div>
+  <div class="panel">
+    <div class="big" id="day">–</div>
+    <div class="kpis">
+      <div><b id="wk">–</b><span data-t="week">per week</span></div>
+      <div><b id="mo">–</b><span data-t="month">per month</span></div>
+      <div><b id="keep">–</b><span data-t="keeps">of the block subsidy reaches you</span></div>
+    </div>
+    <div class="bars" id="split"></div>
+    <p class="note" id="notes"></p>
+  </div>
+</section>
+
+<h2 data-t="h-tiers">Every tier at your hashrate</h2>
+<div class="panel"><div class="bars" id="tiers"></div>
+<p class="note" data-t="tiernote">Same hashrate for every tier, so this shows only the tier reward. Tiers 5 to 7 are paid above 100 % from the tier reserve, and the bonus shrinks if the reserve runs short.</p></div>
+
+<h2 data-t="h-pools">Known KRX pools</h2>
+<div class="panel scroll"><table class="stack" id="pools"></table>
+<p class="note" data-t="poolnote">KRX per day uses your hashrate, tier and holder bracket for every pool. In a pool, the bracket of the pool's own mining address counts: a pool that holds few KRX keeps less of each block for everyone. Fees and servers change, the pool website is always right.</p></div>
+
+<h2 data-t="h-how">How a Keryx block is split</h2>
+<div class="panel"><ul id="how"></ul></div>
+
+<footer><span data-t="foot">Sources: keryx-labs.com (block split, tiers, emission) and the pool websites, as of 19 December 2026. Fan-made community tool, no official Keryx Labs product. Estimates only, real days vary because blocks are found by luck.</span></footer>
+</div>
+
+<script>
+{
+const TIERS=[["T0","Kev-4B",8,45],["T1","GLiDE-9B",12,60],["T2","Gemma-4-26B-A4B",16,75],["T3","Inkling-2-Mini",24,85],["T4","Qwen3.8-27B TURBO",32,95],["T5","Ling-3.2-air",80,250],["T6","GLM-5.3-Flash",96,280],["T7","DeepSeek-V4.1-Flash",141,540]];
+const BRACKETS=[100,95,90,85,80,70,60,50,40,30,20,10,5];
+const POOLS=[
+ {n:"Suprnova",web:"https://krx.suprnova.cc/",srv:"stratum+tcp://krx.suprnova.cc:4401",fee:1,pay:"PPLNS",min:null,en:"Both miners, pays hourly",de:"Beide Miner, zahlt stündlich"},
+ {n:"NeuroPool",web:"https://neuropool.net/krx",srv:"stratum+tcp://eu.neuropool.net:10211",fee:0,pay:"PPLNS",min:10,en:"Holder reward ports 10260/10290 cost 2 %",de:"Holder-Reward-Ports 10260/10290 kosten 2 %"},
+ {n:"NushyPool",web:"https://nushypool.com/krx/pool",srv:"stratum+tcp://nushypool.com:40016",fee:1,pay:"PPS",min:20,en:"Official miner only, solo port 45016",de:"Nur offizieller Miner, Solo-Port 45016"},
+ {n:"Nodvexa",web:"https://nodvexa.eu/krx",srv:"stratum+ssl://nodvexa.eu:5555",fee:0,pay:"PROP",min:100,en:"TLS connection",de:"TLS-Verbindung"},
+ {n:"Cryo Pool",web:"https://cryo-pool.com/krx",srv:"",fee:1,pay:"PPLNS",min:10,en:"TLS, server on website",de:"TLS, Server auf der Webseite"},
+ {n:"KeryxPool",web:"https://keryxpool.com/",srv:"",fee:null,pay:"",min:null,en:"Details on website",de:"Details auf der Webseite"},
+ {n:"CommunistPool",web:"https://communistpool.com/krx",srv:"",fee:null,pay:"",min:null,en:"Has its own calculator",de:"Hat einen eigenen Rechner"}];
+const TX={
+ en:{tag:"With AI tier reward, holder bracket, service bond and pool fee. Community tool, not by Keryx Labs.",mhs:"Your hashrate (MH/s)",net:"Network hashrate (MH/s)",tier:"AI tier (by VRAM)",hold:"Holder bracket",pool:"Pool",fee:"Pool fee (%)",price:"KRX price (USD)",subsidy:"Block subsidy (KRX)",watt:"GPU power (W)",kwh:"Electricity (USD per kWh)",bond:"Count the 20 % service bond that comes back after about 22 h",sample:"Start values are examples (network about 28 GH/s, December 2026). Enter the current network hashrate from keryx-labs.com/stats.",week:"per week",month:"per month",keeps:"of the block subsidy reaches you","h-tiers":"Every tier at your hashrate",tiernote:"Same hashrate for every tier, so this shows only the tier reward. Tiers 5 to 7 are paid above 100 % from the tier reserve, and the bonus shrinks if the reserve runs short.","h-pools":"Known KRX pools",poolnote:"KRX per day uses your hashrate, tier and holder bracket for every pool. In a pool, the bracket of the pool's own mining address counts: a pool that holds few KRX keeps less of each block for everyone. Fees and servers change, the pool website is always right.","h-how":"How a Keryx block is split",foot:"Sources: keryx-labs.com (block split, tiers, emission) and the pool websites, as of 19 December 2026. Fan-made community tool, no official Keryx Labs product. Estimates only, real days vary because blocks are found by luck.",
+  solo:"Solo (own node)",perday:"KRX per day",kept:"Miner cut kept",bondb:"Service bond back",burned:"Burned",dev:"Research & development",feeb:"Pool fee",blocks:(b,p)=>`About ${b} blocks per day, ${p} % of the network.`,prob:k=>`A new payout address runs about 14 h on probation at the T0 rate: about ${k} KRX less, once.`,power:(c,n)=>`Power ${c} per day, net ${n} per day.`,
+  th:["Pool","Server","Fee","Payout","Min. payout","KRX / day","Note"],web:"see website",
+  how:["75 % miner cut, scaled by the AI tier (T0 45 % to T7 540 %) and by the holder bracket (5 % to 100 %). What is scaled away is burned or goes to the tier reserve.","20 % service bond (escrow), locked about 22 h and paid back if the miner has no strikes.","5 % research and development.","Transaction fees are burned completely.","Holder bracket: KRX held compared with what you mine per day. 120 times your daily production keeps 100 %.","New payout addresses start with about 14 h probation at the T0 rate.","Block subsidy 5.4 KRX at 10 blocks per second in year 1 (until May 2027), then it slowly shrinks."]},
+ de:{tag:"Mit KI-Stufen-Bonus, Holder-Stufe, Service-Kaution und Pool-Gebühr. Community-Tool, nicht von Keryx Labs.",mhs:"Deine Hashrate (MH/s)",net:"Netzwerk-Hashrate (MH/s)",tier:"KI-Stufe (nach VRAM)",hold:"Holder-Stufe",pool:"Pool",fee:"Pool-Gebühr (%)",price:"KRX-Kurs (USD)",subsidy:"Block-Subvention (KRX)",watt:"GPU-Leistung (W)",kwh:"Strom (USD pro kWh)",bond:"Service-Kaution (20 %) mitzählen, die nach etwa 22 h zurückkommt",sample:"Die Startwerte sind Beispiele (Netzwerk etwa 28 GH/s, Dezember 2026). Trag die aktuelle Netzwerk-Hashrate von keryx-labs.com/stats ein.",week:"pro Woche",month:"pro Monat",keeps:"der Block-Subvention kommen bei dir an","h-tiers":"Jede Stufe bei deiner Hashrate",tiernote:"Gleiche Hashrate für jede Stufe, das zeigt also nur den Stufen-Bonus. Stufen 5 bis 7 bekommen über 100 % aus der Stufen-Reserve, der Bonus schrumpft, wenn die Reserve knapp wird.","h-pools":"Bekannte KRX-Pools",poolnote:"KRX pro Tag rechnet für jeden Pool mit deiner Hashrate, Stufe und Holder-Stufe. Im Pool zählt die Holder-Stufe der Mining-Adresse des Pools: Ein Pool, der wenige KRX hält, behält für alle weniger von jedem Block. Gebühren und Server ändern sich, die Pool-Webseite hat immer recht.","h-how":"So wird ein Keryx-Block aufgeteilt",foot:"Quellen: keryx-labs.com (Aufteilung, Stufen, Emission) und die Pool-Webseiten, Stand 19. Dezember 2026. Fan-Projekt der Community, kein offizielles Produkt von Keryx Labs. Nur Schätzungen, echte Tage schwanken, weil Blöcke Glückssache sind.",
+  solo:"Solo (eigene Node)",perday:"KRX pro Tag",kept:"Miner-Anteil behalten",bondb:"Kaution zurück",burned:"Verbrannt",dev:"Forschung & Entwicklung",feeb:"Pool-Gebühr",blocks:(b,p)=>`Etwa ${b} Blöcke pro Tag, ${p} % des Netzwerks.`,prob:k=>`Eine neue Auszahlungsadresse läuft etwa 14 h auf Probe zum T0-Satz: einmalig etwa ${k} KRX weniger.`,power:(c,n)=>`Strom ${c} pro Tag, netto ${n} pro Tag.`,
+  th:["Pool","Server","Gebühr","Auszahlung","Mindestauszahlung","KRX / Tag","Hinweis"],web:"siehe Webseite",
+  how:["75 % Miner-Anteil, skaliert mit der KI-Stufe (T0 45 % bis T7 540 %) und der Holder-Stufe (5 % bis 100 %). Was wegskaliert wird, wird verbrannt oder geht in die Stufen-Reserve.","20 % Service-Kaution (Escrow), etwa 22 h gesperrt und zurückgezahlt, wenn der Miner keine Strikes hat.","5 % Forschung und Entwicklung.","Transaktionsgebühren werden komplett verbrannt.","Holder-Stufe: gehaltene KRX im Vergleich zu deiner Tagesproduktion. 120-mal die Tagesproduktion behält 100 %.","Neue Auszahlungsadressen laufen etwa 14 h auf Probe zum T0-Satz.","Block-Subvention 5,4 KRX bei 10 Blöcken pro Sekunde im ersten Jahr (bis Mai 2027), danach wird sie langsam kleiner."]}};
+let L="en";
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(x,d=2)=>Number(x).toLocaleString(L==="de"?"de-DE":"en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const usd=x=>"$"+fmt(x,x<1?4:2);
+$("tier").innerHTML=TIERS.map((t,i)=>`<option value="${i}" ${i===2?"selected":""}>${t[0]} · ${t[1]} · ${t[2]} GB+ · ${t[3]} %</option>`).join("");
+$("hold").innerHTML=BRACKETS.map(b=>`<option value="${b}">${b} %</option>`).join("");
+function poolOptions(){const cur=$("pool").value;$("pool").innerHTML=`<option value="solo">${esc(TX[L].solo)}</option>`+POOLS.map((p,i)=>`<option value="${i}">${esc(p.n)}${p.fee!=null?` · ${p.fee} %`:""}</option>`).join("");if(cur)$("pool").value=cur}
+function est(mhs,net,tierPct,hold,fee,sub,bond){
+  const share=net>0?Math.min(mhs/net,1):0,blocks=share*10*86400,gross=blocks*sub,cut=gross*.75,miner=cut*tierPct/100*hold/100,
+  bd=bond?gross*.2:0,burned=Math.max(cut-miner,0),before=miner+bd,f=before*fee/100;
+  return{share,blocks,gross,miner,bond:bd,burned,dev:gross*.05,fee:f,total:before-f}}
+function draw(){
+  const T=TX[L],v=i=>Math.max(parseFloat($(i).value)||0,0),tier=TIERS[+$("tier").value],hold=+$("hold").value,
+  fee=$("pool").value==="solo"?0:v("fee"),e=est(v("mhs"),v("net"),tier[3],hold,fee,v("sub"),$("bond").checked),price=v("price");
+  $("day").innerHTML=`${fmt(e.total)} <small>${esc(T.perday)}</small>`;
+  $("wk").textContent=`${fmt(e.total*7,1)} KRX · ${usd(e.total*7*price)}`;
+  $("mo").textContent=`${fmt(e.total*30,0)} KRX · ${usd(e.total*30*price)}`;
+  $("keep").textContent=e.gross?`${fmt(e.total/e.gross*100,0)} %`:"–";
+  const parts=[[T.kept,e.miner,"keep"],[T.bondb,e.bond,"bond"],[T.burned,e.burned,"burn"],[T.dev,e.dev,"dev"],[T.feeb,e.fee,"fee"]].filter(p=>p[1]>0);
+  const mx=Math.max(...parts.map(p=>p[1]),1e-12);
+  $("split").innerHTML=parts.map(([t,x,c])=>`<div class="bar"><span class="t">${esc(t)}</span><span class="tr"><span class="f ${c}" style="display:block;width:${x/mx*100}%"></span></span><span class="v">${fmt(x)}</span></div>`).join("");
+  const w=v("watt"),k=v("kwh"),pc=w*24/1000*k;
+  $("notes").textContent=[T.blocks(fmt(e.blocks,1),fmt(e.share*100,4)),tier[3]>45?T.prob(fmt(e.blocks*14/24*v("sub")*.75*(tier[3]-45)/100*hold/100*(1-fee/100),1)):"",pc?T.power(usd(pc),usd(e.total*price-pc)):""].filter(Boolean).join(" ");
+  const tv=TIERS.map(t=>est(v("mhs"),v("net"),t[3],hold,fee,v("sub"),$("bond").checked).total),tm=Math.max(...tv,1e-12);
+  $("tiers").innerHTML=TIERS.map((t,i)=>`<div class="bar"><span class="t">${t[0]} · ${esc(t[1])} (${t[2]} GB+)</span><span class="tr"><span class="f keep" style="display:block;width:${tv[i]/tm*100}%;opacity:${t===tier?1:.55}"></span></span><span class="v">${fmt(tv[i])}</span></div>`).join("");
+  const sel=$("pool").value;
+  $("pools").innerHTML=`<thead><tr>${T.th.map((h,i)=>`<th class="${i===2||i===5?"n":""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>`+POOLS.map((p,i)=>{
+    const kd=p.fee==null?"?":fmt(est(v("mhs"),v("net"),tier[3],hold,p.fee,v("sub"),$("bond").checked).total);
+    return`<tr class="${String(i)===sel?"me":""}"><td><a href="${esc(p.web)}">${esc(p.n)}</a></td><td>${p.srv?`<code>${esc(p.srv)}</code>`:esc(T.web)}</td><td class="n">${p.fee==null?"?":p.fee+" %"}</td><td>${esc(p.pay||"?")}</td><td>${p.min?p.min+" KRX":"?"}</td><td class="n">${kd}</td><td>${esc(p[L])}</td></tr>`}).join("")+"</tbody>";
+  $("how").innerHTML=T.how.map(h=>`<li>${esc(h)}</li>`).join("");
+}
+function setLang(l){L=l;document.documentElement.lang=l;for(const b of["en","de"])$("l-"+b).setAttribute("aria-pressed",String(b===l));
+  document.querySelectorAll("[data-t]").forEach(n=>{const s=TX[l][n.dataset.t];if(typeof s==="string")n.textContent=s});
+  document.title=l==="de"?"KRX-Ertragsrechner":"KRX earnings calculator";document.querySelector("h1").textContent=document.title;
+  poolOptions();draw();try{localStorage.setItem("krx-lang",l)}catch(e){}}
+$("pool").addEventListener("change",()=>{const p=POOLS[+$("pool").value];if(p&&p.fee!=null)$("fee").value=p.fee;if($("pool").value==="solo")$("fee").value=0;draw()});
+document.addEventListener("input",draw);
+$("l-en").addEventListener("click",()=>setLang("en"));$("l-de").addEventListener("click",()=>setLang("de"));
+let start="en";try{start=localStorage.getItem("krx-lang")||((navigator.language||"").startsWith("de")?"de":"en")}catch(e){}
+poolOptions();setLang(start);
+// live KRX price where the page is allowed to fetch it (e.g. on GitHub Pages); stays at the example value otherwise
+fetch("https://api.coinpaprika.com/v1/tickers/krx-keryx").then(r=>r.json()).then(d=>{const p=d?.quotes?.USD?.price;if(p>0&&!$("price").dataset.touched){$("price").value=p.toPrecision(3);draw()}}).catch(()=>{});
+$("price").addEventListener("input",()=>$("price").dataset.touched="1");
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
