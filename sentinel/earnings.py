@@ -1,0 +1,158 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+"""The EARNINGS & POOLS tab: earnings calculator with tier and holder reward, and the pool list with ping and fee."""
+import time
+
+from sentinel.core import *  # noqa: F401,F403
+from sentinel.ui import *  # noqa: F401,F403
+from sentinel import calc, pools
+from sentinel.ui import HOLDER_LADDER
+
+
+def _pool_name(pid):
+    return pools.BY_ID[pid]["name"] if pid in pools.BY_ID else T("Other pool (enter yourself)")
+
+
+def render(c: dict) -> None:
+    """c: live values from the dashboard (my_mhs, net_mhs, bps, tier, holder_pct, mode, pool_fee, pool_id,
+    pool_server, fiat_per_krx, sym, watts, kwh_price, inference_day, save_state)."""
+    sym = c["sym"]
+    sp = c.get("sym_plain", sym)   # tables escape by themselves
+    st.markdown(f'<div class="sec">// {esc(T("EARNINGS CALCULATOR"))}</div>', unsafe_allow_html=True)
+    st.caption(T("Counts what simple calculators leave out: your AI tier reward, the holder reward bracket, the service bond "
+                 "(escrow) that comes back after about 22 h, and the pool fee. Change any value to see what if."))
+    if st.button("↻ " + T("Fill in my live values again"), key="calc_reset"):
+        for k in ("calc_mhs", "calc_tier", "calc_holder", "calc_mode", "calc_fee", "calc_net", "calc_subsidy", "calc_inf"):
+            st.session_state.pop(k, None)
+    tiers = [t[0] for t in INFERENCE_TIERS]
+    brackets = sorted({b[1] for b in HOLDER_LADDER}, reverse=True)
+    r1 = st.columns(4)
+    mhs = r1[0].number_input(T("Your hashrate (MH/s)"), min_value=0.0, step=1.0, format="%.3f", key="calc_mhs",
+                             value=float(round(c["my_mhs"] or 0.0, 3)),
+                             help=T("Filled in with your live hashrate. Change it to see what another card would earn."))
+    tier = r1[1].selectbox(T("AI tier"), tiers, key="calc_tier",
+                           index=tiers.index(c["tier"]) if c["tier"] in tiers else 2,
+                           format_func=lambda t: f"{t} · {TIER_INFO[t][2]} · {TIER_INFO[t][4]} %",
+                           help=T("Your tier reward scales the miner cut. Filled in from your VRAM."))
+    _hp = max([b for b in brackets if b <= (c["holder_pct"] or 0) + 1e-9] or [brackets[-1]])
+    holder = r1[2].selectbox(T("Holder bracket"), brackets, key="calc_holder", index=brackets.index(_hp),
+                             format_func=lambda p: f"{p} %",
+                             help=T("Share of the miner cut you keep, set by how many KRX you hold compared with what you mine per day "
+                                    "(120× = 100 %). In a pool the bracket of the pool's address counts."))
+    is_pool = r1[3].radio(T("Mining mode"), ["Solo", "Pool"], index=1 if c["mode"] == "Pool" else 0, key="calc_mode",
+                          horizontal=True, format_func=T) == "Pool"
+    r2 = st.columns(4)
+    fee = r2[0].number_input(T("Pool fee (%)"), 0.0, 100.0, float(c["pool_fee"] or 0.0), 0.1, key="calc_fee",
+                             disabled=not is_pool)
+    net_mhs = r2[1].number_input(T("Network hashrate (MH/s)"), min_value=0.0, step=1000.0, format="%.0f", key="calc_net",
+                                 value=float(round(c["net_mhs"] or 0.0)),
+                                 help=T("Live from the network. More miners on the network mean less for each one."))
+    subsidy = r2[2].number_input(T("Block subsidy (KRX)"), min_value=0.0, step=0.1, format="%.4f", key="calc_subsidy",
+                                 value=calc.SUBSIDY_DEFAULT,
+                                 help=T("5.4 KRX per block in year 1 (until May 2027), then it slowly gets smaller (keryx-labs.com/emission)."))
+    inference = r2[3].number_input(T("AI inference (KRX / day)"), min_value=0.0, step=1.0, key="calc_inf",
+                                   value=float(round(c["inference_day"] or 0.0, 2)),
+                                   help=T("Extra rewards for answering AI requests. Filled in from keryx-labs.com when known."))
+    escrow = st.checkbox(T("Count the service bond (20 %) that comes back after about 22 h"), value=True, key="calc_escrow",
+                         help=T("The escrow is paid back if your miner has no strikes. Switch off to see only the instant part."))
+    if not mhs:
+        st.info(T("No live hashrate yet. Enter one above (for example from your miner's window) to see the numbers."))
+    tier_pct = TIER_INFO[tier][4]
+    e = calc.estimate(mhs, net_mhs, tier_pct, holder, subsidy, c["bps"] or calc.BPS_DEFAULT,
+                      fee if is_pool else 0.0, escrow, inference, c["fiat_per_krx"], c["watts"], c["kwh_price"])
+    fpk = c["fiat_per_krx"]
+    out = [card("PER DAY", f'{num(e["total"])} <span class="u">KRX</span>', f"≈ {sym}{num(e['fiat'])}", "coins",
+                "Expected value. Real days vary a lot because blocks come by luck."),
+           card("PER WEEK", f'{num(e["total"] * 7, 1)} <span class="u">KRX</span>', f"≈ {sym}{num(e['fiat'] * 7)}", "cube"),
+           card("PER MONTH", f'{num(e["total"] * 30, 0)} <span class="u">KRX</span>', f"≈ {sym}{num(e['fiat'] * 30)}", "wallet"),
+           card("YOU KEEP", f'{e["effective"]:.0f} %', T("of the block subsidy"), "target",
+                "Share of the whole block subsidy of your blocks that reaches you after tier, bracket, escrow and fee.")]
+    if e["power"]:
+        out.append(card("NET / DAY", f"{'-' if e['net'] < 0 else ''}{sym}{num(abs(e['net']))}",
+                        T("power {v}", v=f"{sym}{num(e['power'])}"), "bolt", "Estimated earnings per day minus GPU power cost."))
+    st.markdown(cards(*out), unsafe_allow_html=True)
+
+    def row(label, v):
+        return [T(label), num(v, 3), num(v * 30, 1), ("-" if v < 0 else "") + f"{sp}{num(abs(v) * fpk * 30)}"]
+    rows = [row("Your blocks (whole subsidy)", e["gross"]),
+            row("Miner cut you keep (75 % × tier × bracket)", e["miner"]),
+            row("Service bond back (20 %)", e["escrow"]),
+            row("Burned (tier and bracket below 100 %)", -e["burned"]),
+            row("Research & development (5 %)", -e["dev"])]
+    if is_pool:
+        rows.append(row("Pool fee", -e["fee"]))
+    if e["inference"]:
+        rows.append(row("AI inference", e["inference"]))
+    rows.append(row("You get", e["total"]))
+    st.markdown(html_table(["Where the KRX go", "KRX / day", "KRX / month", "Value / month"], rows, highlight=len(rows) - 1),
+                unsafe_allow_html=True)
+    notes = [T("≈ {b} blocks per day, {p} % of the network.", b=num(e["blocks"], 1), p=num(e["share"] * 100, 4))]
+    if tier_pct > calc.PROBATION_TIER_PCT:
+        notes.append(T("A new payout address starts with about 14 h probation at the T0 rate: about {k} KRX less once.",
+                       k=num(calc.probation_loss(e["blocks"], tier_pct, holder, subsidy) * (1 - (fee if is_pool else 0) / 100), 1)))
+    if tier_pct > 100:
+        notes.append(T("T5–T7 get their bonus from the tier reserve. If the reserve runs short, the bonus shrinks."))
+    st.caption(" ".join(notes))
+
+    st.markdown(f'<div class="sec">// {esc(T("EVERY TIER AT YOUR HASHRATE"))}</div>', unsafe_allow_html=True)
+    trows = []
+    for t in INFERENCE_TIERS:
+        x = calc.estimate(mhs, net_mhs, t[4], holder, subsidy, c["bps"] or calc.BPS_DEFAULT, fee if is_pool else 0.0, escrow,
+                          inference, fpk)
+        trows.append([t[0], t[2], f"{t[3]} GB+", f"{t[4]} %", num(x["total"], 2), f"{sp}{num(x['fiat'] * 30)}"])
+    st.markdown(html_table(["Tier", "Model", "VRAM", "Tier reward", "KRX / day", "Value / month"], trows,
+                           highlight=tiers.index(tier)), unsafe_allow_html=True)
+    st.caption(T("Same hashrate for every tier, so this only shows the effect of the tier reward. Bigger models can change the hashrate."))
+
+    # ---------- pools ----------
+    st.markdown(f'<div class="sec">// {esc(T("KRX POOLS"))}</div>', unsafe_allow_html=True)
+    st.caption(T("Known Keryx pools with fee and payout. \"Test pools\" measures how fast each server answers from this PC "
+                 "(a plain connection, nothing is sent). Fees and addresses can change, the pool website is always right."))
+    b1, b2 = st.columns([1, 3])
+    if b1.button("📡 " + T("Test pools"), key="pool_ping"):
+        with st.spinner(T("Testing …")):
+            st.session_state["pool_pings"] = (time.time(), pools.ping_all())
+    pings_ts, pings = st.session_state.get("pool_pings", (None, {}))
+    if pings_ts:
+        b2.caption(T("Tested {n} min ago.", n=f"{(time.time() - pings_ts) / 60:.0f}"))
+    prow, best_pid, best_ms = [], None, None
+    for p in pools.POOLS:
+        lbl, url, ms = pools.best_server(p, pings)
+        if ms is not None and p["servers"] and (best_ms is None or ms < best_ms):
+            best_pid, best_ms = p["id"], ms
+        pb = None
+        if p["fee"] is not None:
+            pb = calc.estimate(mhs, net_mhs, tier_pct, holder, subsidy, c["bps"] or calc.BPS_DEFAULT, p["fee"], escrow)["total"]
+        prow.append([p["name"], url or T("see website"),
+                     (f"{ms:.0f} ms" if ms is not None else (T("no answer") if pings_ts else "–")),
+                     f'{p["fee"]:g} %' if p["fee"] is not None else "?", p["scheme"] or "?",
+                     f'{p["min_payout"]:g} KRX' if p["min_payout"] else "?", num(pb, 2) if pb is not None else "?"])
+    cur = next((i for i, p in enumerate(pools.POOLS) if p["id"] == c["pool_id"]), None) if c["mode"] == "Pool" else None
+    st.markdown(html_table(["Pool", "Fastest server", "Ping", "Fee", "Payout", "Min. payout", "KRX / day"], prow, highlight=cur),
+                unsafe_allow_html=True)
+    if best_pid:
+        st.caption("⚡ " + T("Fastest from here: {p} ({ms} ms).", p=pools.BY_ID[best_pid]["name"], ms=f"{best_ms:.0f}"))
+    st.caption(T("KRX / day uses your hashrate, tier and the holder bracket above for every pool. In a pool the pool's own "
+                 "bracket counts: a pool that holds few KRX keeps less of each block for everyone."))
+    u = st.columns([2, 3, 1])
+    pick = u[0].selectbox(T("Pool"), [p["id"] for p in pools.POOLS], key="pool_pick", format_func=_pool_name,
+                          index=next((i for i, p in enumerate(pools.POOLS) if p["id"] == (best_pid or c["pool_id"])), 0))
+    pp = pools.BY_ID[pick]
+    if pp["servers"]:
+        _def = pools.best_server(pp, pings)[0]
+        labels = [s[0] for s in pp["servers"]]
+        srv_lbl = u[1].selectbox(T("Server"), labels, key=f"pool_srv_{pick}", format_func=T,
+                                 index=labels.index(_def) if _def in labels else 0)
+        srv = dict(pp["servers"])[srv_lbl]
+    else:
+        srv = u[1].text_input(T("Server (from the pool website)"), key=f"pool_srv_{pick}", placeholder="stratum+ssl://…:port").strip()
+    u[2].markdown('<div style="height:28px"></div>', unsafe_allow_html=True)
+    if u[2].button(T("Use this pool"), key="pool_use", disabled=not srv):
+        c["save_state"](mode="Pool", pool_id=pick, ms_pool_server=srv,
+                        pool_fee=pp["fee"] if pp["fee"] is not None else c["pool_fee"])
+        st.session_state["pool_used"] = (pp["name"], srv)
+        st.rerun()
+    st.caption(T(pp["note"]) + f" · [{pp['web']}]({pp['web']})")
+    if st.session_state.get("pool_used"):
+        _n, _s = st.session_state["pool_used"]
+        st.success(T("{p} is now your pool ({s}). Create the start file for the miner again in the start menu so the miner uses it.",
+                     p=_n, s=_s))

@@ -376,7 +376,7 @@ def inject_page_assets() -> None:
     # Dynamic CSS parts: taskbar tab icons and the logo
     _dyn = "".join(
         f'.stTabs [role="tab"]:nth-of-type({i}) {{ --icon:url("{icon_uri(n)}"); }}'
-        for i, n in enumerate(("shield", "chip", "cube", "brain", "plug", "brain", "gear"), start=1))
+        for i, n in enumerate(("shield", "coins", "chip", "cube", "brain", "plug", "brain", "gear"), start=1))
     if (_logo := asset_uri("logo")):
         _dyn += f':root {{ --logo:url("{_logo}"); }}'
     if _dyn:

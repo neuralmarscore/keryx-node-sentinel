@@ -27,6 +27,7 @@ from sentinel.core import _default_lang, _OFF  # noqa: E402
 from sentinel.ui import _nice_int  # noqa: E402
 import sentinel.updater as updater  # noqa: E402
 import sentinel.minerstart as minerstart  # noqa: E402
+from sentinel import pools, earnings  # noqa: E402
 import sentinel.control as control  # noqa: E402
 import sentinel.notify as notify  # noqa: E402
 from sentinel import lan_https  # noqa: E402
@@ -70,13 +71,33 @@ with st.sidebar:
     pool_api = ""
     pool_fee = 0.0
     pool_addr = _st.get("pool_addr", "")
+    pool_id = _st.get("pool_id") or ((pools.find(_st.get("ms_pool_server", ""))[0] or {}).get("id")
+                                     if _st.get("ms_pool_server") else "suprnova") or pools.OTHER
+    pool_server = _st.get("ms_pool_server") or minerstart.POOL_DEFAULT
     if mode == "Pool":
+        _pids = [p["id"] for p in pools.POOLS] + [pools.OTHER]
+        pool_id = st.selectbox(T("Your pool"), _pids, index=_pids.index(pool_id) if pool_id in _pids else 0,
+                               format_func=lambda i: pools.BY_ID[i]["name"] if i in pools.BY_ID else T("Other pool (enter yourself)"),
+                               help=T("Pick your pool. Fee and server are filled in. The EARNINGS & POOLS tab compares all pools and measures their ping."))
+        _pool = pools.BY_ID.get(pool_id)
+        if _pool and _pool["servers"]:
+            _labels = [s[0] for s in _pool["servers"]]
+            _cur = pools.find(pool_server)[1]
+            _lbl = st.selectbox(T("Server"), _labels, index=_labels.index(_cur) if _cur in _labels else 0, format_func=T)
+            pool_server = dict(_pool["servers"])[_lbl]
+        else:
+            pool_server = st.text_input(T("Pool server"), value="" if (_pool and pools.find(pool_server)[0]) else pool_server,
+                                        placeholder="stratum+tcp://host:port",
+                                        help=T("Copy it from the pool website.")).strip()
+        if _pool:
+            st.caption(T(_pool["note"]) + f" · [{_pool['web']}]({_pool['web']})")
+        _fee_default = _pool["fee"] if (_pool and _pool["fee"] is not None and pool_id != _st.get("pool_id")) else _st.get("pool_fee", 0.0)
         pool_api = st.text_input(T("Pool API URL (optional)"), value=_st.get("pool_api", os.getenv("KERYX_POOL_API", "")),
                                  help=T("JSON URL of your pool for your wallet, {address} is replaced. "
                                         "Recognized e.g.: pending/unpaid, paid, hashrate.")).strip()
         pool_fee = st.number_input(T("Pool fee (%)"), min_value=0.0, max_value=100.0,
-                                   value=float(_st.get("pool_fee", 0.0)), step=0.1,
-                                   help=T("Suprnova (krx.suprnova.cc) charges 1 %."))
+                                   value=float(_fee_default), step=0.1,
+                                   help=T("Filled in from the pool list. Check the pool website, fees can change."))
         pool_addr = st.text_input(T("Mining address of the pool (optional)"), value=pool_addr,
                                   help=T("The keryx: address that receives the pool's block rewards (see the pool website or its blocks in the explorer). "
                                          "Shows the pool's holder reward bracket and inference service, which decide how much of each block the pool keeps.")).strip()
@@ -123,7 +144,8 @@ with st.sidebar:
         ms_worker = ""
         if mode == "Pool":
             ms_worker = st.text_input(T("Worker name"), value=_st.get("ms_worker", "rig1")).strip()
-            ms_server = st.text_input(T("Pool server"), value=_st.get("ms_pool_server") or minerstart.POOL_DEFAULT).strip()
+            ms_server = pool_server
+            st.caption(T("Pool server: {s} (change it under “Your pool” above).", s=pool_server or "–"))
         else:
             ms_server = st.text_input(T("Node for solo mining"), value=minerstart.solo_server(node_ws),
                                       help=T("The miner talks to your node over gRPC (port 22110).")).strip()
@@ -320,7 +342,8 @@ with st.sidebar:
                                   help=T("Not saved to disk. If you use a cloud endpoint, the anonymized facts are sent to that provider."))
     save_state(llm_url=llm_url, llm_model=llm_model, miner_build="official" if official_miner else "fork")
     save_state(address=wallet_address, manual_wallet=manual_wallet, mode=mode,
-               pool_api=pool_api, pool_fee=pool_fee, pool_addr=pool_addr, miner_version=miner_version, miner_api=miner_api,
+               pool_api=pool_api, pool_fee=pool_fee, pool_addr=pool_addr, pool_id=pool_id,
+               **({"ms_pool_server": pool_server} if mode == "Pool" else {}), miner_version=miner_version, miner_api=miner_api,
                ai_url=ai_url, ai_body=ai_body if ai_fmt == "Custom JSON" else _st.get("ai_body", AI_BODY_DEFAULT),
                ai_fmt="custom" if ai_fmt == "Custom JSON" else "openai", ai_model=ai_model, ai_daily=ai_daily, currency=currency,
                webhook_url=webhook_url, drop_on=drop_on, drop_pct=drop_pct, kwh_price=kwh_price,
@@ -978,7 +1001,7 @@ def _dashboard():
                if _svc["burns"] else "")
             + _note))
 
-    tab1, tab_gpu, tab_farm, tab2, tab_gw, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
+    tab1, tab_earn, tab_gpu, tab_farm, tab2, tab_gw, tab_ask, tab3 = st.tabs([T("MINING & RIG"), T("EARNINGS & POOLS"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
                                                                    T("GATEWAY"), T("ASK KERYX AI"), T("SETTINGS & INFO")])
 
     # KERYX brand box with the animated globe: bottom right on every tab
@@ -1092,6 +1115,14 @@ def _dashboard():
 
     def _xl(times):
         return [(k / 4, times[round(k / 4 * (len(times) - 1))].strftime("%H:%M")) for k in range(5)] if times else []
+
+    with tab_earn:
+        _inc_day = (_api_hr.get("income") or {}).get("inference") if _api_hr else None
+        earnings.render({"my_mhs": my_mhs, "net_mhs": net_mhs, "bps": net["bps"], "tier": my_tier[0] if my_tier else None,
+                         "holder_pct": _hr["pct"] if _hr else 100, "mode": mode, "pool_fee": pool_fee, "pool_id": pool_id,
+                         "fiat_per_krx": fiat_per_krx, "sym": SYM, "sym_plain": SYM_PLAIN, "watts": watts, "kwh_price": kwh_price,
+                         "inference_day": _inc_day or 0.0, "save_state": save_state})
+        st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
 
     with tab_gpu:
         mg = merge_gpus(gpus, mapi)

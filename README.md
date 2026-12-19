@@ -25,6 +25,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 - **GPUs tab:** one row per card with status, hashrate, temperature, fan, power, kH/s per watt, VRAM and load, plus temperature and hashrate charts per card. Works for 1 to many cards; the cards on the first tab show the hottest GPU, average VRAM and total power
 - **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed under "Advanced: miner API" in the start menu. Without the API, hashrate comes from the miner log as before
 - **GPU support:** NVIDIA cards on Windows and Linux (driver installed). AMD cards on Linux (amdgpu driver: temperature, power, fan, VRAM, load). AMD on Windows: hashrate per card via the miner API, sensors show "n/a" because AMD has no simple open interface there. Without any GPU sensors everything else keeps working
+- **Earnings & pools tab:** an earnings calculator that counts what simple calculators leave out: your AI tier reward (T0 45 % … T7 540 %), the holder reward bracket, the 20 % service bond that comes back after about 22 h, the pool fee and AI inference rewards. Live values are filled in, every value can be changed to see "what if", and a table shows every tier at your hashrate. Below it the known KRX pools (Suprnova, NeuroPool, NushyPool, Nodvexa, Cryo Pool, KeryxPool, CommunistPool) with fee, payout, minimum payout, expected KRX per day and a ping test; one click makes a pool yours
 - **Farm tab:** watch several rigs from one PC. Enter your other rigs in the start menu under "Farm" (one per line, `Rig-2 = 192.168.1.21:4067`) and start their miners with `--api-bind 0.0.0.0:4067`. You get rigs online, farm hashrate, GPUs, shares, a farm estimate per day and a farm hashrate chart. Only do this inside your home network and never forward port 4067 in your router
 - **Alerts per card and per rig:** with several GPUs the webhook names the card that gets too hot or stops hashing; with a farm it reports a rig that stops answering or drops to 0 MH/s, and says when it is back
 - **Report a problem:** one click opens a GitHub issue with version, system info, diagnosis and (after a crash) the error message filled in, anonymized. You see everything before you send it. Developer on Discord: `raran88`
@@ -115,9 +116,9 @@ Linux/macOS: `KERYX_NODE_LOG=/path/keryx.log streamlit run app.py`
 
 Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run app.py`
 
-## Pool mining (e.g. Suprnova)
+## Pool mining
 
-Switch the mining mode in the start menu to **Pool**. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Set the pool fee (Suprnova: 1 %). Shares and the reject rate are read from the miner log.
+Switch the mining mode in the start menu to **Pool** and pick your pool under **Your pool**: server and fee are filled in (for pools that do not publish their server in a readable form, copy it from the pool website). The **Earnings & pools** tab compares all pools and measures their ping from your PC. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Shares and the reject rate are read from the miner log.
 
 ## Known limitations
 
@@ -156,6 +157,9 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 - `sentinel/control.py` – farm control: pairing, signed commands to Keryx Mining OS rigs, control password, overclock profiles
 - `sentinel/lan_https.py` – HTTPS gateway for phones and other PCs (port 8443)
 - `sentinel/notify.py` – push (ntfy) and e-mail alerts
+- `sentinel/pools.py` – known KRX pools and the ping test
+- `sentinel/calc.py` – earnings calculator (tier reward, holder bracket, service bond, pool fee)
+- `sentinel/earnings.py` – the Earnings & pools tab
 - `tests/` – tests (`python -m unittest discover -s tests`)
 - `sentinel/ui.py` – CSS, cards, panels, tables, charts, header
 - `sentinel/assist.py` – Ask Keryx AI client, issue link, anonymizer, rule-based diagnosis and diagnosis AI

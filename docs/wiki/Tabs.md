@@ -16,6 +16,13 @@ Your rig at a glance.
 - **Earnings estimate:** KRX and money per block and per day.
 - **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 120× = full reward), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu.
 
+## EARNINGS & POOLS
+
+- **Earnings calculator:** what you can expect per day, week and month, in KRX and your currency. It counts your AI tier reward, the holder reward bracket, the 20 % service bond that comes back after about 22 h, the pool fee and AI inference rewards. Your live values are filled in; change any of them to see "what if" ("Fill in my live values again" brings them back).
+- **Where the KRX go:** the whole subsidy of your blocks split into what you keep, the bond, what is burned, research & development and the pool fee.
+- **Every tier at your hashrate:** what each tier would pay with the same hashrate.
+- **KRX pools:** the known pools with fee, payout, minimum payout and expected KRX per day. "Test pools" measures the ping from your PC. Pick a pool and press "Use this pool", then create the miner start file again.
+
 ## GPUS
 
 One row per graphics card: status (🟢 OK, 🟠 warm, 🔴 very hot or no hashrate), hashrate, temperature, fan, power, kH/s per watt, VRAM and load. Below: temperature and hashrate per card over time (one point every 30 s).
