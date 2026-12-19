@@ -1,0 +1,70 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+"""Earnings calculator for Keryx, with the parts other calculators leave out: AI tier reward and holder reward.
+
+How a block is split (keryx-labs.com, 2026-12):
+  - 75 % miner cut, scaled by the tier reward (T0 45 % … T4 95 %, T5–T7 250–540 %) and the holder bracket (5–100 %).
+    What is scaled away below 100 % is burned or goes to the tier reserve; T5–T7 get their bonus from that reserve.
+  - 20 % service bond (escrow), locked about 22 h and then paid back to the miner if no strikes happen.
+  - 5 % research and development.
+  - Transaction fees are burned completely.
+Block subsidy: 5.4 KRX per block at 10 blocks per second in year 1 (May 2026 – May 2027), then it slowly shrinks.
+New payout addresses run about 14 h on probation at the T0 rate (45 %).
+
+In a pool the bracket of the pool's own mining address counts, not yours, and the pool takes its fee."""
+
+SUBSIDY_DEFAULT = 5.4      # KRX per block, year 1 (keryx-labs.com/emission)
+BPS_DEFAULT = 10.0         # blocks per second
+MINER_SHARE = 0.75
+ESCROW_SHARE = 0.20
+DEV_SHARE = 0.05
+PROBATION_TIER_PCT = 45    # T0 rate during probation
+PROBATION_HOURS = 14
+
+
+def estimate(my_mhs: float, net_mhs: float, tier_pct: float, holder_pct: float, subsidy: float = SUBSIDY_DEFAULT,
+             bps: float = BPS_DEFAULT, pool_fee: float = 0.0, escrow_back: bool = True, inference_day: float = 0.0,
+             krx_price: float = 0.0, watts: float = 0.0, kwh_price: float = 0.0) -> dict:
+    """Expected earnings per day. Hashrates in MH/s, percentages as 0–100 (tier up to 540), price in your currency.
+
+    Returns per-day values in KRX: blocks, gross (whole subsidy of your blocks), miner (kept miner cut), escrow
+    (service bond that comes back), burned (part of the miner cut scaled away), dev, fee (pool), inference, total;
+    and fiat, power, net, plus effective (share of the gross that reaches you, in %)."""
+    share = my_mhs / net_mhs if my_mhs and net_mhs and net_mhs > 0 else 0.0
+    share = min(share, 1.0)
+    blocks = share * bps * 86400
+    gross = blocks * subsidy
+    full_cut = gross * MINER_SHARE
+    miner = full_cut * tier_pct / 100 * holder_pct / 100
+    escrow = gross * ESCROW_SHARE if escrow_back else 0.0
+    burned = max(full_cut - miner, 0.0)
+    before_fee = miner + escrow
+    fee = before_fee * pool_fee / 100
+    total = before_fee - fee + max(inference_day, 0.0)
+    fiat = total * krx_price
+    power = watts * 24 / 1000 * kwh_price if watts and kwh_price else 0.0
+    return {"share": share, "blocks": blocks, "gross": gross, "miner": miner, "escrow": escrow, "burned": burned,
+            "dev": gross * DEV_SHARE, "fee": fee, "inference": max(inference_day, 0.0), "total": total,
+            "fiat": fiat, "power": power, "net": fiat - power,
+            "effective": (before_fee - fee) / gross * 100 if gross else 0.0}
+
+
+def per_block(tier_pct: float, holder_pct: float, subsidy: float = SUBSIDY_DEFAULT, pool_fee: float = 0.0,
+              escrow_back: bool = True) -> float:
+    """KRX that reach you per block found (or per block-equivalent of shares in a pool)."""
+    return (subsidy * MINER_SHARE * tier_pct / 100 * holder_pct / 100
+            + (subsidy * ESCROW_SHARE if escrow_back else 0.0)) * (1 - pool_fee / 100)
+
+
+def probation_loss(blocks_day: float, tier_pct: float, holder_pct: float, subsidy: float = SUBSIDY_DEFAULT) -> float:
+    """KRX less during the ~14 h probation of a new payout address (T0 rate instead of your tier)."""
+    diff = max(tier_pct - PROBATION_TIER_PCT, 0)
+    return blocks_day * PROBATION_HOURS / 24 * subsidy * MINER_SHARE * diff / 100 * holder_pct / 100
+
+
+def hashrate_for(krx_day: float, net_mhs: float, tier_pct: float, holder_pct: float, subsidy: float = SUBSIDY_DEFAULT,
+                 bps: float = BPS_DEFAULT, pool_fee: float = 0.0, escrow_back: bool = True) -> float:
+    """MH/s you would need for a target of KRX per day (ignores inference rewards)."""
+    pb = per_block(tier_pct, holder_pct, subsidy, pool_fee, escrow_back)
+    if pb <= 0 or not net_mhs:
+        return 0.0
+    return krx_day / (pb * bps * 86400) * net_mhs

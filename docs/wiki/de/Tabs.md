@@ -16,6 +16,13 @@ Dein Rig auf einen Blick.
 - **Ertragsschätzung:** KRX und Geld pro Block und pro Tag.
 - **Miner Holder Reward:** deine Klammer (5–100 %), Haltequote (Guthaben ÷ Tagesproduktion, 120× = volle Belohnung), fehlende KRX bis zur nächsten Klammer, die letzten 24 h aufgeteilt in Wallet, Escrow, verbrannt und Inferenz, und die Klammerleiter. Live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst.
 
+## ERTRAG & POOLS
+
+- **Ertragsrechner:** was du pro Tag, Woche und Monat erwarten kannst, in KRX und deiner Währung. Er rechnet mit deinem KI-Stufen-Bonus, der Holder-Reward-Stufe, der 20-%-Service-Kaution, die nach etwa 22 h zurückkommt, der Pool-Gebühr und KI-Inferenz-Belohnungen. Deine Live-Werte sind eingetragen; ändere jeden Wert, um durchzuspielen, was wäre wenn („Meine Live-Werte wieder eintragen“ holt sie zurück).
+- **Wohin die KRX gehen:** die ganze Subvention deiner Blöcke, aufgeteilt in das, was du behältst, die Kaution, was verbrannt wird, Forschung & Entwicklung und die Pool-Gebühr.
+- **Jede Stufe bei deiner Hashrate:** was jede Stufe bei gleicher Hashrate bringen würde.
+- **KRX-Pools:** die bekannten Pools mit Gebühr, Auszahlung, Mindestauszahlung und erwarteten KRX pro Tag. „Pools testen“ misst den Ping von deinem PC. Wähle einen Pool, drück „Diesen Pool nutzen“ und lege danach die Start-Datei für den Miner neu an.
+
 ## GPUS
 
 Eine Zeile pro Grafikkarte: Status (🟢 OK, 🟠 warm, 🔴 sehr heiß oder keine Hashrate), Hashrate, Temperatur, Lüfter, Leistung, kH/s pro Watt, VRAM und Last. Darunter Temperatur und Hashrate pro Karte über die Zeit (ein Punkt alle 30 s).

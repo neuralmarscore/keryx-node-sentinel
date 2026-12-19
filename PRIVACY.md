@@ -34,6 +34,7 @@ Like any web request, each of these servers sees your IP address. Their own priv
 These are off until you enter an address for them:
 
 - **Local node and miner** (`127.0.0.1`): JSON wRPC of your node, the miner API. They never leave your computer.
+- **Pool ping** (Earnings & pools tab): only when you press "Test pools". It opens a plain connection to each pool server in the list (or its website), measures the time and closes it. Nothing is sent, no wallet address.
 - **Pool API**: the URL you enter, with your wallet address if your URL contains `{address}`.
 - **Webhook alerts** (Discord, Slack): short status messages such as "miner stopped" or "GPU 87 °C".
 - **Diagnosis AI**: anonymized facts (hashrate, temperatures, peers, trends; no wallet address, no IP, no user name) go to the endpoint you choose. With a local model such as Ollama nothing leaves your computer.
