@@ -1,0 +1,39 @@
+# Runs the tests on every pull request and on every push to main, so a broken change shows up before a release.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+      - name: App starts without errors
+        shell: bash
+        run: |
+          python - <<'PY'
+          from streamlit.testing.v1 import AppTest
+          import os
+          os.environ["KERYX_OFFLINE"] = "1"
+          at = AppTest.from_file("app.py", default_timeout=120).run()
+          assert not at.exception, [e.value for e in at.exception]
+          print("app ok")
+          PY

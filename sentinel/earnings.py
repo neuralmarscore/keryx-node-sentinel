@@ -47,7 +47,7 @@ def render(c: dict) -> None:
                                  value=float(round(c["net_mhs"] or 0.0)),
                                  help=T("Live from the network. More miners on the network mean less for each one."))
     subsidy = r2[2].number_input(T("Block subsidy (KRX)"), min_value=0.0, step=0.1, format="%.4f", key="calc_subsidy",
-                                 value=calc.SUBSIDY_DEFAULT,
+                                 value=float(c.get("subsidy") or calc.SUBSIDY_DEFAULT),
                                  help=T("5.4 KRX per block in year 1 (until May 2027), then it slowly gets smaller (keryx-labs.com/emission)."))
     inference = r2[3].number_input(T("AI inference (KRX / day)"), min_value=0.0, step=1.0, key="calc_inf",
                                    value=float(round(c["inference_day"] or 0.0, 2)),
@@ -93,6 +93,22 @@ def render(c: dict) -> None:
         notes.append(T("T5–T7 get their bonus from the tier reserve. If the reserve runs short, the bonus shrinks."))
     st.caption(" ".join(notes))
 
+    lk = c.get("luck")
+    if lk and lk.get("received") is not None and lk["expected"] > 0:
+        days = lk["secs"] / 86400
+        ratio = lk["received"] / lk["expected"] * 100
+        st.markdown(f'<div class="sec">// {esc(T("EXPECTED VS. RECEIVED"))}</div>', unsafe_allow_html=True)
+        st.markdown(cards(
+            card("EXPECTED", f'{num(lk["expected"], 1)} <span class="u">KRX</span>', T("last {d} days", d=num(days, 1)), "target",
+                 "What the calculator expected for your hashrate in this time (saved every 5 minutes)."),
+            card("RECEIVED", f'{num(lk["received"], 1)} <span class="u">KRX</span>', T("wallet increases"), "wallet",
+                 "Everything that came into your wallet in this time, transfers included."),
+            card("LUCK", f"{ratio:.0f} %", T("100 % = as expected"), "gauge",
+                 "Received divided by expected. Over a few days luck evens out; far below 100 % for a week can mean a problem.")),
+            unsafe_allow_html=True)
+        st.markdown("<div style=\"height:8px\"></div>", unsafe_allow_html=True)
+        st.caption(T("The service bond comes back about 22 h later, so the first day always looks low. Transfers into the wallet count as received."))
+
     st.markdown(f'<div class="sec">// {esc(T("EVERY TIER AT YOUR HASHRATE"))}</div>', unsafe_allow_html=True)
     trows = []
     for t in INFERENCE_TIERS:
@@ -120,19 +136,22 @@ def render(c: dict) -> None:
         if ms is not None and p["servers"] and (best_ms is None or ms < best_ms):
             best_pid, best_ms = p["id"], ms
         pb = None
+        br = (c.get("pool_brackets") or {}).get(p["id"])
         if p["fee"] is not None:
-            pb = calc.estimate(mhs, net_mhs, tier_pct, holder, subsidy, c["bps"] or calc.BPS_DEFAULT, p["fee"], escrow)["total"]
+            pb = calc.estimate(mhs, net_mhs, tier_pct, br if br is not None else holder, subsidy, c["bps"] or calc.BPS_DEFAULT,
+                               p["fee"], escrow)["total"]
         prow.append([p["name"], url or T("see website"),
                      (f"{ms:.0f} ms" if ms is not None else (T("no answer") if pings_ts else "–")),
-                     f'{p["fee"]:g} %' if p["fee"] is not None else "?", p["scheme"] or "?",
-                     f'{p["min_payout"]:g} KRX' if p["min_payout"] else "?", num(pb, 2) if pb is not None else "?"])
+                     f'{p["fee"]:g} %' if p["fee"] is not None else "?", f"{br:g} %" if br is not None else "?",
+                     p["scheme"] or "?", f'{p["min_payout"]:g} KRX' if p["min_payout"] else "?", num(pb, 2) if pb is not None else "?"])
     cur = next((i for i, p in enumerate(pools.POOLS) if p["id"] == c["pool_id"]), None) if c["mode"] == "Pool" else None
-    st.markdown(html_table(["Pool", "Fastest server", "Ping", "Fee", "Payout", "Min. payout", "KRX / day"], prow, highlight=cur),
+    st.markdown(html_table(["Pool", "Fastest server", "Ping", "Fee", "Holder bracket", "Payout", "Min. payout", "KRX / day"], prow, highlight=cur),
                 unsafe_allow_html=True)
     if best_pid:
         st.caption("⚡ " + T("Fastest from here: {p} ({ms} ms).", p=pools.BY_ID[best_pid]["name"], ms=f"{best_ms:.0f}"))
-    st.caption(T("KRX / day uses your hashrate, tier and the holder bracket above for every pool. In a pool the pool's own "
-                 "bracket counts: a pool that holds few KRX keeps less of each block for everyone."))
+    st.caption(T("KRX / day uses your hashrate and tier. In a pool the pool's own holder bracket counts: a pool that holds few KRX "
+                 "keeps less of each block for everyone. Enter a pool's mining address below to see its live bracket; "
+                 "without it the bracket above is used."))
     u = st.columns([2, 3, 1])
     pick = u[0].selectbox(T("Pool"), [p["id"] for p in pools.POOLS], key="pool_pick", format_func=_pool_name,
                           index=next((i for i, p in enumerate(pools.POOLS) if p["id"] == (best_pid or c["pool_id"])), 0))
@@ -145,9 +164,20 @@ def render(c: dict) -> None:
         srv = dict(pp["servers"])[srv_lbl]
     else:
         srv = u[1].text_input(T("Server (from the pool website)"), key=f"pool_srv_{pick}", placeholder="stratum+ssl://…:port").strip()
+    addrs = dict(c.get("pool_addrs") or {})
+    pa = st.text_input(T("Mining address of this pool (optional)"), value=addrs.get(pick, ""), key=f"pool_addr_{pick}",
+                       placeholder="keryx:…",
+                       help=T("The keryx: address that receives the pool's block rewards (pool website or its blocks in the explorer). "
+                              "The Sentinel then looks up the pool's live holder bracket on keryx-labs.com.")).strip()
+    if pa != addrs.get(pick, "") and (not pa or pa.startswith("keryx:")):
+        if pa:
+            addrs[pick] = pa
+        else:
+            addrs.pop(pick, None)
+        c["save_state"](pool_addrs=addrs)
     u[2].markdown('<div style="height:28px"></div>', unsafe_allow_html=True)
     if u[2].button(T("Use this pool"), key="pool_use", disabled=not srv):
-        c["save_state"](mode="Pool", pool_id=pick, ms_pool_server=srv,
+        c["save_state"](mode="Pool", pool_id=pick, ms_pool_server=srv, pool_addr=addrs.get(pick, ""),
                         pool_fee=pp["fee"] if pp["fee"] is not None else c["pool_fee"])
         st.session_state["pool_used"] = (pp["name"], srv)
         st.rerun()

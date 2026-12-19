@@ -225,6 +225,7 @@ class Recorder:
                 c.execute("CREATE TABLE IF NOT EXISTS ai_job (k TEXT PRIMARY KEY, t_end REAL, mode TEXT, kind TEXT, rid TEXT, "
                           "t_seen REAL, t_start REAL, t_done REAL, t_sent REAL, max_tokens INTEGER, retries INTEGER, outcome TEXT)")
                 c.execute("CREATE INDEX IF NOT EXISTS ai_job_end ON ai_job (t_end)")
+                c.execute("CREATE TABLE IF NOT EXISTS expect (ts REAL PRIMARY KEY, addr TEXT, krx_day REAL)")
                 c.execute("CREATE TABLE IF NOT EXISTS gw_req (ts REAL, tier TEXT, secs REAL, cost_sompi INTEGER, ok INTEGER, code INTEGER)")
                 c.execute("CREATE INDEX IF NOT EXISTS gw_req_ts ON gw_req (ts)")
         except Exception as e:
@@ -384,6 +385,37 @@ class Recorder:
                 c.execute("DELETE FROM balance WHERE ts < ?", (now - 90 * 86400,))
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
+
+    def record_expect(self, address: str, krx_day: float):
+        """Stores the expected KRX per day at most every 5 minutes (for the luck view: expected vs. received)."""
+        if not address or krx_day is None or krx_day < 0:
+            return
+        key, now = addr_key(address), time.time()
+        with self._lock:
+            if now - getattr(self, "_last_expect", 0.0) < 300:
+                return
+            self._last_expect = now
+        try:
+            with self._conn() as c:
+                c.execute("INSERT OR REPLACE INTO expect VALUES (?,?,?)", (now, key, float(krx_day)))
+                c.execute("DELETE FROM expect WHERE ts < ?", (now - 90 * 86400,))
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def expected_krx(self, address: str, seconds: int):
+        """(expected KRX, seconds) from the first stored sample in the last `seconds` until now: the average expected
+        rate times that time (the rig is assumed to mine while the Sentinel is closed). None without samples."""
+        now = time.time()
+        try:
+            with self._conn() as c:
+                r = c.execute("SELECT MIN(ts), AVG(krx_day), COUNT(*) FROM expect WHERE addr = ? AND ts >= ?",
+                              (addr_key(address), now - seconds)).fetchone()
+        except Exception:
+            return None
+        if not r or not r[2]:
+            return None
+        secs = now - r[0]
+        return r[1] * secs / 86400, secs
 
     def wallet_stats(self, address: str, seconds: int):
         """Real balance change over the last `seconds`. Returns dict or None if there is no history yet.

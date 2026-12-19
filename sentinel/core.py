@@ -141,12 +141,29 @@ def T(text: str, **kw) -> str:
     return out.format(**kw) if kw else out
 
 
+_INFO_PREFIXES = ("No JSON response from ", "No JSON response: ", "Unexpected format: ", "No balance field found. Response: ",
+                  "No known fields found. Response: ", "OK (raw value: ")
+
+
+def tr_info(text: str) -> str:
+    """Status texts from the data sources: whole fixed texts are translated, and for texts with a value behind a fixed
+    start ("No JSON response from https://…") only the fixed start, so no English is left in another language."""
+    if not text or LANG == "en":
+        return text or ""
+    if text in TR:
+        return T(text)
+    for p in _INFO_PREFIXES:
+        if text.startswith(p):
+            return T(p.strip()) + " " + text[len(p):]
+    return text
+
+
 # Online lookups the Sentinel makes on its own (see PRIVACY.md). Each can be switched off in the start menu;
 # KERYX_OFFLINE=1 switches all of them off. Connections you configure yourself (pool, webhook, AI) are not listed here.
 _OFF = os.getenv("KERYX_OFFLINE", "") == "1"
 ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF}
 
-APP_VERSION = "0.30.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.31.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 
 # Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it)
 HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR
