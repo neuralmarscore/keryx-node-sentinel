@@ -23,6 +23,9 @@ Dein Rig auf einen Blick.
 - **Jede Stufe bei deiner Hashrate:** was jede Stufe bei gleicher Hashrate bringen würde.
 - **KRX-Pools:** die bekannten Pools mit Gebühr, Auszahlung, Mindestauszahlung und erwarteten KRX pro Tag. „Pools testen“ misst den Ping von deinem PC. Wähle einen Pool, drück „Diesen Pool nutzen“ und lege danach die Start-Datei für den Miner neu an.
 
+- **Erwartet vs. bekommen:** was das Dashboard in den letzten Tagen erwartet hat, neben dem, was wirklich ins Wallet kam, und das Glück in % (100 % = wie erwartet).
+- **Holder-Stufe pro Pool:** trag die Mining-Adresse eines Pools ein, dann siehst du seine Live-Stufe in der Pool-Tabelle.
+
 ## GPUS
 
 Eine Zeile pro Grafikkarte: Status (🟢 OK, 🟠 warm, 🔴 sehr heiß oder keine Hashrate), Hashrate, Temperatur, Lüfter, Leistung, kH/s pro Watt, VRAM und Last. Darunter Temperatur und Hashrate pro Karte über die Zeit (ein Punkt alle 30 s).

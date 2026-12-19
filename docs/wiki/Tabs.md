@@ -21,7 +21,8 @@ Your rig at a glance.
 - **Earnings calculator:** what you can expect per day, week and month, in KRX and your currency. It counts your AI tier reward, the holder reward bracket, the 20 % service bond that comes back after about 22 h, the pool fee and AI inference rewards. Your live values are filled in; change any of them to see "what if" ("Fill in my live values again" brings them back).
 - **Where the KRX go:** the whole subsidy of your blocks split into what you keep, the bond, what is burned, research & development and the pool fee.
 - **Every tier at your hashrate:** what each tier would pay with the same hashrate.
-- **KRX pools:** the known pools with fee, payout, minimum payout and expected KRX per day. "Test pools" measures the ping from your PC. Pick a pool and press "Use this pool", then create the miner start file again.
+- **Expected vs. received:** what the dashboard expected over the last days next to what really came into your wallet, and the luck in % (100 % = as expected).
+- **KRX pools:** the known pools with fee, holder bracket, payout, minimum payout and expected KRX per day. Enter a pool's mining address to see its live holder bracket. "Test pools" measures the ping from your PC. Pick a pool and press "Use this pool", then create the miner start file again.
 
 ## GPUS
 
