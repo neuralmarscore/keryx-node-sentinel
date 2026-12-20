@@ -73,3 +73,33 @@ class Luck(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LazyTabsTest(unittest.TestCase):
+    """Tabs render lazily: a variable set inside one tab must not be read in another tab (UnboundLocalError)."""
+
+    def test_no_cross_tab_variables(self):
+        import ast
+        src = open(os.path.join(os.path.dirname(__file__), "..", "app.py"), encoding="utf-8").read()
+        fn = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef) and n.name == "_dashboard")
+        blocks = [n for n in ast.walk(fn) if isinstance(n, ast.If) and isinstance(n.test, ast.Call)
+                  and getattr(n.test.func, "id", "") == "_open"]
+        self.assertGreater(len(blocks), 5)
+        inside = set()
+        for b in blocks:
+            inside |= set(range(b.lineno, b.end_lineno + 1))
+        outside = {x.id for x in ast.walk(fn) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) and x.lineno not in inside}
+        outside |= {x.name for x in ast.walk(fn) if isinstance(x, ast.FunctionDef) and x.lineno not in inside}
+        outside |= {a.arg for x in ast.walk(fn) if isinstance(x, (ast.FunctionDef, ast.Lambda)) for a in x.args.args}
+
+        def names(node, ctx):
+            return {x.id for x in ast.walk(node) if isinstance(x, ast.Name) and isinstance(x.ctx, ctx)}
+        for b in blocks:
+            own = names(b, ast.Store) - outside
+            for o in blocks:
+                if o is not b:
+                    self.assertFalse(own & (names(o, ast.Load) - names(o, ast.Store)),
+                                     f"tab at line {b.lineno} sets a variable that the tab at line {o.lineno} reads")
+            used_outside = {x.id for x in ast.walk(fn) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)
+                            and x.id in own and x.lineno not in inside}
+            self.assertFalse(used_outside, f"tab at line {b.lineno}: {used_outside} read outside the tab")

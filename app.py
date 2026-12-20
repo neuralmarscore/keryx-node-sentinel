@@ -1024,6 +1024,7 @@ def _dashboard():
                if _svc["burns"] else "")
             + _note))
 
+    prov = fetch_providers(ONLINE["keryx"])  # used by the AI tab and the status list in Settings (tabs render lazily)
     _tab_names = [T("MINING & RIG"), T("EARNINGS & POOLS"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
                   T("GATEWAY"), T("ASK KERYX AI"), T("SETTINGS & INFO")]
     try:   # Streamlit 1.50+: only the open tab is drawn on each refresh (much less work for the browser and the CPU)
@@ -1303,14 +1304,14 @@ def _dashboard():
                             else T("{n} h ago", n=f"{_ago / 3600:.1f}") if _ago < 172800 else T("{n} days ago", n=f"{_ago / 86400:.0f}"))
                 _hrs = ai_rec["hours"]
                 _now_h = datetime.now()
-                _xl = [(k / 4, (_now_h.replace(minute=0, second=0) - timedelta(hours=24 - 6 * k)).strftime("%H:%M")) for k in range(5)]
+                _xl_ai = [(k / 4, (_now_h.replace(minute=0, second=0) - timedelta(hours=24 - 6 * k)).strftime("%H:%M")) for k in range(5)]
                 st.markdown(panel("AI REQUESTS (RECORDED)", cards(
                     card("LAST HOUR", str(ai_rec["h1"]), "", "brain"),
                     card("LAST 24 H", str(ai_rec["h24"]), "", "brain"),
                     card("LAST 7 DAYS", str(ai_rec["d7"]), "", "cal"),
                     card("LAST REQUEST", _ago_txt, "", "clock", "Time of the newest completed inference in the miner log")) +
                     ('<div style="height:9px"></div>' + legend([("Requests per hour (24 h)", NEON)]) +
-                     svg_chart([("req/h", NEON, _hrs)], _nice_int(max(_hrs)), _xl) if any(_hrs) else
+                     svg_chart([("req/h", NEON, _hrs)], _nice_int(max(_hrs)), _xl_ai) if any(_hrs) else
                      srow("ok", "No AI requests recorded in the last 24 hours yet. Every completed inference in the miner log is stored with its time (never its content) while the Sentinel runs."))), unsafe_allow_html=True)
             # timing of each request, measured from the miner log (sentinel/inference_log.py)
             _jobs = recorder.ai_jobs(86400, limit=40)
@@ -1384,7 +1385,6 @@ def _dashboard():
                 _g("ok", "After the first start the miner downloads its model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing."),
             ])), unsafe_allow_html=True)
 
-            prov = fetch_providers(ONLINE["keryx"])
             st.markdown(f'<div class="sec">// {esc(T("AI PROVIDERS ONLINE (LIVE)"))}</div>', unsafe_allow_html=True)
             if prov:
                 st.markdown(cards(
