@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keryx strike simulator</title>
+<meta property="og:title" content="Keryx strike simulator"><meta property="og:description" content="Simulation: fewer unfair strikes and faster AI answers for Keryx miners with eight protocol ideas. Not verified yet.">
+<meta name="claude:search" content="An interactive simulator that compares strikes and answer times for Keryx miners in all AI tiers today versus with eight proposed protocol improvements. You switch each improvement on or off and change assumptions with sliders, and see strikes, burned bond and user wait times side by side, plus a grid of miners coloured by strikes. It also shows that cheaters are still caught.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--mut:light-dark(#5d5850,#a9a297);--pan:light-dark(#fff,#211e1b);--line:light-dark(#cfcac2,#3a3530);--acc:#c8371e;--ok:light-dark(#2f6b3a,#6fbf7c);--warn:light-dark(#b8860b,#e0b040)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 48px}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 10px;font-weight:700}
+h2{font-size:24px;line-height:1.15;margin:0 0 12px}
+p.lead{font-size:18px;max-width:70ch;margin:0 0 6px}
+.small{font-size:13px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:18px;margin-top:22px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.pan{background:var(--pan);border:1px solid var(--line);border-radius:6px;padding:18px}
+label.t{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+label.t:last-of-type{border-bottom:0}
+label.t input{width:22px;height:22px;margin-top:2px;accent-color:var(--acc);flex:none}
+label.t b{display:block;font-size:15px}label.t span{font-size:13px;color:var(--mut);line-height:1.4}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin:10px 0}
+.sl input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.sl output{font-weight:600}
+button{font:inherit;font-weight:600;padding:10px 16px;min-height:44px;border-radius:5px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.rows{display:grid;gap:14px}
+.m h3{font-size:15px;margin:0 0 6px;font-weight:600}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 6em;gap:8px;align-items:center;font-size:14px}
+.bar i{display:block;height:16px;border-radius:2px;background:var(--mut)}
+.bar.n i{background:var(--acc)}.bar.g i{background:var(--ok)}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.big{display:flex;flex-wrap:wrap;gap:22px;margin:4px 0 18px}
+.big div{flex:1 1 170px}.big b{display:block;font-size:40px;line-height:1.05;color:var(--acc)}
+.warn{background:var(--acc);color:#fff;padding:12px 16px;border-radius:6px;margin:0 0 18px;max-width:900px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mut)}td.g{color:var(--ok);font-weight:600}td.n{color:var(--acc);font-weight:600}
+.dots{display:grid;grid-template-columns:repeat(auto-fill,minmax(18px,1fr));gap:4px;margin-top:8px}
+.dots s{aspect-ratio:1;border-radius:50%;background:var(--ok);text-decoration:none}
+.dots s.w{background:var(--warn)}.dots s.n{background:var(--acc)}.dots s.c{background:var(--ink);border-radius:2px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:8px}
+.key s{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;text-decoration:none}
+ol{padding-left:20px}ol li{margin:6px 0}
+</style></head><body><main>
+<p class="warn"><b>Simulation only, not verified yet.</b> These are proposals with assumed numbers. Before anything is built, the rates have to be checked against real network data (see "How to verify" at the bottom), so that the changes that help most get picked.</p>
+<h1>Fewer unfair strikes, faster answers, cheaters still caught</h1>
+<p class="lead">A simulation of Keryx miners in all eight AI tiers answering requests for a week: each request is queued, computed on the GPU, delivered back and sometimes audited. Left: assumptions and eight proposed changes. Right: the same week under today's rules and with the changes switched on.</p>
+<p class="small">Illustrative model with made-up rates, not Keryx's real parameters. Change the sliders to match what you see on the network. Same random seed for both columns, so only the rules differ.</p>
+
+<div class="grid">
+<section class="pan">
+<h2>Proposed changes</h2>
+<div id="tg"></div>
+<h2 style="margin-top:18px">Assumptions</h2>
+<div id="sl"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button id="rs" type="button">New random week</button><button id="all" class="ghost" type="button">All on / off</button></div>
+</section>
+
+<section>
+<div class="pan">
+<div class="big" id="big"></div>
+<div class="rows" id="bars"></div>
+</div>
+<div class="pan" style="margin-top:18px">
+<h2>Per tier: answer time and strikes</h2>
+<div class="scroll"><table><thead><tr><th>Tier</th><th>Miners</th><th>Answer time today</th><th>With changes</th><th>Honest strikes today</th><th>With changes</th></tr></thead><tbody id="tt"></tbody></table></div>
+<p class="small">Answer time = waiting in the queue + time on the GPU + delivering the answer, averaged over all requests of the tier. Big models have few miners, so they queue more.</p>
+</div>
+<div class="pan" style="margin-top:18px">
+<h2>Every miner after one week</h2>
+<div class="two"><div><h3 class="m">Today</h3><div class="dots" id="d0"></div></div><div><h3 class="m">With the changes</h3><div class="dots" id="d1"></div></div></div>
+<div class="key"><span><s style="background:var(--ok)"></s>no strike</span><span><s style="background:var(--warn)"></s>1 strike</span><span><s style="background:var(--acc)"></s>2 or more</span><span><s style="background:var(--ink);border-radius:2px"></s>cheater (square)</span></div>
+</div>
+</section>
+</div>
+
+<section class="pan" style="margin-top:18px">
+<h2>What each change does in the model</h2>
+<ol id="ex"></ol>
+<h2 style="margin-top:20px">One request, step by step</h2>
+<ol><li><b>Ask.</b> A user sends a prompt for one tier. It goes to a miner that holds that tier's model.</li><li><b>Queue.</b> If that miner is busy with another request, the new one waits.</li><li><b>Compute.</b> The miner pauses PoW and runs the model; bigger tiers take longer.</li><li><b>Deliver.</b> The sealed answer goes back (upload and acceptance by the network). If this fails, the request counts as missed.</li><li><b>Audit.</b> Some answers get checked against the model weights. A mismatch is a strike.</li></ol>
+<h2 style="margin-top:20px">How to verify before building anything</h2>
+<ol><li><b>Real rates from the network:</b> how often miners restart or drop, how many requests are missed and why, how many audits fail, and per tier how long answers take. Keryx Labs has these numbers; the sliders can then be set to them.</li><li><b>Rounding test across GPUs:</b> run the same audit on different cards and drivers (30, 40, 50 series, data center cards) and count mismatches. The Keryx driver bench (Keryx Mining OS, tools/driver-bench) already records every AI request with its timing and can help collect this.</li><li><b>Test net first:</b> try one change at a time on a test net, compare strikes and answer times with this model, then keep only what really helps.</li></ol>
+<p class="small">Model: requests arrive at random for each miner. A request that reaches a miner that is restarting or offline is "missed", and so is one where the GPU crashes after it started (no change can save that one). A share of answered requests is audited; an audit fails for cheaters, for miners with unstable overclocks, and now and then for honest miners because different GPUs or drivers round floating-point maths differently. Miners are spread over the tiers like the network today (many in T0 to T2, very few in T5 to T7). Each strike burns part of the bond. Made by RaRan88 as ideas for discussion. Fan-made, not by Keryx Labs. <a href="https://github.com/neuralmarscore/keryx-node-sentinel">Keryx Node Sentinel</a> · <a href="../calculator/">KRX earnings calculator</a> · © 2026 RaRan88 · MIT</p>
+</section>
+</main>
+<script>
+{
+const T=[
+["maint","Maintenance signal","Miner says \"back in a few minutes\" before a restart or update. No requests are routed to it meanwhile, so planned restarts cause no misses."],
+["split","Miss is not cheating","A missed request counts as a soft strike (a quarter) and expires after 24 h. A wrong audit stays a full strike."],
+["hand","Fast hand-over","If a miner has not started within 5 s, the request goes to the next miner. The user waits 5 s, not the full timeout, and the skip is no strike."],
+["det","Same maths on every GPU","Deterministic kernels or a small audit tolerance. Honest rounding differences between cards and drivers no longer fail an audit."],
+["self","Self-test at start","The miner runs a practice audit at start. Most unstable overclocks (70 % in the model) show up there, and the owner fixes them before any real request."],
+["route","Smart routing in a tier","A request goes to a free miner of its tier instead of waiting behind a busy one. Shorter queues, mostly for the big tiers with few miners."],
+["retry","Deliver again, no strike","If the upload or acceptance of a finished answer fails, the miner sends it again a few seconds later instead of getting a miss."],
+["vram","VRAM check per tier","At start the miner checks that the tier's model leaves at least 1.5 GB free. Tight setups get a warning and pick the tier below, so out-of-memory crashes in the middle of a request stop."],
+["why","Strike reason visible","Miners can see why they got a strike (timeout, wrong result, offline). After the first one, owners with an unstable overclock fix it."]];
+const S=[
+["n","Miners",50,10,200,10,""],
+["req","Requests per miner per day",24,4,120,4,""],
+["rst","Restarts per miner per day",1,0,6,0.5,""],
+["down","Minutes offline per restart",3,1,15,1,""],
+["blip","Network drops per miner per day",2,0,10,1,""],
+["aud","Share of requests audited",10,1,50,1," %"],
+["nd","Honest audit fails from rounding",0.5,0,3,0.1," %"],
+["crash","GPU crash in the middle of a request",0.2,0,2,0.1," %"],
+["tight","Miners with too little VRAM for their tier",15,0,50,5," %"],
+["deliv","Answer delivery fails",1,0,5,0.5," %"],
+["oc","Miners with unstable overclock",10,0,40,2," %"],
+["cheat","Cheating miners",2,0,10,1," %"],
+["bond","Bond burned per full strike",50,10,200,10," KRX"],
+["to","Request timeout today",60,10,180,10," s"]];
+const $=id=>document.getElementById(id);
+const on=Object.fromEntries(T.map(t=>[t[0],true]));
+const v=Object.fromEntries(S.map(s=>[s[0],s[2]]));
+let seed=7;
+$('tg').innerHTML=T.map(t=>`<label class="t"><input type="checkbox" id="t_${t[0]}" checked><div><b>${t[1]}</b><span>${t[2]}</span></div></label>`).join('');
+$('sl').innerHTML=S.map(s=>`<div class="sl"><label for="s_${s[0]}">${s[1]}</label><output id="o_${s[0]}"></output><input type="range" id="s_${s[0]}" min="${s[3]}" max="${s[4]}" step="${s[5]}" value="${s[2]}"></div>`).join('');
+$('ex').innerHTML=T.map(t=>`<li><b>${t[1]}.</b> ${t[2]}</li>`).join('');
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pois(r,lam){let L=Math.exp(-lam),k=0,p=1;do{k++;p*=r()}while(p>L);return k-1}
+const TIERS=[["T0","Kev-4B",8,3,25,20],["T1","GLiDE-9B",12,4,20,15],["T2","Gemma-4-26B-A4B",16,5,30,25],["T3","Inkling-2-Mini",24,7,12,14],["T4","Qwen3.8-27B TURBO",32,9,8,10],["T5","Ling-3.2-air",80,14,3,7],["T6","GLM-5.3-Flash",96,18,1,5],["T7","DeepSeek-V4.1-Flash",141,25,1,4]]; // tier, model, VRAM GB, GPU seconds, % of miners, % of requests
+function sim(o){
+  const r=rng(seed),D=7,DAY=86400,END=D*DAY;
+  const res={hs:0,cs:0,burn:0,waitSum:0,reqs:0,long:0,caught:0,cheats:0,miners:[],tier:TIERS.map(()=>({n:0,ans:0,q:0,hs:0}))};
+  // miners, spread over tiers (at least one per tier)
+  const M=[];
+  for(let m=0;m<v.n;m++){
+    let t=m<TIERS.length?m:0;
+    if(m>=TIERS.length){let x=r()*100;for(t=0;t<TIERS.length-1&&x>=TIERS[t][4];t++)x-=TIERS[t][4]}
+    const cheat=r()<v.cheat/100,oc=!cheat&&r()<v.oc/100,tight=r()<v.tight/100,rs=r();
+    const downs=[];const nr=pois(r,v.rst*D),nb=pois(r,v.blip*D);
+    for(let i=0;i<nr;i++){const x=r()*END;downs.push([x,x+v.down*60,1])}
+    for(let i=0;i<nb;i++){const x=r()*END;downs.push([x,x+20+r()*60,0])}
+    M.push({t,cheat,oc,tight:tight&&!o.vram,ocFixed:oc&&o.self&&rs<0.7,downs,free:0,strikes:[],hits:0});
+    res.tier[t].n++;
+  }
+  const byT=TIERS.map((_,t)=>M.filter(m=>m.t===t));
+  // requests over the week, demand per tier
+  const total=pois(r,v.n*v.req*D),Q=[];
+  for(let i=0;i<total;i++){let x=r()*100,t=0;for(;t<TIERS.length-1&&x>=TIERS[t][5];t++)x-=TIERS[t][5];Q.push([r()*END,t,r(),r(),r(),r(),r(),r(),r()])}
+  Q.sort((a,b)=>a[0]-b[0]);
+  const down=(m,x)=>m.downs.find(d=>x>=d[0]&&x<d[1]);
+  for(const [tm,t,rp,rA,rB,rC,rD,rE,rF] of Q){
+    const pool=byT[t];let m=pool[Math.floor(rp*pool.length)],wait=0;
+    res.reqs++;const T=res.tier[t];
+    const d=down(m,tm);
+    if(d&&d[2]&&o.maint){const alt=pool.find(x=>!down(x,tm)&&x!==m);if(alt)m=alt}       // announced restart: routed away
+    else if(d){
+      if(o.hand){const alt=pool.find(x=>!down(x,tm)&&x!==m);wait+=5;if(alt)m=alt;else{wait+=d[1]-tm}}
+      else{wait+=v.to;res.long++;m.strikes.push([tm,o.split?0.25:1,'miss']);const alt=pool.find(x=>!down(x,tm)&&x!==m)||m;m=alt}
+    }
+    if(o.route&&m.free>tm+wait){const alt=pool.reduce((a,x)=>x.free<a.free&&!down(x,tm)?x:a,m);m=alt}
+    const start=Math.max(tm+wait,m.free),q=start-tm,gpu=TIERS[t][3]*(0.6+0.8*rA);
+    let fin=start+gpu,del=1;
+    const crash=rB<v.crash/100||(m.tight&&rB<0.03);
+    if(crash){m.strikes.push([tm,o.split?0.25:1,'miss']);res.long++;m.free=fin;T.ans+=q+gpu+v.to;T.q+=q;res.waitSum+=q+gpu+v.to;continue}
+    if(rC<v.deliv/100){if(o.retry)del+=4;else{m.strikes.push([tm,o.split?0.25:1,'miss']);del+=v.to;res.long++}}
+    m.free=fin;T.ans+=q+gpu+del;T.q+=q;res.waitSum+=q+gpu+del;
+    if(rD<v.aud/100){
+      const bad=m.cheat||(m.oc&&!m.ocFixed&&rE<0.03)||(!o.det&&rF<v.nd/100);
+      if(bad){m.strikes.push([tm,1,m.cheat?'cheat':'wrong']);if(m.oc&&o.why)m.ocFixed=true;if(m.cheat)m.hits++}
+    }
+  }
+  for(const m of M){
+    const sc=m.strikes.reduce((a,s)=>a+(o.split&&s[2]==='miss'?(END-s[0]<DAY?s[1]:0):s[1]),0);
+    const burned=m.strikes.reduce((a,s)=>a+s[1]*v.bond,0);
+    if(m.cheat){res.cheats++;res.cs+=sc;if(m.hits)res.caught++}else{res.hs+=sc;res.burn+=burned;res.tier[m.t].hs+=sc}
+    res.miners.push({cheat:m.cheat,sc});
+  }
+  res.tier.forEach((x,i)=>x.reqs=Q.filter(q=>q[1]===i).length);
+  return res;
+}
+const f=(x,d=0)=>x.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d});
+function bar(name,a,b,d,unit,better){const mx=Math.max(a,b,1e-9);return `<div class="m"><h3>${name}</h3>
+<div class="bar n"><span>Today</span><i style="width:${a/mx*100}%"></i><em>${f(a,d)}${unit}</em></div>
+<div class="bar g"><span>Changes</span><i style="width:${b/mx*100}%"></i><em>${f(b,d)}${unit}</em></div></div>`}
+function dots(id,ms){$(id).innerHTML=ms.map(m=>`<s class="${m.cheat?'c':m.sc>=2?'n':m.sc>=0.99?'w':''}" title="${m.cheat?'cheater, ':''}${f(m.sc,2)} strikes"></s>`).join('')}
+function draw(){
+  for(const s of S)$('o_'+s[0]).textContent=f(v[s[0]],s[5]<1?1:0)+s[6];
+  const a=sim({}),b=sim(on);
+  const hon=Math.max(1,v.n-a.cheats);
+  $('big').innerHTML=`<div><b>${a.hs?f((1-b.hs/a.hs)*100):'0'} %</b>fewer strikes on honest miners</div>
+<div><b>${f(a.burn-b.burn)} KRX</b>less honest bond burned in a week</div>
+<div><b>${a.cheats?f(b.caught/b.cheats*100):'–'} %</b>of cheaters still caught (today ${a.cheats?f(a.caught/a.cheats*100):'–'} %)</div>`;
+  $('bars').innerHTML=bar('Strikes still counting against honest miners after one week',a.hs,b.hs,1,'')+
+   bar('Honest bond burned',a.burn,b.burn,0,' KRX')+
+   bar('Average answer time per request (queue + GPU + delivery)',a.waitSum/a.reqs,b.waitSum/b.reqs,1,' s')+
+   bar(`Requests that hit the ${v.to} s timeout`,a.long,b.long,0,'')+
+   bar('Strikes per cheater (more answered requests means more audits)',a.cheats?a.cs/a.cheats:0,b.cheats?b.cs/b.cheats:0,1,'');
+  dots('d0',a.miners);dots('d1',b.miners);
+  const at=(x)=>x.reqs?x.ans/x.reqs:0;
+  $('tt').innerHTML=TIERS.map((t,i)=>{const x=a.tier[i],y=b.tier[i];return `<tr><td>${t[0]} · ${t[1]} (${t[2]} GB)</td><td>${x.n}</td><td>${f(at(x),1)} s</td><td class="${at(y)<at(x)-0.05?'g':''}">${f(at(y),1)} s</td><td class="${x.hs>0?'n':''}">${f(x.hs,1)}</td><td class="${y.hs<x.hs?'g':''}">${f(y.hs,1)}</td></tr>`}).join('');
+}
+T.forEach(t=>$('t_'+t[0]).addEventListener('change',e=>{on[t[0]]=e.target.checked;draw()}));
+S.forEach(s=>$('s_'+s[0]).addEventListener('input',e=>{v[s[0]]=+e.target.value;draw()}));
+$('rs').addEventListener('click',()=>{seed=(Math.random()*1e9)|0;draw()});
+$('all').addEventListener('click',()=>{const x=!Object.values(on).every(Boolean);T.forEach(t=>{on[t[0]]=x;$('t_'+t[0]).checked=x});draw()});
+draw();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>
