@@ -1,5 +1,6 @@
 """The tabs must agree with the earnings calculator, the luck view must add up, and status texts must be translated.
 Run from the repository root:  python -m unittest discover -s tests -v"""
+import ast
 import os
 import sys
 import tempfile
@@ -76,11 +77,63 @@ if __name__ == "__main__":
 
 
 class LazyTabsTest(unittest.TestCase):
-    """Tabs render lazily: a variable set inside one tab must not be read in another tab (UnboundLocalError)."""
+    """Tabs render lazily: a name (variable, helper function, import) bound inside one tab must not be
+    read in another tab or outside the tabs, or that tab crashes with UnboundLocalError when opened first."""
 
-    def test_no_cross_tab_variables(self):
-        import ast
-        src = open(os.path.join(os.path.dirname(__file__), "..", "app.py"), encoding="utf-8").read()
+    SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+    @staticmethod
+    def _binds(node, skip=()):
+        out = set()
+
+        def visit(n):
+            if n in skip:
+                return
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                out.add(n.name)
+                return
+            if isinstance(n, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                return
+            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+                out.add(n.id)
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                out.update((a.asname or a.name).split(".")[0] for a in n.names)
+            if isinstance(n, ast.ExceptHandler) and n.name:
+                out.add(n.name)
+            for c in ast.iter_child_nodes(n):
+                visit(c)
+        for c in (node.body if isinstance(node, ast.FunctionDef) else ast.iter_child_nodes(node)):
+            visit(c)
+        return out
+
+    @classmethod
+    def _loads(cls, node):
+        out = set()
+
+        def local(n):
+            loc = set()
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                a = n.args
+                loc |= {x.arg for x in a.args + a.kwonlyargs + a.posonlyargs}
+                loc |= {x.arg for x in (a.vararg, a.kwarg) if x}
+            if isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                for g in n.generators:
+                    loc |= {x.id for x in ast.walk(g.target) if isinstance(x, ast.Name)}
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                loc |= {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
+            return loc
+
+        def visit(n, shadow):
+            if isinstance(n, cls.SCOPES):
+                shadow = shadow | local(n)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in shadow:
+                out.add((n.id, n.lineno))
+            for c in ast.iter_child_nodes(n):
+                visit(c, shadow)
+        visit(node, frozenset())
+        return out
+
+    def problems(self, src):
         fn = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef) and n.name == "_dashboard")
         blocks = [n for n in ast.walk(fn) if isinstance(n, ast.If) and isinstance(n.test, ast.Call)
                   and getattr(n.test.func, "id", "") == "_open"]
@@ -88,18 +141,27 @@ class LazyTabsTest(unittest.TestCase):
         inside = set()
         for b in blocks:
             inside |= set(range(b.lineno, b.end_lineno + 1))
-        outside = {x.id for x in ast.walk(fn) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) and x.lineno not in inside}
-        outside |= {x.name for x in ast.walk(fn) if isinstance(x, ast.FunctionDef) and x.lineno not in inside}
-        outside |= {a.arg for x in ast.walk(fn) if isinstance(x, (ast.FunctionDef, ast.Lambda)) for a in x.args.args}
-
-        def names(node, ctx):
-            return {x.id for x in ast.walk(node) if isinstance(x, ast.Name) and isinstance(x.ctx, ctx)}
+        outside = self._binds(fn, skip=set(blocks)) | {a.arg for a in fn.args.args}
+        all_loads = self._loads(fn)
+        probs = set()
         for b in blocks:
-            own = names(b, ast.Store) - outside
+            own = self._binds(b) - outside
             for o in blocks:
                 if o is not b:
-                    self.assertFalse(own & (names(o, ast.Load) - names(o, ast.Store)),
-                                     f"tab at line {b.lineno} sets a variable that the tab at line {o.lineno} reads")
-            used_outside = {x.id for x in ast.walk(fn) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)
-                            and x.id in own and x.lineno not in inside}
-            self.assertFalse(used_outside, f"tab at line {b.lineno}: {used_outside} read outside the tab")
+                    probs |= {f"{n} (set in tab at line {b.lineno}, read at line {ln})"
+                              for n, ln in self._loads(o) if n in own and n not in self._binds(o)}
+            probs |= {f"{n} (set in tab at line {b.lineno}, read at line {ln} outside the tabs)"
+                      for n, ln in all_loads if n in own and ln not in inside}
+        return sorted(probs)
+
+    def test_no_cross_tab_names(self):
+        src = open(os.path.join(os.path.dirname(__file__), "..", "app.py"), encoding="utf-8").read()
+        self.assertEqual(self.problems(src), [])
+
+    def test_detects_the_old_bugs(self):
+        bad = ("def _dashboard():\n"
+               "    def _open(t): return True\n"
+               + "".join(f"    if _open({i}):\n        pass\n" for i in range(4))
+               + "    if _open(8):\n        def _nice(v): return v\n        prov = 1\n"
+               "    if _open(9):\n        x = _nice(prov)\n")
+        self.assertEqual(len(self.problems(bad)), 2)

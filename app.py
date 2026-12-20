@@ -1024,6 +1024,11 @@ def _dashboard():
                if _svc["burns"] else "")
             + _note))
 
+    def _nice(v):  # chart ceiling with ~20 % headroom, in sensible steps (shared by several tabs)
+        v = max(v * 1.2, 0.5)
+        mag = 10 ** math.floor(math.log10(v))
+        return next(m_ * mag for m_ in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if m_ * mag >= v)
+
     prov = fetch_providers(ONLINE["keryx"])  # used by the AI tab and the status list in Settings (tabs render lazily)
     _tab_names = [T("MINING & RIG"), T("EARNINGS & POOLS"), T("GPUS"), T("FARM"), T("AI & INFERENCE"),
                   T("GATEWAY"), T("ASK KERYX AI"), T("SETTINGS & INFO")]
@@ -1121,10 +1126,6 @@ def _dashboard():
                                if pool_mode else
                                f'<div class="e">{icon("coins_gold")}<div>≈ {per_block:.4f} {T("KRX/block")}<br>≈ {SYM}{num(fiat_block, 2 if fiat_block >= 1 else 4)} {T("/ block")}</div></div>') +
                               f'<div class="e">{icon("cal")}<div>≈ {num(krx_day, 1)} {T("KRX/day")}<br>≈ {SYM}{num(fiat_day)} {T("/ day")}</div></div></div>')
-            def _nice(v):  # chart ceiling with ~20 % headroom, in sensible steps
-                v = max(v * 1.2, 0.5)
-                mag = 10 ** math.floor(math.log10(v))
-                return next(m_ * mag for m_ in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if m_ * mag >= v)
             hp_note = f'<div class="srow" style="color:#8fb59a">{esc(T("Recorded every 5 s while Streamlit runs. Averaged over the selected history range."))}</div>'
             hp_panel = '<div style="height:12px"></div><div class="layout">'
             hr_vals = [h["mhs"] or 0.0 for h in hist]
