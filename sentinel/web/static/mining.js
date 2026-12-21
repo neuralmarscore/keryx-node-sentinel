@@ -2,45 +2,21 @@
 // The panels of the MINING & RIG tab below the live cards. The numbers come ready from sentinel/web/mining.py.
 import { drawChart } from "./charts.js";
 import { el, icon } from "./dom.js";
+import { recorder } from "./kit.js";
 
 const $ = id => document.getElementById(id);
-const GREEN = "#3dff5f", BLUE = "#38b6ff", PINK = "#ff4f86", LIVE = 0;
+const GREEN = "#3dff5f", BLUE = "#38b6ff", PINK = "#ff4f86";
 const CHARTS = [   // id, title, series: [name, column, unit, digits, colour], fixed axis
   ["c-mhs", "HASHRATE (MH/S)", [["HASHRATE", "mhs", "MH/s", 2, GREEN]]],
   ["c-watt", "POWER DRAW (W)", [["POWER DRAW", "watt", "W", 0, BLUE]]],
   ["c-perf", "PERFORMANCE CHART", [["GPU Temp", "temp", "°C", 0, GREEN], ["VRAM Usage %", "vram", "%", 0, BLUE], ["System RAM %", "ram", "%", 0, PINK]], [0, 100]],
   ["c-net", "LIVE NETWORK", [["Blocks/min", "bpm", "", 0, GREEN]]],
 ];
-const RANGES = [[LIVE, "Live"], [900, "15 min"], [3600, "1 h"], [21600, "6 h"], [86400, "24 h"]];
-
-export function createMining({ T, num, past, language }) {
-  let range = LIVE, recorded = null, loadedAt = 0, live = null, shown = {};
-
-  const krx = v => (v == null ? "–" : `${num(v, 2)} KRX`);
-  const money = (v, digits = 2) => (v == null ? "–" : v.toLocaleString(language(), { style: "currency", currency: live.details.currency, minimumFractionDigits: digits, maximumFractionDigits: digits }));
-  const small = v => money(v, v == null || Math.abs(v) >= 1 ? 2 : Math.abs(v) >= .01 ? 4 : 6);
+export function createMining(kit, past) {
+  let live = null;
+  const { T, num, language, put, facts, krx, money, small } = kit;
   const about = text => (text === "–" ? text : `≈ ${text}`);
-
-  // Rebuilds a part of the page only when its content has changed, so selected text and tooltips stay.
-  function put(node, content, build) {
-    const key = JSON.stringify([language(), content]);
-    if (shown[node.id] === key) return;
-    shown[node.id] = key;
-    node.replaceChildren(...build(content));
-  }
-
-  // rows: { lead: [icon, value, note], rows: [[name, value, help, state]] }
-  function facts(id, content) {
-    put($(id), content, ({ lead, rows }) => [
-      ...(lead ? [el("div", { className: "lead" }, icon(lead[0]), el("div", {}, el("p", { className: "val" }, lead[1]), el("p", { className: "mute" }, lead[2])))] : []),
-      el("dl", {}, ...rows.map(([name, value, help, state]) => {
-        const v = el("dd", { className: state || "" }, value);
-        if (state === "on" || state === "off" || state === "idle") v.prepend(el("i", { className: `led ${{ on: "", off: "bad", idle: "warn" }[state]}` }));
-        const row = el("div", { title: help ? T(help) : "" }, el("dt", {}, T(name)), v);
-        return row;
-      })),
-    ]);
-  }
+  const history = recorder(kit, "rig", () => live && charts());
 
   function wallet({ net, details: m }) {
     const w = m?.wallet;
@@ -139,34 +115,15 @@ export function createMining({ T, num, past, language }) {
   }
 
   function tiers({ details: m }) {
-    put($("tiers"), m && [m.tiers, m.tier, m.first_contact], c => (!c ? [] : [
-      el("thead", {}, el("tr", {}, ...["Tier", "Model", "VRAM", "Reward", "Price"].map(t => el("th", { scope: "col" }, T(t))))),
-      el("tbody", {}, ...c[0].map(t => el("tr", { className: t.tier === c[1] ? "me" : "" }, el("th", { scope: "row" }, t.tier), el("td", {}, t.model),
-        el("td", {}, `${t.vram} GB`), el("td", {}, `${t.reward} %`), el("td", {}, `${num(t.price, c[2] ? 3 : t.price * 10 % 1 ? 2 : 1)} KRX`)))),
-    ]));
+    put($("tiers"), m && [m.tiers, m.tier, m.first_contact], c => (!c ? [] : [kit.table(["Tier", "Model", "VRAM", "Reward", "Price"], c[0].map(t => ({ me: t.tier === c[1],
+      cells: [t.tier, t.model, `${t.vram} GB`, `${t.reward} %`, `${num(t.price, c[2] ? 3 : t.price * 10 % 1 ? 2 : 1)} KRX`] })))]));
   }
 
   // --- charts: the live values of this page, or the history that the normal Sentinel records ---
-  async function load() {
-    const wanted = range;
-    loadedAt = Date.now();
-    try {
-      const r = await fetch(`/api/history/${wanted}`);
-      if (r.ok && wanted === range) recorded = await r.json();
-    } catch { return; }       // the banner already says that the connection is lost
-    if (live && wanted === range) charts();
-  }
-  function select(seconds) {
-    range = seconds; recorded = null;
-    for (const b of $("ranges").children) b.setAttribute("aria-pressed", b.value === String(range));
-    if (range) load();
-    if (live) charts();
-  }
   function charts() {
-    const now = Date.now() / 1000, col = name => (range ? recorded?.[name] || [] : past.map(p => p[name === "t" ? "time" : name]));
+    const now = Date.now() / 1000, range = history.range, recorded = history.data, col = name => (range ? recorded?.[name] || [] : past.map(p => p[name === "t" ? "time" : name]));
     const t = col("t"), to = range ? now : t.at(-1) ?? now, from = range ? now - range : Math.min(to - 60, t[0] ?? to);
     const n = live.details?.node_log;
-    $("range-note").textContent = range && recorded && !t.length ? T("Nothing recorded yet. The normal Sentinel records the history while it runs.") : "";
     $("node-line").textContent = n ? `NODE · Peers ${n.out_peers ?? "–"}/${n.out_max ?? "–"} · ${n.blocks_s ? num(n.blocks_s, 1) : "–"} Blk/s · ${n.tpb ? num(n.tpb, 2) : "–"} TPB · Orphans ${n.orphans}` : "";
     for (const [id, , series, axis] of CHARTS) {
       drawChart($(id), { t, from, to, axis, gap: range ? (recorded?.step || 10) * 2.5 : 3, num, lang: language(),
@@ -180,8 +137,6 @@ export function createMining({ T, num, past, language }) {
 
   return {
     build() {         // on start and after a change of language
-      shown = {};
-      $("ranges").replaceChildren(...RANGES.map(([s, name]) => el("button", { type: "button", value: s, onclick: () => select(s) }, T(name))));
       $("charts").replaceChildren(...CHARTS.map(([id, title, series]) => {
         const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         chart.id = id;
@@ -190,12 +145,12 @@ export function createMining({ T, num, past, language }) {
         const legend = el("p", { className: "legend" }, ...series.map(([name, key, , , color]) => el("span", {}, el("i", { style: `background:${color}` }), T(name), " ", el("b", { id: `${id}-${key}` }, "–"))));
         return el("section", { className: "panel" }, el("div", { className: "in" }, el("h2", {}, T(title)), legend, chart, ...(id === "c-net" ? [el("p", { className: "hint", id: "node-line" })] : [])));
       }));
-      select(range);
+      history.build($("ranges"));
     },
     render(data) {
       live = data;
       for (const part of [wallet, earnings, miner, holder, service, tiers]) part(data);
-      if (range && Date.now() - loadedAt > Math.max(15, recorded?.step || 0) * 1000) load();
+      history.tick();
       charts();
     },
     notes(m) {        // warnings and updates, above every tab

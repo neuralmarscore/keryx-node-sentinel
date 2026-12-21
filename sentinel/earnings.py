@@ -12,15 +12,20 @@ def _pool_name(pid):
     return pools.BY_ID[pid]["name"] if pid in pools.BY_ID else T("Other pool (enter yourself)")
 
 
-def _after_first_contact(c, tier, holder, total_now, sp, est) -> None:
-    """Preview while the old values still count: the same rig and wallet with the First Contact tables."""
-    vram = c.get("vram_gib") if tier == c["tier"] else None
-    new = detect_tier(vram, TIERS_FIRST_CONTACT) if vram else None
+def first_contact_match(tier, holder, vram_gib=None, ratio=None):
+    """(tier row, holder %) that the same rig and wallet get with the First Contact tables. vram_gib and ratio only if they
+    are known for exactly this tier and bracket."""
+    new = detect_tier(vram_gib, TIERS_FIRST_CONTACT) if vram_gib else None
     new = new or next((t for t in reversed(TIERS_FIRST_CONTACT) if t[3] <= TIER_INFO[tier][3]), TIERS_FIRST_CONTACT[0])
-    ratio = c.get("holder_ratio") if holder == c["holder_pct"] else None
     if ratio is None:   # only the bracket is known: count with its lower end
         ratio = next(need for need, pct, _ in HOLDER_LADDER if pct >= holder)
-    h_new = next(pct for need, pct, _ in reversed(LADDER_FIRST_CONTACT) if ratio >= need)
+    return new, next(pct for need, pct, _ in reversed(LADDER_FIRST_CONTACT) if ratio >= need)
+
+
+def _after_first_contact(c, tier, holder, total_now, sp, est) -> None:
+    """Preview while the old values still count: the same rig and wallet with the First Contact tables."""
+    new, h_new = first_contact_match(tier, holder, c.get("vram_gib") if tier == c["tier"] else None,
+                                     c.get("holder_ratio") if holder == c["holder_pct"] else None)
     x = est(new[4], h_new)
     st.markdown(f'<div class="sec">// {esc(T("AFTER FIRST CONTACT"))}</div>', unsafe_allow_html=True)
     st.markdown(html_table(["", "Tier", "Tier reward", "Holder bracket", "KRX / day", "Value / month"], [

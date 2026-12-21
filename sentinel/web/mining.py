@@ -8,9 +8,11 @@ import sqlite3
 import time
 from pathlib import Path
 
-from sentinel import calc, core, hardware, monitor, sources, ui
+from sentinel import calc, core, monitor, pools, sources, ui
 
 HISTORY = {900: 10, 3600: 15, 21600: 90, 86400: 360}     # selectable range -> seconds per point (recorded every 5 s)
+HISTORY_GPU = {900: 30, 3600: 60, 21600: 180, 86400: 600}       # recorded every 30 s
+HISTORY_FARM = {900: 90, 3600: 120, 21600: 240, 86400: 600}     # recorded every 60 to 75 s
 
 
 class History(monitor.Recorder):
@@ -34,6 +36,34 @@ class History(monitor.Recorder):
             rows = []
         return {"step": step, **{n: [r[i] for r in rows] for i, n in enumerate(names)}}
 
+    def gpus(self, seconds: int) -> dict:
+        """{"t": [...], "gpus": {"0": {"mhs": [...], "temp": [...]}}}, all lists on the same times."""
+        step = HISTORY_GPU[seconds]
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT (CAST(ts / ? AS INTEGER) + 0.5) * ?, idx, AVG(mhs), AVG(NULLIF(temp, 0)) FROM gpu "
+                                 "WHERE ts >= ? GROUP BY 1, 2 ORDER BY 1", (step, step, time.time() - seconds)).fetchall()
+        except sqlite3.Error:
+            rows = []
+        times = sorted({r[0] for r in rows})
+        at = {t: i for i, t in enumerate(times)}
+        out = {str(i): {"mhs": [None] * len(times), "temp": [None] * len(times)} for i in sorted({r[1] for r in rows})}
+        for t, idx, mhs, temp in rows:
+            out[str(idx)]["mhs"][at[t]], out[str(idx)]["temp"][at[t]] = mhs, temp
+        return {"step": step, "t": times, "gpus": out}
+
+    def farm(self, seconds: int) -> dict:
+        """Hashrate of the whole farm; a rig that did not answer counts as 0."""
+        step = HISTORY_FARM[seconds]
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT (CAST(ts / ? AS INTEGER) + 0.5) * ?, AVG(mhs) FROM (SELECT ts, SUM(CASE WHEN ok THEN COALESCE(mhs, 0) "
+                                 "ELSE 0 END) AS mhs FROM farm WHERE ts >= ? GROUP BY ts) GROUP BY 1 ORDER BY 1",
+                                 (step, step, time.time() - seconds)).fetchall()
+        except sqlite3.Error:
+            rows = []
+        return {"step": step, "t": [r[0] for r in rows], "mhs": [r[1] for r in rows]}
+
 
 history = History()
 _last = {}       # last good price and exchange rate, for a moment without internet
@@ -56,6 +86,8 @@ class Settings:
         self.address = addr if sources.address_to_pubkey_hex(addr) else ""
         self.pool = s.get("mode") == "Pool"
         self.pool_api, self.pool_fee = s.get("pool_api", ""), float(s.get("pool_fee") or 0) if self.pool else 0.0
+        self.pool_id = s.get("pool_id") or (pools.find(s.get("ms_pool_server"))[0] or {}).get("id") or pools.OTHER
+        self.pool_addrs = {k: v for k, v in (s.get("pool_addrs") or {}).items() if v}
         self.pool_addr = (s.get("pool_addrs") or {}).get(s.get("pool_id")) or s.get("pool_addr", "")
         self.manual = float(s.get("manual_wallet") or 0)
         self.currency = s.get("currency") if s.get("currency") in core.CURRENCIES else "USD"
@@ -163,7 +195,7 @@ def details(live: dict) -> dict:
              "url": r["rel"]["url"] if r["rel"]["url"].startswith("https://github.com/") else ""}
             for r in sources.radar_entries(miner_ver, cfg.official) if r["newer"]]
     return {
-        "currency": cfg.currency, "pool": cfg.pool, "price": {"fiat": fiat, "live": bool(price_src), "change": change},
+        "currency": cfg.currency, "pool": cfg.pool, "pool_id": cfg.pool_id, "pool_fee": cfg.pool_fee, "kwh": cfg.kwh, "price": {"fiat": fiat, "live": bool(price_src), "change": change},
         "wallet": {"krx": wallet, "source": wallet_src, "escrow": escrow, "pending": pending},
         "earn": {"krx_day": krx_day or None, "fiat_day": krx_day * fiat or None, "per_block": per_block, "fiat_block": per_block * fiat,
                  "blocks_day": blocks_day or None, "share": share or None, "watts": watts, "cost_day": cost,

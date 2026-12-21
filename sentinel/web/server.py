@@ -1,13 +1,15 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
-"""FastAPI server of the new dashboard. It only shows values from the sentinel/*.py modules and changes nothing:
-no settings are saved and no history is recorded, so it can run at the same time as the Streamlit app.
+"""FastAPI server of the new dashboard. It shows values from the sentinel/*.py modules and records no history,
+so it can run at the same time as the Streamlit app. Settings only change when a button of the page is pressed.
 
     /              the page (static/index.html)
     /api/health    is the server up?
     /api/config    version, languages and the saved look settings
     /api/i18n/de   all translations of one language (English text -> translated text)
     /api/live      the live values once
-    /api/history/900   recorded values of the last 900 s (also 3600, 21600, 86400)
+    /api/history/rig/900   recorded values of the last 900 s (also gpus, farm; 3600, 21600, 86400)
+    /api/calc, /api/pool...   earnings calculator and pools (earnings.py)
+    /api/farm...   all rigs and farm control (farm.py)
     /ws            the live values every second"""
 import asyncio
 import ipaddress
@@ -17,17 +19,12 @@ import socket
 import time
 from urllib.parse import urlsplit
 
-# the shared modules use Streamlit's cache decorators; outside of Streamlit these work, but print a warning each
-from streamlit.logger import set_log_level  # noqa: E402
+import psutil
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 
-set_log_level("ERROR")
-
-import psutil  # noqa: E402
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # noqa: E402
-from fastapi.staticfiles import StaticFiles  # noqa: E402
-
-from sentinel import core, hardware, monitor, sources  # noqa: E402
-from sentinel.web import mining  # noqa: E402
+from sentinel import core, hardware, monitor, sources
+from sentinel.web import earnings, farm, mining
 
 PORT = int(os.getenv("KERYX_WEB_PORT", "8510"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -79,6 +76,11 @@ class Guard:
             await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"text/plain")]})
             return await send({"type": "http.response.body", "body": b"Forbidden"})
 
+        # changes need a header that a foreign website can only send after asking this server first, which it refuses
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD") and head.get(b"x-sentinel") != "1":
+            await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"text/plain")]})
+            return await send({"type": "http.response.body", "body": b"Forbidden"})
+
         async def send_with_headers(msg):
             if msg["type"] == "http.response.start":
                 msg["headers"] = [*msg.get("headers", []), *HEADERS]
@@ -104,7 +106,8 @@ def snapshot() -> dict:
         state, text = hardware.gpu_status(g, total)
         tier = hardware.detect_tier(g["vram_gib"]) if g.get("vram_gib") else None
         gpus.append({"index": g["index"], "name": hardware.short_gpu(g["name"]), "mhs": g["mhs"], "temp": g["temp"] or None,
-                     "watt": g["power"] or None, "fan": g["fan"], "tier": tier[0] if tier else None, "state": state, "status": text,
+                     "watt": g["power"] or None, "fan": g["fan"], "vram": g["vram_pct"] if g.get("vram_gib") else None,
+                     "vram_gib": g.get("vram_gib") or None, "util": g.get("util"), "tier": tier[0] if tier else None, "state": state, "status": text,
                      "level": "hot" if state == "bad" else "warm" if (g["temp"] or 0) >= WARM else "cool"})
     vram = [g["vram_pct"] for g in cards if g.get("vram_pct")]
     temps, watts = [g["temp"] for g in gpus if g["temp"]], [g["watt"] for g in gpus if g["watt"]]
@@ -142,7 +145,11 @@ class Live:
                 self._at = time.monotonic()
                 if (self._task is None or self._task.done()) and (not self._details_at or self._at - self._details_at >= DETAILS):
                     self._task = asyncio.create_task(self._read_details(self._data))
-            return {**self._data, "details": self._details}
+            return self.last()
+
+    def last(self) -> dict:
+        """The newest values without reading again."""
+        return {**(self._data or {}), "details": self._details}
 
 
 def create_app() -> FastAPI:
@@ -171,11 +178,15 @@ def create_app() -> FastAPI:
     async def live_once():
         return await live.get()
 
-    @app.get("/api/history/{seconds}")
-    def recorded(seconds: int):
-        if seconds not in mining.HISTORY:
+    @app.get("/api/history/{kind}/{seconds}")
+    def recorded(kind: str, seconds: int):
+        read = {"rig": mining.history.columns, "gpus": mining.history.gpus, "farm": mining.history.farm}.get(kind)
+        if not read or seconds not in mining.HISTORY:
             raise HTTPException(404, "unknown range")
-        return mining.history.columns(seconds)
+        return read(seconds)
+
+    app.include_router(earnings.router(live.last))
+    app.include_router(farm.router(live.last))
 
     @app.websocket("/ws")
     async def live_stream(ws: WebSocket):

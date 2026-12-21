@@ -21,7 +21,7 @@ try:
 except ImportError as e:
     raise unittest.SkipTest(f"pip install -r requirements-web.txt httpx2 ({e})")
 
-from sentinel.web import mining, server  # noqa: E402
+from sentinel.web import earnings, farm, mining, server  # noqa: E402
 
 BASE = "http://localhost:8510"
 CARD = {"index": 0, "name": "NVIDIA GeForce RTX 5060 Ti", "temp": 58.0, "vram_pct": 80.0, "vram_gib": 16.0, "power": 165.0,
@@ -41,7 +41,7 @@ class Server(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("NODE SENTINEL", r.text)
         self.assertIn("default-src 'self'", r.headers["content-security-policy"])
-        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "mining.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
+        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "kit.js", "mining.js", "gpus.js", "earnings.js", "farm.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
             self.assertEqual(self.client.get("/" + f).status_code, 200, f)
 
     def test_config_does_not_give_away_settings(self):
@@ -195,7 +195,148 @@ class Details(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 conn.execute("DELETE FROM metrics")
             conn.close()
-        self.assertEqual(TestClient(server.create_app(), base_url=BASE).get("/api/history/5").status_code, 404)
+        self.assertEqual(TestClient(server.create_app(), base_url=BASE).get("/api/history/rig/5").status_code, 404)
+
+
+OWN = {"x-sentinel": "1"}         # what the page sends along with every change
+
+
+class Earnings(unittest.TestCase):
+    """Calculator and pool list."""
+    ASK = {"mhs": 2.0, "net": 20000.0, "tier": "T3", "holder": 60, "pool": True, "fee": 1.0, "inference": 5.0}
+    LIVE = {"net": {"bpm": 600.0}, "gpus": [{"vram_gib": 24.0}], "details": {"tier": "T3", "price": {"fiat": 0.001}, "earn": {"watts": 200.0},
+                                                                          "holder": {"pct": 60, "ratio": 63.0}}}
+
+    def setUp(self):
+        Details.era()
+        self.addCleanup(Details.era)
+        self.saved = {}
+        self.state = {"address": WALLET, "kwh_price": 0.5, "pool_addrs": {"suprnova": WALLET}}
+        for p in (mock.patch.object(mining.core, "load_state", side_effect=lambda: {**self.state, **self.saved}),
+                  mock.patch.object(mining.core, "save_state", side_effect=lambda **kw: self.saved.update(kw)),
+                  mock.patch.object(mining.sources, "fetch_holder_reward", return_value={"is_miner": True, "pct": 90.0}),
+                  mock.patch.object(mining.history, "expected_krx", return_value=(100.0, 86400.0)),
+                  mock.patch.object(mining.history, "wallet_stats", return_value={"received": 90.0})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.client = TestClient(server.create_app(), base_url=BASE, headers=OWN)
+
+    def test_same_formula_as_the_normal_sentinel(self):
+        a = earnings.calculate(earnings.Question(**self.ASK), self.LIVE)
+        e = earnings.calc.estimate(2.0, 20000.0, 85, 60, 5.4, 10.0, 1.0, True, 5.0, 0.001, 200.0, 0.5)
+        self.assertEqual(a["now"], e)
+        self.assertAlmostEqual(e["total"], 86.4 * (5.4 * .75 * .85 * .6 + 5.4 * .2) * .99 + 5)
+        self.assertEqual([t["tier"] for t in a["tiers"]], [t[0] for t in mining.core.INFERENCE_TIERS])
+        self.assertAlmostEqual(a["tiers"][3]["total"], e["total"])
+        self.assertEqual((a["pools"]["suprnova"]["bracket"], a["pools"]["neuropool"]["bracket"], a["pools"]["keryxpool"]["krx_day"]), (90.0, None, None))
+        self.assertGreater(a["pools"]["suprnova"]["krx_day"], a["pools"]["neuropool"]["krx_day"])
+        self.assertEqual(a["luck"], {"expected": 100.0, "days": 1.0, "received": 90.0})
+        self.assertEqual((a["first_contact"]["tier"], a["first_contact"]["holder"]), ("T3", 30))
+        mining.core.set_era(mining.core.FIRST_CONTACT_DAA)
+        self.assertIsNone(earnings.calculate(earnings.Question(**self.ASK), self.LIVE)["first_contact"])
+
+    def test_wrong_input(self):
+        for change in ({"tier": "T99"}, {"mhs": -1}, {"holder": 101}, {"fee": "x"}):
+            self.assertEqual(self.client.post("/api/calc", json={**self.ASK, **change}).status_code, 422, change)
+        self.assertEqual(self.client.post("/api/calc", json=self.ASK).status_code, 200)      # also before the first live values
+
+    def test_choose_a_pool(self):
+        c = self.client
+        for server_ in ("stratum+tcp://host:1 & calc", "", "http://x:1"):
+            self.assertEqual(c.post("/api/pools/use", json={"id": "suprnova", "server": server_}).status_code, 422, server_)
+        self.assertEqual(c.post("/api/pools/use", json={"id": "nope", "server": "host:1"}).status_code, 422)
+        self.assertEqual(c.post("/api/pools/address", json={"id": "suprnova", "address": "bitcoin:1"}).status_code, 422)
+        self.assertEqual(self.saved, {})
+        r = c.post("/api/pools/use", json={"id": "suprnova", "server": "stratum+tcp://krx.suprnova.cc:4401"})
+        self.assertEqual(r.json(), {"name": "Suprnova", "server": "stratum+tcp://krx.suprnova.cc:4401"})
+        self.assertEqual((self.saved["mode"], self.saved["pool_id"], self.saved["pool_fee"], self.saved["pool_addr"]), ("Pool", "suprnova", 1.0, WALLET))
+        self.assertEqual(c.get("/api/pools").json()["current"], "suprnova")
+
+    def test_other_websites_cannot_change_anything(self):
+        plain = TestClient(server.create_app(), base_url=BASE)
+        for path in ("/api/pools/use", "/api/farm/unlock", "/api/farm/command"):
+            self.assertEqual(plain.post(path, json={}).status_code, 403, path)
+            self.assertEqual(plain.post(path, json={}, headers={**OWN, "origin": "https://evil.example"}).status_code, 403, path)
+
+
+class Farm(unittest.TestCase):
+    """Rigs, control password and commands. No rig is really asked."""
+    STATUS = {"os_version": "0.4.0", "gpus": [{"index": 0}]}
+
+    def setUp(self):
+        farm._keys.clear()
+        self.calls = []
+        self.poller = mock.Mock()
+        self.poller.snapshot.return_value = [
+            {"name": "This PC", "local": True, "ok": True, "data": {**api(2.0), "accepted": 5, "rejected": 1, "invalid": 1}, "last_ok": time.time()},
+            {"name": "Rig-2", "local": False, "secure": True, "ok": True, "data": {**api(3.0, 3.0), "accepted": None}, "last_ok": time.time(), "control": self.STATUS, "error": ""},
+            {"name": "Rig-3", "local": False, "ok": False, "data": None, "last_ok": None}]
+        home = tempfile.mkdtemp()
+        for p in (mock.patch.object(farm, "poller", return_value=self.poller),
+                  mock.patch.object(farm.control, "call", side_effect=lambda rig, op, args=None, **k: self.calls.append((rig, op, args)) or []),
+                  *(mock.patch.object(farm.control, n, os.path.join(home, n)) for n in dir(farm.control) if n.endswith("_FILE"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.client = TestClient(server.create_app(), base_url=BASE, headers=OWN)
+
+    def test_everyone_sees_the_rigs_but_not_their_details(self):
+        live = {"gpus": [{}], "net": {"mhs": 8000.0, "bpm": 600.0}, "details": {"earn": {"per_block": 2.0}, "price": {"fiat": 0.001}}}
+        o = farm.overview(live, False)
+        self.assertEqual([(r["name"], r["state"], r["mhs"], r["gpus"]) for r in o["rigs"]], [("This PC", "ok", 2.0, 1), ("Rig-2", "ok", 6.0, 2), ("Rig-3", "bad", None, 0)])
+        self.assertEqual((o["mhs"], o["gpus"], o["rejected"]), (8.0, 3, 2))
+        self.assertAlmostEqual(o["krx_day"], 0.001 * 864000 * 2.0)
+        self.assertEqual(o["control"], {"unlocked": False, "password": False})
+
+    def test_password(self):
+        c = self.client
+        self.assertEqual(c.post("/api/farm/command", json={"rig": "Rig-2", "op": "reboot"}).status_code, 401)
+        self.assertEqual(c.post("/api/farm/password", json={"password": "short"}).status_code, 400)
+        r = c.post("/api/farm/password", json={"password": "long enough"})
+        self.assertEqual(r.status_code, 200)
+        cookie = r.headers["set-cookie"].lower()
+        self.assertTrue("httponly" in cookie and "samesite=strict" in cookie, cookie)
+        self.assertEqual(c.get("/api/farm").json()["control"]["rigs"][0]["name"], "Rig-2")
+        self.assertEqual(c.post("/api/farm/password", json={"password": "another one"}).status_code, 409)
+        self.assertEqual(c.post("/api/farm/lock").status_code, 200)
+        self.assertFalse(c.get("/api/farm").json()["control"]["unlocked"])
+        self.assertEqual(c.post("/api/farm/unlock", json={"password": "wrong one"}).status_code, 403)
+        self.assertEqual(c.post("/api/farm/unlock", json={"password": "long enough"}).status_code, 200)
+        for key in farm._keys:
+            farm._keys[key] = time.time() - 1       # 12 hours later
+        self.assertEqual(c.post("/api/farm/command", json={"rig": "Rig-2", "op": "reboot"}).status_code, 401)
+        self.assertEqual(self.calls, [])
+
+    def test_every_change_needs_the_password(self):
+        paths = [r.path for r in farm.router(dict).routes if "POST" in r.methods]
+        self.assertGreater(len(paths), 11)
+        for path in set(paths) - {"/api/farm/password", "/api/farm/unlock", "/api/farm/lock"}:
+            self.assertEqual(self.client.post(path, json={}).status_code, 401, path)
+
+    def test_commands(self):
+        c = self.client
+        c.post("/api/farm/password", json={"password": "long enough"})
+        c.post("/api/farm/command", json={"rig": "Rig-2", "op": "miner_restart"})
+        c.post("/api/farm/overclock", json={"rig": "Rig-2", "gpus": {"0": {"pl": 150, "fan": 0}, "1": {}}, "seconds": 60})
+        c.post("/api/farm/watchdog", json={"rig": "Rig-2", "enabled": True, "stall_minutes": 10, "max_restarts_per_hour": 3, "reboot_on_gpu_lost": False})
+        self.assertEqual(self.calls, [("Rig-2", "miner_restart", None), ("Rig-2", "oc_apply", {"gpus": {"0": {"pl": 150}, "1": {}}, "trial_seconds": 60}),
+                                      ("Rig-2", "watchdog_set", {"enabled": True, "stall_minutes": 10, "max_restarts_per_hour": 3, "reboot_on_gpu_lost": False})])
+        for path, body in (("command", {"rig": "Rig-2", "op": "unpair_me"}), ("overclock", {"rig": "Rig-2", "gpus": {"0": {"pl": 5000}}}),
+                           ("watchdog", {"rig": "Rig-2", "enabled": True, "stall_minutes": 0, "max_restarts_per_hour": 3, "reboot_on_gpu_lost": True})):
+            self.assertEqual(c.post(f"/api/farm/{path}", json=body).status_code, 422, path)
+        self.assertEqual(len(self.calls), 3)
+
+    def test_profiles_and_errors(self):
+        c = self.client
+        c.post("/api/farm/password", json={"password": "long enough"})
+        self.assertEqual(c.post("/api/farm/profile/save", json={"name": "Quiet", "values": {}}).status_code, 400)
+        self.assertEqual(c.post("/api/farm/profile/save", json={"name": "Quiet", "values": {"pl": 120}}).status_code, 200)
+        self.assertEqual(c.post("/api/farm/profile/try", json={"name": "Quiet", "rigs": ["Rig-2"]}).json(), {"done": ["Rig-2"], "failed": []})
+        self.assertEqual(self.calls[-1][1], "oc_apply")
+        with mock.patch.object(farm.control, "call", side_effect=farm.control.ControlError("no address")):
+            r = c.post("/api/farm/command", json={"rig": "Rig-2", "op": "reboot"})
+            self.assertEqual((r.status_code, r.json()["detail"]), (400, "no address"))
+        c.post("/api/farm/profile/delete", json={"name": "Quiet"})
+        self.assertEqual(c.get("/api/farm").json()["control"]["profiles"], {})
 
 
 class PageTexts(unittest.TestCase):
@@ -214,10 +355,15 @@ class PageTexts(unittest.TestCase):
         texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        tab = re.sub(r"^\s*//.*$", "", read("mining.js"), flags=re.M)
-        texts |= {t for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
-                  and not re.search(r"°C|^\d|\$\{|^W$|MH/s$|^facts|^hint|^val ", t)}
-        self.assertGreater(len(texts), 90)
+        for name in ("kit", "mining", "gpus", "earnings", "farm"):
+            tab = re.sub(r"^\s*//.*$|/\*.*?\*/", "", read(name + ".js"), flags=re.M)
+            texts |= {t for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
+                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Rig-2|NVIDIA GeForce | bad)$", t)}
+        for part in (farm, earnings):       # what the server answers when something is wrong
+            with open(part.__file__, encoding="utf-8") as f:
+                texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool")}
+        texts |= {p["note"] for p in earnings.pools.POOLS if p.get("note")}
+        self.assertGreater(len(texts), 220)
         self.assertEqual([t for t in sorted(texts) if t not in server.core.TR], [])
 
     def test_every_icon_exists(self):
