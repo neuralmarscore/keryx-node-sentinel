@@ -11,7 +11,9 @@ import urllib.parse
 
 POOL_DEFAULT = "stratum+tcp://krx.suprnova.cc:4401"
 SOLO_PORT = 22110
-TIERS = ["auto", "very-light", "light", "default", "high", "very-high", "max"]
+# Tier flags of the miner. With the First Contact miner ultra, very-ultra and max each mean a smaller card than before
+# (48, 80, 96 GB instead of 80, 96, 141 GB), and very-max is new.
+TIERS = ["auto", "very-light", "light", "default", "high", "very-high", "ultra", "very-ultra", "max", "very-max"]
 FILE_WIN, FILE_LINUX = "start-miner.bat", "start-miner.sh"
 
 _RE_WALLET = re.compile(r"^keryx:[a-z0-9]{20,120}$")

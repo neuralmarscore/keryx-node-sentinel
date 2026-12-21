@@ -469,15 +469,7 @@ def html_table(headers, rows, highlight=None) -> str:
 
 
 
-# --- Miner holder reward (bracket ladder as on keryx-labs.com) ---
-# (min holding ratio = effective balance / gross 24 h production, share of the base reward kept in %, ≈ holding time)
-# The part a miner does not keep is burned.
-HOLDER_LADDER = [(0, 5, "under 10 days"), (10, 10, "10 days"), (20, 20, "20 days"), (30, 30, "1 month"),
-                 (40, 40, "40 days"), (50, 50, "50 days"), (60, 60, "2 months"), (70, 70, "70 days"),
-                 (80, 80, "80 days"), (90, 85, "3 months"), (100, 90, "100 days"), (110, 95, "110 days"),
-                 (120, 100, "4 months")]
-
-
+# --- Miner holder reward (HOLDER_LADDER, the bracket ladder, lives in core.py) ---
 def holder_reward(balance: float, produced_day: float):
     """Holding ratio, current bracket index and KRX missing for the next bracket (local estimate)."""
     if not produced_day or produced_day <= 0 or balance is None:

@@ -147,9 +147,17 @@ with st.sidebar:
                      name=minerstart.FILE_WIN if minerstart.windows() else minerstart.FILE_LINUX))
         ms_folder = st.text_input(T("Miner folder"), value=_st.get("ms_folder", ""),
                                   placeholder=r"F:\keryx-miner" if minerstart.windows() else "/home/me/keryx-miner").strip().strip('"')
+        def _ms_tier_label(name):
+            flag = "(default)" if name == "default" else "--" + name
+            t = next((x for x in [*INFERENCE_TIERS, *TIERS_FIRST_CONTACT] if x[1] == flag), None)
+            return f"{name} · {t[2]} · {t[3]} GB+" if t else name
         ms_tier = st.selectbox(T("AI tier"), minerstart.TIERS,
                                index=minerstart.TIERS.index(_st.get("ms_tier", "auto")) if _st.get("ms_tier") in minerstart.TIERS else 0,
+                               format_func=_ms_tier_label,
                                help=T("auto lets the miner pick the biggest model that fits your card."))
+        if ms_tier in ("ultra", "very-ultra", "max", "very-max"):
+            st.caption("⚠ " + T("With the First Contact miner these flags mean other cards: ultra 48 GB, very-ultra 80 GB, max 96 GB, very-max 141 GB "
+                                "(very-max does not exist in older miners). Check your choice after the miner update, or use auto."))
         ms_worker = ""
         if mode == "Pool":
             ms_worker = st.text_input(T("Worker name"), value=_st.get("ms_worker", "rig1")).strip()
@@ -815,8 +823,15 @@ def _dashboard():
     total_fiat = total_coins * fiat_per_krx
     blocks_per_day = 86400 / m["sec_per_block"] if m["sec_per_block"] > 0 else 0.0
     pool_mode = mode == "Pool"
+    # First Contact: tiers, prices and holder brackets switch at the activation DAA score. The higher score counts,
+    # because an own node that is too old or still syncing stays behind the network.
+    chain_daa = max(nd["daa"] or 0, net["daa"] or 0) or None
+    fc_active = set_era(chain_daa)
     gi = get_gpu_info()
     my_tier = detect_tier(gi[1]) if gi else None
+
+    def min_price(t):   # cheapest request of a tier
+        return f"{INFERENCE_USD[t[0]][0] / price_usd:.3f} KRX" if fc_active else f"{fmt_min(t[5])} KRX"
     my_mhs = mapi["total_mhs"] if mapi else parse_mhs(m["hashrate"])
     dv = nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"]
     net_mhs = dv * 2 * net["bps"] / 1e6 if dv and net["bps"] else 0.0
@@ -854,6 +869,10 @@ def _dashboard():
         hist = [{"t": now, "temp": gpu_temp, "vram": vram_pct, "ram": ram_pct, "bpm": bpm_now, "mhs": my_mhs}]
     nl = get_node_log_stats(node_log_file)
     alerts = health_alerts(nd["fresh"], gpu_temp, bool(gpu), own_node)
+    node_ver = local_version(node_log_file, "node", os.getenv("KERYX_NODE_VERSION", "")) if own_node else None
+    node_old = bool(parse_ver(node_ver) and parse_ver(node_ver) < FIRST_CONTACT_NODE)
+    if fc_active and node_old:
+        alerts.append(T("Your node v{v} is too old: since First Contact the network disconnects nodes older than 1.7.0. Update it now.", v=node_ver))
 
     # efficiency and power costs (average power of the last hour, falls back to the live reading)
     _, avg_w, _n = recorder.averages(3600)
@@ -933,6 +952,16 @@ def _dashboard():
             pass
     elif _up["state"] == "error":
         st.error("⚠ " + T("Update failed, your current version keeps running: {err}", err=_up["error"]))
+    if not fc_active:
+        _left = (FIRST_CONTACT_DAA - chain_daa) / calc.BPS_DEFAULT if chain_daa else FIRST_CONTACT_ETA - time.time()
+        _when = datetime.now() + timedelta(seconds=max(_left, 0))
+        _node_txt = ("" if not own_node else " " + (T("Your node is v{v}: update it to v1.7.0 or newer before that, older nodes are disconnected.", v=node_ver) if node_old
+                     else T("Your node v{v} is ready.", v=node_ver) if parse_ver(node_ver)
+                     else T("Your node must be v1.7.0 or newer by then, older nodes are disconnected.")))
+        st.markdown(f'<div class="update"><h4>// {esc(T("FIRST CONTACT: NETWORK UPGRADE"))}</h4>'
+                    + esc(T("Active from DAA {d}, about {t}. New tiers, tier rewards and holder brackets; the Sentinel switches by itself.",
+                            d=f"{FIRST_CONTACT_DAA:,}", t=f"{_when:%d.%m. %H:%M}") + _node_txt + " "
+                          + T("Your miner needs its First Contact release too.")) + "</div>", unsafe_allow_html=True)
     if alerts:
         st.markdown(f'<div class="alert"><h4>// {esc(T("WARNING"))}</h4>' + "<br>".join(esc(a) for a in alerts) + "</div>",
                     unsafe_allow_html=True)
@@ -961,7 +990,7 @@ def _dashboard():
         if _hr and _hr["next"]:
             _hr["next"] = (_hr["next"][0], _hr["next"][1])
     if _hr:
-        _ladder = [(str(i), ("< 10×" if not need else f"≥ {need}×"), T(held), f"{pct} %") for i, (need, pct, held) in enumerate(HOLDER_LADDER)]
+        _ladder = [(str(i), (f"< {HOLDER_LADDER[1][0]}×" if not need else f"≥ {need}×"), T(held), f"{pct} %") for i, (need, pct, held) in enumerate(HOLDER_LADDER)]
         _pct_txt = f"{_hr['pct']:g} %"
         _income = ""
         _inc = _api_hr["income"] if _api_hr else None
@@ -983,13 +1012,13 @@ def _dashboard():
             (srow("ok", "Values of your pool's mining address. A bracket below 100 % means part of every pool block is burned, so all pool miners get less.") if _hr_pool else "")
             + cards(card("BRACKET", _pct_txt, T("bracket {n} of {m}", n=_hr["bracket"], m=len(HOLDER_LADDER) - 1), "target",
                        "Share of the base reward you keep on each block. The rest is burned."),
-                  card("HOLDING RATIO", f"{num(_hr['ratio'], 1)}×", T("120× = full reward"), "gauge",
+                  card("HOLDING RATIO", f"{num(_hr['ratio'], 1)}×", T("{r}× = full reward", r=HOLDER_LADDER[-1][0]), "gauge",
                        "Wallet balance divided by your gross production of one day"),
                   card("GROSS PRODUCTION 24 H", f"{num(_prod)} <span class=\"u\">KRX</span>", _prod_src, "coins",
                        "Base miner cut of your blocks in the last 24 h. This is the yardstick for the bracket, not what reached the wallet."),
                   card("NEXT BRACKET", (T("+{n} KRX", n=num(_hr["missing"], 0)) if _hr["next"] else "✓ " + T("Full reward")),
                        (T("for {p} % at {r}×", p=f"{_hr['next'][1]:g}", r=_hr["next"][0]) if _hr["next"]
-                        else T("{n} KRX buffer before 110×", n=num(_hr["headroom"] or 0, 0))), "wallet",
+                        else T("{n} KRX buffer before {r}×", n=num(_hr["headroom"] or 0, 0), r=HOLDER_LADDER[-2][0])), "wallet",
                        "How many KRX you would need to hold additionally (or how many you could move without dropping a bracket)"))
             + _income + _probation
             + '<div style="height:9px"></div>'
@@ -1016,9 +1045,13 @@ def _dashboard():
                   card("PAID ANSWERS", str(_svc["paid"]) if _svc["paid"] is not None else "–", "", "coins",
                        "Answers that were paid an inference reward (counted about 12 h after the request)"),
                   card("STANDING", T(_svc["standing"]) if _svc["standing"] else "–", "", "gauge",
+                       "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: miner cut and service bond of its blocks are burned until the suspension ends."
+                       if fc_active else
                        "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends."),
                   card("MISSES IN A ROW", str(_svc["misses"]) if _svc["misses"] is not None else "–",
                        T("{n} strikes logged", n=_svc["strikes"]) if _svc["strikes"] is not None else "", "bolt",
+                       "1st miss burns 10 % of the pending escrow claims (at least 20), 2nd burns all pending claims, 3rd suspends. Counted per tier. Answering a request resets it to 0."
+                       if fc_active else
                        "1st miss burns a few escrow claims, 2nd burns all pending claims, 3rd suspends. Answering any request resets it to 0."))
             + ('<div style="height:9px"></div>' + srow("warn", T("{n} escrow claims sentenced to burn ({k} KRX)", n=_svc["burns"], k=num(_svc["burned"])))
                if _svc["burns"] else "")
@@ -1106,7 +1139,7 @@ def _dashboard():
 
             rows = "".join(
                 f'<tr class="{"me" if my_tier and my_tier[0] == t[0] else ""}"><td class="t">{t[0]}</td><td>{esc(t[2])}</td>'
-                f'<td class="r">{t[3]} GB</td><td class="r">{t[4]}%</td><td class="r">{fmt_min(t[5])} KRX</td></tr>'
+                f'<td class="r">{t[3]} GB</td><td class="r">{t[4]}%</td><td class="r">{esc(min_price(t))}</td></tr>'
                 for t in INFERENCE_TIERS)
             p_price = panel("AI &amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)", f'<table class="tbl">{rows}</table>')
 
@@ -1166,6 +1199,7 @@ def _dashboard():
             earnings.render({"my_mhs": my_mhs, "net_mhs": net_mhs, "bps": net["bps"], "tier": my_tier[0] if my_tier else None,
                              "holder_pct": _hr["pct"] if _hr else holder_pct, "mode": mode, "pool_fee": pool_fee, "pool_id": pool_id,
                              "fiat_per_krx": fiat_per_krx, "sym": SYM, "sym_plain": SYM_PLAIN, "watts": watts, "kwh_price": kwh_price,
+                             "vram_gib": gi[1] if gi else None, "holder_ratio": _hr["ratio"] if _hr else None,
                              "inference_day": _inc_day or 0.0, "save_state": save_state,
                              "pool_addrs": pool_addrs, "pool_brackets": _pool_br, "luck": _luck, "subsidy": subsidy})
             st.markdown(f'<div class="brandrow">{foot_brand}</div>', unsafe_allow_html=True)
@@ -1294,10 +1328,19 @@ def _dashboard():
                 card("INFERENCE REQUESTS", str(m["ai_requests"]), "", "pick", "In the log window")), unsafe_allow_html=True)
             st.markdown(html_table(
                 ["Tier", "Flag", "Model", "VRAM", "Tier reward", "Minimum price (current)"],
-                [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %", T("{p} KRX + 0.3 fee", p=f"{t[5]:.2f}")] for t in INFERENCE_TIERS],
+                [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %", min_price(t) if fc_active else T("{p} KRX + 0.3 fee", p=f"{t[5]:.2f}")] for t in INFERENCE_TIERS],
                 highlight=next((i for i, t in enumerate(INFERENCE_TIERS) if my_tier and t[0] == my_tier[0]), None)),
                 unsafe_allow_html=True)
-            st.caption(T("Source: keryx-labs.com (as of integration, 2026-12-15)."))
+            if fc_active:
+                st.caption(T("Source: keryx-node v1.7.0. Minimum price: 1,000 prompt tokens, network fee included, at the live KRX price. The network uses the rate published on chain, so the KRX amount can differ a little."))
+            else:
+                st.caption(T("Source: keryx-labs.com (as of integration, 2026-12-15)."))
+                st.markdown(f'<div class="sec">// {esc(T("TIERS FROM FIRST CONTACT"))}</div>', unsafe_allow_html=True)
+                _fc_tier = detect_tier(gi[1], TIERS_FIRST_CONTACT) if gi else None
+                st.markdown(html_table(["Tier", "Flag", "Model", "VRAM", "Tier reward"],
+                                       [[t[0], t[1], t[2], f"{t[3]} GB+", f"{t[4]} %"] for t in TIERS_FIRST_CONTACT],
+                                       highlight=TIERS_FIRST_CONTACT.index(_fc_tier) if _fc_tier else None), unsafe_allow_html=True)
+                st.caption(T("Source: keryx-node v1.7.0. The flags are those of the First Contact miner."))
             if ai_rec is not None:
                 _last = ai_rec["last"]
                 _ago = time.time() - _last if _last else None
@@ -1378,11 +1421,14 @@ def _dashboard():
             st.markdown(panel("GOOD TO KNOW", "".join([
                 _g("ok", "Proof-of-model: your GPU must hold a full model in VRAM to win blocks. Your tier is set by your VRAM."),
                 _g("ok", "Block reward: 75 % miner, 20 % service bond (locked about 22 h / 792,000 blocks – this is why rewards arrive late), 5 % R&D."),
-                _g("warn", "New payout addresses start on probation: about 14 h at the tier 0 rate (45 %), whatever your tier."),
+                _g("warn", T("New payout addresses start on probation: about 14 h at the tier 0 rate ({p} %), whatever your tier.", p=TIER_INFO["T0"][4])),
                 _g("warn", "Strikes: failing audits or refusing requests gives strikes. Three strikes suspend payouts for 24 h. "
                            "Strikes do not appear in any log the Sentinel reads."),
-                _g("ok", "Tiers 5–7 pay more than 100 % from the tier reserve. The bonus shrinks if the reserve runs short."),
-                _g("ok", "100 % of transaction fees are burned. Every request costs at least its tier price plus 0.3 KRX network fee."),
+                _g("ok", T("Tiers 5–{n} pay more than 100 % from the tier reserve. The bonus shrinks if the reserve runs short.", n=INFERENCE_TIERS[-1][0][1:])),
+                *([_g("ok", "Request prices are set in USD and paid in KRX at a rate published on chain. An answer token costs as much as 6 prompt tokens."),
+                   _g("ok", "Each request goes to 3 miners of its tier, drawn at random. If none answers in time, 3 more are drawn."),
+                   _g("ok", "Every tier reads up to 64k tokens and answers with up to 4,096 tokens.")] if fc_active else
+                  [_g("ok", "100 % of transaction fees are burned. Every request costs at least its tier price plus 0.3 KRX network fee.")]),
                 _g("ok", "After the first start the miner downloads its model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing."),
             ])), unsafe_allow_html=True)
 
@@ -1402,8 +1448,9 @@ def _dashboard():
             else:
                 st.info(T("Provider list not available right now (keryx-labs.com/api/v1/ai/providers did not answer)."))
 
-            st.markdown(f'<div class="sec">// {esc(T("PRICE DRAFT PER REQUEST (FIXED USD PRICE)"))}</div>', unsafe_allow_html=True)
-            st.caption(T("Draft from the Keryx Discord (2026-12-13), not an official tariff. The mapping of T0–T7 to the website tiers is assumed. Price per request incl. response. The USD prices are fixed, the KRX amount follows from the exchange rate."))
+            st.markdown(f'<div class="sec">// {esc(T("PRICE PER REQUEST (FIXED USD PRICE)" if fc_active else "PRICE DRAFT PER REQUEST (FIXED USD PRICE)"))}</div>', unsafe_allow_html=True)
+            st.caption(T("Prices from keryx-node v1.7.0, network fee included, for the prompt alone. Every requested answer token costs as much as 6 prompt tokens and comes on top. The USD prices are fixed, the KRX amount follows from the rate.") if fc_active else
+                       T("Draft from the Keryx Discord (2026-12-13), not an official tariff. The mapping of T0–T7 to the website tiers is assumed. Price per request incl. response. The USD prices are fixed, the KRX amount follows from the exchange rate."))
             o = st.columns(2)
             unit = o[0].radio(T("Display"), ["KRX", "USD"] + ([currency] if currency != "USD" else []), horizontal=True, key="inf_unit")
             basis = o[1].radio(T("KRX price"), ["Live", f"Reference (${INFERENCE_REF_KRX_USD})"],
@@ -1424,12 +1471,13 @@ def _dashboard():
                 unsafe_allow_html=True)
 
             st.markdown(f'<div class="sec">// {esc(T("COST CALCULATOR"))}</div>', unsafe_allow_html=True)
-            r = st.columns(3)
+            r = st.columns(4 if fc_active else 3)
             tier_sel = r[0].selectbox(T("Tier"), tiers, key="inf_tier",
                                       format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
             ctx_sel = r[1].selectbox(T("Context"), INFERENCE_CONTEXTS, key="inf_ctx")
             n_req = r[2].number_input(T("Requests / day"), min_value=0, value=1000, step=100, key="inf_n")
-            usd_day_inf = INFERENCE_USD[tier_sel][INFERENCE_CONTEXTS.index(ctx_sel)] * n_req
+            n_ans = r[3].number_input(T("Answer tokens"), min_value=0, max_value=ANSWER_TOKENS_MAX, value=1024, step=256, key="inf_ans") if fc_active else 0
+            usd_day_inf = request_usd(tier_sel, ctx_sel, n_ans) * n_req
             r = st.columns(3 if currency != "USD" else 2)
             r[0].metric(T("Per day ({c})", c="KRX"), f"{usd_day_inf / price_inf:,.2f}")
             r[1].metric(T("Per day ({c})", c="USD"), f"${usd_day_inf:,.4f}")
@@ -1530,16 +1578,17 @@ def _dashboard():
                 st.info(T("Every Keryx AI answer is a paid request signed with a wallet key. The Sentinel never handles private keys, so it uses the official keryx-gateway, which keeps its own wallet on your PC: 1) download keryx-gateway from github.com/Keryx-Labs/keryx-gateway/releases, 2) create and fund its wallet (keryx-agent init) and start keryx-gateway, 3) enter http://127.0.0.1:8788 and the gateway's API key in the start menu (🧠 AI gateway). Live providers and prices are in the “AI & INFERENCE” tab."))
             with st.form("ask_form", clear_on_submit=False):
                 c = st.columns(2)
-                _chat_tiers = [t for t in INFERENCE_USD if ai_fmt != "OpenAI-compatible" or t not in ("T0", "T1")]   # T0/T1 only answer typed decisions
+                _chat_tiers = [t for t in INFERENCE_USD if ai_fmt != "OpenAI-compatible" or t not in decision_tiers()]   # these only answer typed decisions
                 ask_tier = c[0].selectbox(T("Tier"), _chat_tiers, key="ask_tier",
                                           format_func=lambda t: f"{t} · {TIER_INFO[t][2]}")
                 ask_ctx = c[1].selectbox(T("Context"), INFERENCE_CONTEXTS, key="ask_ctx")
                 question = st.text_area(T("Your question"), key="ask_q", height=110,
                                         placeholder=T("Ask the Keryx AI anything…"))
-                ask_usd = INFERENCE_USD[ask_tier][INFERENCE_CONTEXTS.index(ask_ctx)]
+                _ans = re.search(r'"max_tokens"\s*:\s*(\d+)', ai_body)   # the answer length the request asks for
+                ask_usd = request_usd(ask_tier, ask_ctx, int(_ans.group(1)) if _ans else 1024)
                 st.caption(T("Estimated price per request:") + f" {ask_usd / price_usd:,.2f} KRX · {SYM_MD if currency == 'USD' else chr(92) + '$'}{ask_usd:.4f}"
                            + (f" · {SYM_MD}{ask_usd * fx_rate:.4f}" if currency != "USD" else "")
-                           + " (" + T("draft price list, not an official tariff") + ")")
+                           + ("" if fc_active else " (" + T("draft price list, not an official tariff") + ")"))
                 go = st.form_submit_button(T("Ask"), disabled=not ai_url)
             hist_ai = st.session_state.setdefault("ask_hist", [])
             if go and question.strip():

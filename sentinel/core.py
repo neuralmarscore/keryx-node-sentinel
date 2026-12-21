@@ -70,11 +70,20 @@ FALLBACK_FX = {"USD": 1.0, "EUR": 0.94, "GBP": 0.79}  # units of currency per 1 
 CURRENCIES = {"USD": "$", "EUR": "€", "GBP": "£"}
 
 
-# --- AI inference price draft (from the Keryx Discord, 2026-12-13) ---
-# USD per request incl. response. Draft, not an official tariff!
+# --- Values that change with the "First Contact" network upgrade (keryx-node v1.7.0) ---
+# Both sets are kept and the Sentinel switches by itself at the activation DAA score, see set_era(). Values from the
+# Keryx-Labs/keryx-node v1.7.0 source (consensus/core/src/config/params.rs, H19 constants).
+FIRST_CONTACT_DAA = 189_350_000
+FIRST_CONTACT_ETA = 1_798_293_600   # about 2026-12-26 14:00 UTC; only used while no DAA score is known
+FIRST_CONTACT_NODE = (1, 7, 0)      # older nodes are disconnected from the activation on
+
 INFERENCE_REF_KRX_USD = 0.000514
 INFERENCE_CONTEXTS = ["1K", "8K", "16K", "32K", "64K"]
-INFERENCE_USD = {
+ANSWER_TOKEN_FACTOR = 6     # from First Contact: one requested answer token costs as much as 6 prompt tokens
+ANSWER_TOKENS_MAX = 4096
+
+# USD per request, by context. Before First Contact: draft from the Keryx Discord (2026-12-13), answer included.
+_USD_BEFORE = {
     "T0": [0.000005, 0.00004, 0.00008, 0.00016, 0.00032],
     "T1": [0.000008, 0.00006, 0.00013, 0.00026, 0.00051],
     "T2": [0.00001, 0.00008, 0.00016, 0.00032, 0.00064],
@@ -84,11 +93,15 @@ INFERENCE_USD = {
     "T6": [0.000022, 0.00018, 0.00035, 0.0007, 0.00141],
     "T7": [0.000025, 0.0002, 0.0004, 0.0008, 0.0016],
 }
+# From First Contact: consensus price in USD per 1,000 prompt tokens (network fee included), answer tokens on top.
+_USD_PER_1K = {"T0": 0.000005, "T1": 0.000008, "T2": 0.00001, "T3": 0.000013, "T4": 0.000016,
+               "T5": 0.000017, "T6": 0.000019, "T7": 0.000022, "T8": 0.000025}
+_USD_AFTER = {t: [round(p * int(c[:-1]), 9) for c in INFERENCE_CONTEXTS] for t, p in _USD_PER_1K.items()}
+_KRX_RATE_INITIAL = 0.00038   # USD per KRX the node uses until the first rate is published on chain
 
-
-# --- GPU tiers per keryx-labs.com (tier, miner flag, model, VRAM GB, tier reward %, minimum price KRX) ---
-# Minimum price = current fixed price per request per the website, plus 0.3 KRX network fee.
-INFERENCE_TIERS = [
+# GPU tiers: tier, miner flag, model, VRAM GB, tier reward %, minimum price per request in KRX
+# (before First Contact plus 0.3 KRX network fee; after it 1,000 prompt tokens at the node's initial KRX rate)
+_TIERS_BEFORE = [
     ("T0", "--very-light", "Kev-4B", 8, 45, 0.5),
     ("T1", "--light", "GLiDE-9B", 12, 60, 1.0),
     ("T2", "(default)", "Gemma-4-26B-A4B", 16, 75, 1.5),
@@ -98,7 +111,79 @@ INFERENCE_TIERS = [
     ("T6", "--very-ultra", "GLM-5.3-Flash", 96, 280, 3.0),
     ("T7", "--max", "DeepSeek-V4.1-Flash", 141, 540, 4.0),
 ]
-TIER_INFO = {t[0]: t for t in INFERENCE_TIERS}
+TIERS_FIRST_CONTACT = [(t, flag, model, vram, pct, round(_USD_PER_1K[t] / _KRX_RATE_INITIAL, 4)) for t, flag, model, vram, pct in (
+    ("T0", "--very-light", "Kev-4B", 8, 25),
+    ("T1", "--light", "GLiDE-9B", 12, 40),
+    ("T2", "(default)", "Gemma-4-26B-A4B", 16, 55),
+    ("T3", "--high", "Cerno-27B", 24, 60),
+    ("T4", "--very-high", "Inkling-2-Mini", 32, 95),
+    ("T5", "--ultra", "Qwen4-35B-A3B", 48, 200),
+    ("T6", "--very-ultra", "Ling-3.2-air", 80, 350),
+    ("T7", "--max", "GLM-5.3-Flash", 96, 400),
+    ("T8", "--very-max", "DeepSeek-V4.1-Flash 1214", 141, 1200),
+)]
+
+# Miner holder reward: (min holding ratio = effective balance / gross 24 h production, share of the base reward kept in %,
+# ≈ holding time). The part a miner does not keep is burned. First Contact doubles every holding time.
+_LADDER_BEFORE = [(0, 5, "under 10 days"), (10, 10, "10 days"), (20, 20, "20 days"), (30, 30, "1 month"),
+                  (40, 40, "40 days"), (50, 50, "50 days"), (60, 60, "2 months"), (70, 70, "70 days"),
+                  (80, 80, "80 days"), (90, 85, "3 months"), (100, 90, "100 days"), (110, 95, "110 days"),
+                  (120, 100, "4 months")]
+LADDER_FIRST_CONTACT = [(0, 5, "under 20 days"), (20, 10, "20 days"), (40, 20, "40 days"), (60, 30, "2 months"),
+                        (80, 40, "80 days"), (100, 50, "100 days"), (120, 60, "4 months"), (140, 70, "140 days"),
+                        (160, 80, "160 days"), (180, 85, "6 months"), (200, 90, "200 days"), (220, 95, "220 days"),
+                        (240, 100, "8 months")]
+
+# The tables everything else reads. set_era() changes their content in place, so "from sentinel.core import *" stays valid.
+INFERENCE_TIERS, TIER_INFO, INFERENCE_USD, HOLDER_LADDER = [], {}, {}, []
+_ERA = {"active": None, "seen": False}   # seen: the activation DAA score was really reached, so there is no way back
+
+
+def first_contact_active() -> bool:
+    """True once the tables above hold the First Contact values."""
+    return bool(_ERA["active"])
+
+
+def set_era(daa=None, now=None) -> bool:
+    """Fills the tables with the values valid at this DAA score. Without a DAA score the expected date decides. Once the
+    activation score was seen, a lower one (own node stuck or syncing) changes nothing any more.
+    Call it on every refresh, before the tables are read."""
+    if daa and daa >= FIRST_CONTACT_DAA:
+        _ERA["seen"] = True
+    if _ERA["seen"]:
+        active = True
+    elif daa:
+        active = False
+    else:
+        active = (time.time() if now is None else now) >= FIRST_CONTACT_ETA
+    if active == _ERA["active"]:
+        return active
+    tiers = TIERS_FIRST_CONTACT if active else _TIERS_BEFORE
+    usd = _USD_AFTER if active else _USD_BEFORE
+    INFERENCE_TIERS[:] = tiers
+    HOLDER_LADDER[:] = LADDER_FIRST_CONTACT if active else _LADDER_BEFORE
+    for table, fresh in ((TIER_INFO, {t[0]: t for t in tiers}), (INFERENCE_USD, usd)):
+        table.update(fresh)              # first add, then drop: another window may be reading right now
+        for k in [k for k in table if k not in fresh]:
+            table.pop(k, None)
+    _ERA["active"] = active
+    return active
+
+
+set_era()
+
+
+def decision_tiers() -> tuple:
+    """Tiers whose model only answers typed decisions, no chat."""
+    return ("T0", "T1", "T3") if first_contact_active() else ("T0", "T1")
+
+
+def request_usd(tier: str, context: str, answer_tokens: int = 0) -> float:
+    """USD per request. From First Contact the requested answer tokens cost extra, before it they are included."""
+    usd = INFERENCE_USD[tier][INFERENCE_CONTEXTS.index(context)]
+    if first_contact_active():
+        usd += _USD_PER_1K[tier] * ANSWER_TOKEN_FACTOR * max(answer_tokens, 0) / 1000
+    return usd
 
 # --- LANGUAGE: every visible text goes through T(); translations live in i18n.py (English is the source) ---
 try:
@@ -163,7 +248,7 @@ def tr_info(text: str) -> str:
 _OFF = os.getenv("KERYX_OFFLINE", "") == "1"
 ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF}
 
-APP_VERSION = "0.31.2"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.32.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 
 # Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it)
 HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR

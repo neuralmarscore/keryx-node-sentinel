@@ -296,6 +296,11 @@ def diagnose(f: dict):
     if mv and mv < need:
         add("bad", T("Miner version too old"), T("Since the H18 hard fork you need {what}. Older miners produce invalid work. Update the miner.",
             what=T("the official keryx-miner v0.6.3 or newer") if f.get("official_miner") else "keryx-miner-supr v0.18.0 " + T("or newer")))
+    # last releases without the First Contact tiers; whatever comes after them has to support the upgrade
+    last_old = (0, 6, 4) if f.get("official_miner") else (0, 18, 5)
+    if first_contact_active() and mv and need <= mv <= last_old:
+        add("bad", T("Miner version too old"), T("v{v} does not know the First Contact tiers, so its blocks can be rejected. Install the newest miner release.",
+                                                 v=".".join(map(str, mv))))
     if f.get("recorder_error"):
         add("warn", T("History database problem"), T("The history could not be written:") + " " + str(f["recorder_error"])[:120])
     if not f.get("have_gpu"):

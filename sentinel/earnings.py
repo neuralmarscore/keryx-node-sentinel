@@ -5,11 +5,31 @@ import time
 from sentinel.core import *  # noqa: F401,F403
 from sentinel.ui import *  # noqa: F401,F403
 from sentinel import calc, pools
-from sentinel.ui import HOLDER_LADDER
+from sentinel.hardware import detect_tier
 
 
 def _pool_name(pid):
     return pools.BY_ID[pid]["name"] if pid in pools.BY_ID else T("Other pool (enter yourself)")
+
+
+def _after_first_contact(c, tier, holder, total_now, sp, est) -> None:
+    """Preview while the old values still count: the same rig and wallet with the First Contact tables."""
+    vram = c.get("vram_gib") if tier == c["tier"] else None
+    new = detect_tier(vram, TIERS_FIRST_CONTACT) if vram else None
+    new = new or next((t for t in reversed(TIERS_FIRST_CONTACT) if t[3] <= TIER_INFO[tier][3]), TIERS_FIRST_CONTACT[0])
+    ratio = c.get("holder_ratio") if holder == c["holder_pct"] else None
+    if ratio is None:   # only the bracket is known: count with its lower end
+        ratio = next(need for need, pct, _ in HOLDER_LADDER if pct >= holder)
+    h_new = next(pct for need, pct, _ in reversed(LADDER_FIRST_CONTACT) if ratio >= need)
+    x = est(new[4], h_new)
+    st.markdown(f'<div class="sec">// {esc(T("AFTER FIRST CONTACT"))}</div>', unsafe_allow_html=True)
+    st.markdown(html_table(["", "Tier", "Tier reward", "Holder bracket", "KRX / day", "Value / month"], [
+        [T("Now"), f"{tier} · {TIER_INFO[tier][2]}", f"{TIER_INFO[tier][4]} %", f"{holder} %", num(total_now, 2),
+         f"{sp}{num(total_now * c['fiat_per_krx'] * 30)}"],
+        [T("From First Contact"), f"{new[0]} · {new[2]}", f"{new[4]} %", f"{h_new} %", num(x["total"], 2),
+         f"{sp}{num(x['fiat'] * 30)}"]], highlight=1), unsafe_allow_html=True)
+    st.caption(T("Same hashrate and the same KRX held, so this shows only the new tier rewards and holder brackets. The new model can "
+                 "change your hashrate, and the network hashrate will change too. In a pool the pool's bracket counts."))
 
 
 def render(c: dict) -> None:
@@ -37,7 +57,7 @@ def render(c: dict) -> None:
     holder = r1[2].selectbox(T("Holder bracket"), brackets, key="calc_holder", index=brackets.index(_hp),
                              format_func=lambda p: f"{p} %",
                              help=T("Share of the miner cut you keep, set by how many KRX you hold compared with what you mine per day "
-                                    "(120× = 100 %). In a pool the bracket of the pool's address counts."))
+                                    "({n}× = 100 %). In a pool the bracket of the pool's address counts.", n=HOLDER_LADDER[-1][0]))
     is_pool = r1[3].radio(T("Mining mode"), ["Solo", "Pool"], index=1 if c["mode"] == "Pool" else 0, key="calc_mode",
                           horizontal=True, format_func=T) == "Pool"
     r2 = st.columns(4)
@@ -86,12 +106,16 @@ def render(c: dict) -> None:
     st.markdown(html_table(["Where the KRX go", "KRX / day", "KRX / month", "Value / month"], rows, highlight=len(rows) - 1),
                 unsafe_allow_html=True)
     notes = [T("≈ {b} blocks per day, {p} % of the network.", b=num(e["blocks"], 1), p=num(e["share"] * 100, 4))]
-    if tier_pct > calc.PROBATION_TIER_PCT:
+    t0_pct = TIER_INFO["T0"][4]
+    if tier_pct > t0_pct:
         notes.append(T("A new payout address starts with about 14 h probation at the T0 rate: about {k} KRX less once.",
-                       k=num(calc.probation_loss(e["blocks"], tier_pct, holder, subsidy) * (1 - (fee if is_pool else 0) / 100), 1)))
+                       k=num(calc.probation_loss(e["blocks"], tier_pct, holder, t0_pct, subsidy) * (1 - (fee if is_pool else 0) / 100), 1)))
     if tier_pct > 100:
-        notes.append(T("T5–T7 get their bonus from the tier reserve. If the reserve runs short, the bonus shrinks."))
+        notes.append(T("T5–{t} get their bonus from the tier reserve. If the reserve runs short, the bonus shrinks.", t=tiers[-1]))
     st.caption(" ".join(notes))
+    if not first_contact_active():
+        _after_first_contact(c, tier, holder, e["total"], sp, lambda t_pct, h_pct: calc.estimate(
+            mhs, net_mhs, t_pct, h_pct, subsidy, c["bps"] or calc.BPS_DEFAULT, fee if is_pool else 0.0, escrow, inference, fpk))
 
     lk = c.get("luck")
     if lk and lk.get("received") is not None and lk["expected"] > 0:

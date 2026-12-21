@@ -14,12 +14,13 @@ Your rig at a glance.
 - **Miner statistics:** hashrate, blocks (solo) or shares and reject rate (pool), AI requests.
 - **Charts:** temperature/VRAM/RAM, hashrate and power over the chosen history range.
 - **Earnings estimate:** KRX and money per block and per day.
-- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 120× = full reward), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu.
+- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu.
 
 ## EARNINGS & POOLS
 
 - **Earnings calculator:** what you can expect per day, week and month, in KRX and your currency. It counts your AI tier reward, the holder reward bracket, the 20 % service bond that comes back after about 22 h, the pool fee and AI inference rewards. Your live values are filled in; change any of them to see "what if" ("Fill in my live values again" brings them back).
 - **Where the KRX go:** the whole subsidy of your blocks split into what you keep, the bond, what is burned, research & development and the pool fee.
+- **After First Contact** (only shown before the upgrade): your tier, tier reward and holder bracket now and from the upgrade on, with the same hashrate and the same KRX.
 - **Every tier at your hashrate:** what each tier would pay with the same hashrate.
 - **Expected vs. received:** what the dashboard expected over the last days next to what really came into your wallet, and the luck in % (100 % = as expected).
 - **KRX pools:** the known pools with fee, holder bracket, payout, minimum payout and expected KRX per day. Enter a pool's mining address to see its live holder bracket. "Test pools" measures the ping from your PC. Pick a pool and press "Use this pool", then create the miner start file again.
@@ -43,7 +44,7 @@ All your rigs in one table: online status, hashrate, GPUs, accepted and rejected
 - **Inference service:** answered and paid requests, standing, misses in a row, strikes and pending burns (live from keryx-labs.com).
 - **Good to know:** proof-of-model, reward split, probation for new addresses, strikes.
 - **AI providers online:** how many miners currently serve each tier.
-- **Price draft and cost calculator** (draft from the Keryx Discord, not an official tariff).
+- **Prices and cost calculator:** USD prices per request from keryx-node v1.7.0 (before First Contact: a draft from the Keryx Discord). Answer tokens cost 6 times as much as prompt tokens.
 
 ## GATEWAY
 
@@ -64,7 +65,7 @@ Ask the Keryx AI directly from the Sentinel. Every answer is a paid request on t
 2. Create its wallet with `keryx-agent init`, send some KRX to the address it prints, choose an API key (`KERYX_GATEWAY_API_KEY`) and start `keryx-gateway`.
 3. Start menu → **🧠 AI gateway**: URL `http://127.0.0.1:8788`, your API key, format **OpenAI-compatible**, model **auto**.
 
-Pick a tier (T2–T7) and ask. Under each answer you see the real cost in KRX, the request transaction and the block. Sources from the gateway's web search are listed too. Asking the same question again within 10 minutes returns the saved answer instead of paying twice. Spending limits are set in the gateway (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
+Pick a tier with a chat model (T2 and T4–T8 since First Contact, T2–T7 before) and ask. Under each answer you see the real cost in KRX, the request transaction and the block. Sources from the gateway's web search are listed too. Asking the same question again within 10 minutes returns the saved answer instead of paying twice. Spending limits are set in the gateway (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
 
 ## SETTINGS & INFO
 

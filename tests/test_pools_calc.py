@@ -126,8 +126,8 @@ class Calculator(unittest.TestCase):
         self.assertAlmostEqual(need, 12.5)
 
     def test_probation(self):
-        self.assertEqual(calc.probation_loss(100, 45, 100), 0)
-        self.assertAlmostEqual(calc.probation_loss(24, 75, 100, subsidy=1), 14 * 0.75 * 0.30)
+        self.assertEqual(calc.probation_loss(100, 45, 100, 45), 0)
+        self.assertAlmostEqual(calc.probation_loss(24, 75, 100, 45, subsidy=1), 14 * 0.75 * 0.30)
 
 
 if __name__ == "__main__":
