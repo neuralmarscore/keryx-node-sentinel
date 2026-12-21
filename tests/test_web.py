@@ -3,8 +3,10 @@ Run from the repository root:  python -m unittest discover -s tests -v"""
 import os
 import re
 import socket
+import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -19,7 +21,7 @@ try:
 except ImportError as e:
     raise unittest.SkipTest(f"pip install -r requirements-web.txt httpx2 ({e})")
 
-from sentinel.web import server  # noqa: E402
+from sentinel.web import mining, server  # noqa: E402
 
 BASE = "http://localhost:8510"
 CARD = {"index": 0, "name": "NVIDIA GeForce RTX 5060 Ti", "temp": 58.0, "vram_pct": 80.0, "vram_gib": 16.0, "power": 165.0,
@@ -39,7 +41,7 @@ class Server(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("NODE SENTINEL", r.text)
         self.assertIn("default-src 'self'", r.headers["content-security-policy"])
-        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
+        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "mining.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
             self.assertEqual(self.client.get("/" + f).status_code, 200, f)
 
     def test_config_does_not_give_away_settings(self):
@@ -61,10 +63,11 @@ class Server(unittest.TestCase):
         self.assertEqual(self.client.get("/api/health", headers={"origin": "https://evil.example"}).status_code, 403)
 
     def test_live_stream(self):
-        with mock.patch.object(server, "snapshot", return_value={"mhs": 1.9}) as snap:
+        with mock.patch.object(server, "reading", return_value={"mhs": 1.9}) as snap, \
+             mock.patch.object(server.mining, "details", side_effect=ValueError("broken")), self.assertLogs("sentinel.web"):
             with self.client.websocket_connect("/ws", headers={"host": "localhost:8510", "origin": BASE}) as ws:
-                self.assertEqual(ws.receive_json(), {"mhs": 1.9})
-                self.assertEqual(ws.receive_json(), {"mhs": 1.9})
+                for _ in range(2):      # an error in the slower values does not stop the live values
+                    self.assertEqual(ws.receive_json(), {"mhs": 1.9, "details": None})
             self.assertGreaterEqual(snap.call_count, 2)
             with self.assertRaises(WebSocketDisconnect):
                 with self.client.websocket_connect("/ws", headers={"host": "localhost:8510", "origin": "https://evil.example"}):
@@ -100,6 +103,81 @@ class Snapshot(unittest.TestCase):
         self.assertEqual((s["gpus"], s["temp"], s["watt"], s["mhs"]), ([], None, None, None))
 
 
+WALLET = "keryx:" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 2
+
+
+class Details(unittest.TestCase):
+    """Wallet, earnings, holder reward and history of the MINING & RIG tab."""
+    LOG = {"escrow": 12.0, "sec_per_block": 864.0, "blocks": 3, "hashrate": "–", "ai_requests": 1, "shares_ok": 90, "shares_bad": 10, "ok": True}
+    LIVE = {"mhs": 2.0, "watt": 200.0, "gpus": [{"tier": "T1", "temp": 60}, {"tier": "T3", "temp": 70}]}
+
+    def take(self, state, reward=None, node=True, asked=None):
+        conn = {"connected": True, "daa": 5, "difficulty": 1e9, "bps": 10.0, "balance": 700.0, "fresh": node}
+
+        def holder(address, on):
+            if asked is not None:
+                asked.append((address, on))
+            return reward
+        s = mining.sources
+        with mock.patch.object(mining.core, "load_state", return_value=state), mock.patch.dict(mining.core.ONLINE), \
+             mock.patch.object(mining.history, "_conn", side_effect=sqlite3.OperationalError), \
+             mock.patch.multiple(s, start_feed=mock.DEFAULT, start_node=mock.DEFAULT, fetch_holder_reward=holder,
+                                 fetch_miner_api=lambda u: None, fetch_krx_quote=lambda on: (0.001, "x", 1.0), fetch_fx_rate=lambda c, on: (0.5, True),
+                                 fetch_wallet_balance=lambda a, on: (None, ""), fetch_service_status=lambda a, on: None,
+                                 fetch_pool_stats=lambda u, a: ({"pending": 4.0}, ""), radar_entries=lambda *a: []) as m, \
+             mock.patch.multiple(mining.monitor, get_miner_stats=lambda p: self.LOG, health_checks=lambda *a: [("hot", "GPU very hot: {t} °C.", {"t": "90"})]):
+            m["start_feed"].return_value.snapshot.return_value = m["start_node"].return_value.snapshot.return_value = conn
+            return mining.details(self.LIVE), mining.network()
+
+    def test_solo(self):
+        d, net = self.take({"address": WALLET + ".rig1", "kwh_price": 0.5, "currency": "EUR"})
+        self.assertEqual((d["wallet"]["krx"], d["wallet"]["source"], d["tier"]), (700.0, "own node (wRPC)", "T3"))
+        self.assertAlmostEqual(d["earn"]["blocks_day"], 100)
+        # 100 blocks a day = 405 KRX miner cut, 700 KRX held = 1.7 days: lowest bracket, 5 %
+        self.assertEqual((d["holder"]["pct"], d["holder"]["index"], d["holder"]["source"]), (5, 0, "estimate from hashrate"))
+        self.assertAlmostEqual(d["earn"]["per_block"], 5.4 * 0.75 * 0.85 * 0.05 + 5.4 * 0.2)
+        self.assertAlmostEqual(d["earn"]["cost_day"], 2.4)
+        self.assertAlmostEqual(d["earn"]["net_day"], d["earn"]["krx_day"] * 0.0005 - 2.4)
+        self.assertEqual((net["source"], net["mhs"], net["bpm"]), ("own node (wRPC)", 20000.0, 600.0))
+        self.assertEqual(d["alerts"], [["GPU very hot: {t} °C.", {"t": "90"}]])
+
+    def test_pool_and_explorer_values(self):
+        reward = {"is_miner": True, "pct": 90.0, "ratio": 101.0, "production": 50.0, "counted": 50.0, "probation": False,
+                  "next_pct": 95.0, "next_need": 450.0, "income": None}
+        d, _ = self.take({"address": WALLET, "mode": "Pool", "pool_id": "p", "pool_addrs": {"p": "keryx:pool"}, "pool_fee": 1.0, "pool_api": "http://x"}, reward)
+        self.assertEqual((d["wallet"]["pending"], d["holder"]["index"], d["holder"]["next_ratio"]), (4.0, 10, 110))
+        self.assertAlmostEqual(d["earn"]["share"], 2 / 20000)
+        self.assertAlmostEqual(d["earn"]["per_block"], (5.4 * 0.75 * 0.85 * 0.9 + 5.4 * 0.2) * 0.99)
+
+    def test_privacy_switch_counts(self):
+        asked = []
+        with mock.patch.object(mining.core, "_OFF", False):
+            self.take({"address": WALLET, "online_wallet": False}, asked=asked)
+        self.assertEqual(asked, [(WALLET, False)])
+
+    def test_no_address(self):
+        d, _ = self.take({}, node=False)
+        self.assertEqual((d["currency"], d["holder_address"]), ("USD", False))
+
+    def test_history_is_read_only(self):
+        path = os.path.join(tempfile.mkdtemp(), "keryx_data.db")
+        with mock.patch.object(mining.monitor, "DB_FILE", path):
+            self.assertEqual(mining.history.columns(900)["t"], [])      # no file yet, and none is made
+            self.assertFalse(os.path.exists(path))
+            c, now = sqlite3.connect(path), time.time()
+            c.execute("CREATE TABLE metrics (ts REAL PRIMARY KEY, temp REAL, vram REAL, ram REAL, bpm REAL, mhs REAL, power REAL)")
+            c.executemany("INSERT INTO metrics VALUES (?,?,?,?,?,?,?)", [(now - 2000, 1, 1, 1, 1, 1, 1), (now - 300, 60, 80, 50, 600, 2.0, 0), (now - 20, 62, 80, 50, 600, 2.2, 165)])
+            c.commit()
+            c.close()
+            h = mining.history.columns(900)
+            self.assertEqual((h["mhs"], h["watt"], h["temp"]), ([2.0, 2.2], [None, 165.0], [60.0, 62.0]))
+            conn = mining.history._conn()
+            with self.assertRaises(sqlite3.OperationalError):
+                conn.execute("DELETE FROM metrics")
+            conn.close()
+        self.assertEqual(TestClient(server.create_app(), base_url=BASE).get("/api/history/5").status_code, 404)
+
+
 class PageTexts(unittest.TestCase):
     @staticmethod
     def read(name):
@@ -116,7 +194,10 @@ class PageTexts(unittest.TestCase):
         texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        self.assertGreater(len(texts), 30)
+        tab = re.sub(r"^\s*//.*$", "", read("mining.js"), flags=re.M)
+        texts |= {t for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
+                  and not re.search(r"°C|^\d|\$\{|^W$|MH/s$|^facts|^hint|^val ", t)}
+        self.assertGreater(len(texts), 90)
         self.assertEqual([t for t in sorted(texts) if t not in server.core.TR], [])
 
     def test_every_icon_exists(self):
