@@ -7,9 +7,11 @@ no settings are saved and no history is recorded, so it can run at the same time
     /api/config    version, languages and the saved look settings
     /api/i18n/de   all translations of one language (English text -> translated text)
     /api/live      the live values once
+    /api/history/900   recorded values of the last 900 s (also 3600, 21600, 86400)
     /ws            the live values every second"""
 import asyncio
 import ipaddress
+import logging
 import os
 import socket
 import time
@@ -25,10 +27,12 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # no
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from sentinel import core, hardware, monitor, sources  # noqa: E402
+from sentinel.web import mining  # noqa: E402
 
 PORT = int(os.getenv("KERYX_WEB_PORT", "8510"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TICK = 1.0          # seconds between two live updates
+DETAILS = 5.0       # seconds between two readings of the slower values (wallet, earnings, holder reward)
 WARM = 60           # from this temperature on a card is lit in gold instead of green
 
 HEADERS = [
@@ -111,18 +115,34 @@ def snapshot() -> dict:
             "accepted": (api or {}).get("accepted"), "gpus": gpus}
 
 
+def reading() -> dict:
+    return {**snapshot(), "net": mining.network()}
+
+
 class Live:
-    """One reading per tick, shared by all open windows. Without an open window nothing is read at all."""
+    """One reading per tick, shared by all open windows. Without an open window nothing is read at all.
+    The slower values are read in the background, so a slow internet lookup never holds up the live values."""
 
     def __init__(self):
         self._lock, self._at, self._data = asyncio.Lock(), 0.0, None
+        self._details, self._details_at, self._task = None, 0.0, None
+
+    async def _read_details(self, live):
+        try:
+            self._details = await asyncio.to_thread(mining.details, live)
+        except Exception:
+            logging.getLogger("sentinel.web").exception("Could not read the values of the mining tab")
+            self._details = None        # the page shows "–" instead of old numbers
+        self._details_at = time.monotonic()
 
     async def get(self) -> dict:
         async with self._lock:
             if self._data is None or time.monotonic() - self._at >= TICK * 0.9:
-                self._data = await asyncio.to_thread(snapshot)
+                self._data = await asyncio.to_thread(reading)
                 self._at = time.monotonic()
-            return self._data
+                if (self._task is None or self._task.done()) and (not self._details_at or self._at - self._details_at >= DETAILS):
+                    self._task = asyncio.create_task(self._read_details(self._data))
+            return {**self._data, "details": self._details}
 
 
 def create_app() -> FastAPI:
@@ -150,6 +170,12 @@ def create_app() -> FastAPI:
     @app.get("/api/live")
     async def live_once():
         return await live.get()
+
+    @app.get("/api/history/{seconds}")
+    def recorded(seconds: int):
+        if seconds not in mining.HISTORY:
+            raise HTTPException(404, "unknown range")
+        return mining.history.columns(seconds)
 
     @app.websocket("/ws")
     async def live_stream(ws: WebSocket):
