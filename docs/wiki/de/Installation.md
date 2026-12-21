@@ -32,12 +32,12 @@ Von Hand:
 
 ```
 pip install -r requirements.txt
-streamlit run app.py
+python run_sentinel.py
 ```
 
 ## Aktualisieren
 
-Gibt es eine neue Version, zeigt das Dashboard oben **UPDATE VERFÜGBAR**. Lade das neue ZIP herunter und entpacke es **in denselben Ordner** (alte Dateien überschreiben). Einstellungen und Verlauf bleiben erhalten.
+Gibt es eine neue Version, zeigt das Dashboard oben **UPDATE VERFÜGBAR**. Im fertigen Programm klickst du auf **Jetzt aktualisieren**. Oder von Hand: Lade das neue ZIP herunter und entpacke es **in denselben Ordner** (alte Dateien überschreiben). Einstellungen und Verlauf bleiben erhalten.
 
 ## Was der Sentinel braucht
 

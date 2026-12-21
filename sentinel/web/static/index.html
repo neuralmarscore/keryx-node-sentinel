@@ -26,6 +26,18 @@
   </symbol>
 </svg>
 
+<div id="boot" class="p-boot" aria-hidden="true" hidden>
+  <div class="ph on-boot"><svg class="logo" width="120" height="120"><use href="#logo"/></svg><div class="os">KERYX NODE OS</div><div class="spin"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div class="ph on-lock"><div class="clk"></div><div class="dt"></div><div class="st"><span class="led"></span><span></span></div></div>
+  <div class="ph on-login"><div class="av"><svg class="logo" width="92" height="92"><use href="#logo"/></svg></div><div class="nm">user</div>
+    <div class="fld u"><span class="v"></span><span class="hint" data-t="User name">User name</span><span class="c"></span></div>
+    <div class="fld p"><span class="v"></span><span class="hint" data-t="Password">Password</span><span class="c"></span></div>
+    <div class="go" data-t="Sign in">Sign in</div>
+    <div class="wel"><div class="spin sm"><i></i><i></i><i></i><i></i><i></i></div><span data-t="Welcome">Welcome</span></div></div>
+  <div class="bver">KERYX NODE OS</div><div class="skip" data-t="Click to skip">Click to skip</div>
+</div>
+<script src="boot.js"></script>
+
 <main>
   <header class="panel head"><div class="in">
     <svg class="logo" width="66" height="66" aria-hidden="true"><use href="#logo"/></svg>
@@ -55,6 +67,10 @@
 
   <p class="lost" id="lost" role="status" hidden data-t="Connection lost, trying again …">Connection lost, trying again …</p>
   <div id="notes" role="status"></div>
+  <section class="panel" id="privacy" hidden><div class="in"><h2 data-t="Privacy in short:">Privacy in short:</h2>
+    <p data-t="Keryx Node Sentinel runs on your computer – no account, no telemetry, no private keys. It looks up the KRX price, Keryx network data, your wallet balance (sends your wallet address to keryx-labs.com) and new releases on GitHub. You can switch each of these off in the settings under “Privacy: online lookups”. Details: PRIVACY.md in the program folder."></p>
+    <div class="actions"><button class="btn" type="button" id="privacy-ok" data-t="Got it">Got it</button></div></div></section>
+  <div id="egg"></div>
 
   <div role="tabpanel" id="panel" tabindex="-1">
     <div id="mining">
@@ -158,13 +174,34 @@
           <div class="actions"><button class="btn" id="ask-go" disabled></button><p class="mute" id="ask-price"></p></div><p class="say bad" id="ask-say" role="status"></p></form></div></section>
       <div id="ask-list" aria-live="polite"></div>
     </div>
-    <section class="panel" id="soon" hidden><div class="in soon">
-      <svg class="ic" aria-hidden="true"><use id="soon-ic"/></svg>
-      <h2 id="soon-name"></h2>
-      <p><span data-t="This tab is still being rebuilt.">This tab is still being rebuilt.</span> <span data-t="Until then you find it in the normal Sentinel.">Until then you find it in the normal Sentinel.</span></p>
-      <p class="mute" id="soon-step"></p>
-      <a class="btn classic" target="_blank" rel="noopener" data-t="Open the normal Sentinel">Open the normal Sentinel</a>
-    </div></section>
+    <div id="settings" hidden>
+      <section class="panel"><div class="in"><h2 data-t="Settings">Settings</h2><div class="set">
+        <div class="set-nav" id="set-nav" role="group"></div>
+        <div><form class="form" id="set-form"></form><p class="say" id="set-say" role="status"></p></div></div></div></section>
+      <section class="panel"><div class="in"><h2 data-t="DIAGNOSIS">DIAGNOSIS</h2><div id="diag-list"></div>
+        <form id="diag-form"><label class="field wide-field"><span data-t="Question for the diagnosis AI (optional)">Question for the diagnosis AI (optional)</span><input id="diag-q" maxlength="500" autocomplete="off"></label>
+          <div class="actions"><button class="btn" id="diag-go" disabled></button><p class="mute" id="diag-note"></p></div></form><div id="diag-answer" aria-live="polite"></div></div></section>
+      <div class="two">
+        <section class="panel"><div class="in"><h2 data-t="FORECAST &amp;amp; MILESTONE">FORECAST &amp; MILESTONE</h2><div class="facts" id="p-forecast"></div><div id="goal"></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="NETWORK DETAILS">NETWORK DETAILS</h2><div class="facts" id="p-net"></div></div></section>
+      </div>
+      <section class="panel"><div class="in"><h2 data-t="WALLET HISTORY (REAL, MEASURED)">WALLET HISTORY (REAL, MEASURED)</h2>
+        <p class="mute" id="wallet-empty" data-t="No balance history yet. It builds up while the Sentinel runs and the node or wallet API reports your balance."></p>
+        <div id="wallet-some" hidden><div class="cards four" id="wallet-sum"></div>
+          <div id="wallet-chart"><p class="legend"><span><i style="background:#3dff5f"></i><span data-t="Balance (KRX), last 7 days">Balance (KRX), last 7 days</span></span></p><svg class="chart" id="c-wallet" role="img"></svg></div>
+          <p class="hint" data-t="Measured from the wallet balance, stored locally every time it changes. Rewards may arrive late (bond/escrow release), so short periods can look off. Spending or sending coins lowers the change."></p></div></div></section>
+      <section class="panel"><div class="in"><h2 data-t="TRENDS &amp; PROJECTION (MEASURED)">TRENDS &amp; PROJECTION (MEASURED)</h2><div class="cards four flat" id="trend-cards"></div><div id="trend-note"></div></div></section>
+      <section class="panel" id="node-panel"><div class="in"><h2 data-t="NODE (FROM THE NODE LOG)">NODE (FROM THE NODE LOG)</h2><div class="facts wide" id="p-node"></div>
+        <p class="mute" id="node-none" data-t="Node log not found – set the path via the KERYX_NODE_LOG environment variable."></p></div></section>
+      <section class="panel"><div class="in"><h2 data-t="DATA SOURCES">DATA SOURCES</h2><div class="source-list" id="source-list"></div></div></section>
+      <section class="panel"><div class="in"><h2 data-t="HELP &amp; SUPPORT">HELP &amp; SUPPORT</h2><div class="two plain">
+        <div><div class="md" id="support-text"></div><div class="actions"><a class="btn" id="issue" target="_blank" rel="noopener" data-t="Report a problem on GitHub">Report a problem on GitHub</a></div></div>
+        <div><h3 class="sub first" data-t="Support export">Support export</h3><p class="hint" data-t="Creates a ZIP only on your computer. Nothing is uploaded. Wallet address, IPs, user name and computer name are removed."></p>
+          <label class="check"><span data-t="Include log excerpts (last 300 lines each)">Include log excerpts (last 300 lines each)</span><input type="checkbox" id="export-logs" checked></label>
+          <label class="field"><span data-t="Redact more terms (comma-separated)">Redact more terms (comma-separated)</span><input id="export-terms" maxlength="1000" autocomplete="off"></label>
+          <div class="actions"><button class="btn quiet" type="button" id="export-go" data-t="Create ZIP">Create ZIP</button></div><p class="say bad" id="export-say" role="status"></p><div id="export-out"></div></div>
+      </div></div></section>
+    </div>
   </div>
 </main>
 
@@ -178,8 +215,8 @@
   <h2>START</h2>
   <label class="row"><span>Language / Sprache / Язык / 语言</span><select id="lang"></select></label>
   <label class="row"><span data-t="Animation">Animation</span><input type="checkbox" id="anim"></label>
-  <a class="btn classic" target="_blank" rel="noopener" data-t="Open the normal Sentinel">Open the normal Sentinel</a>
-  <p class="mute"><span id="ver"></span><br><span data-t="Preview of the new dashboard">Preview of the new dashboard</span></p>
+  <button class="btn" type="button" id="open-settings" data-t="Settings">Settings</button>
+  <p class="mute" id="ver"></p>
 </div>
 </body>
 </html>

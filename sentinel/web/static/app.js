@@ -8,17 +8,19 @@ import { createFarm } from "./farm.js";
 import { createGateway } from "./gateway.js";
 import { createGpus } from "./gpus.js";
 import { createKit } from "./kit.js";
+import { createInfo } from "./info.js";
 import { createMining } from "./mining.js";
+import { createSettings } from "./settings.js";
 
 const $ = id => document.getElementById(id), root = document.documentElement;
-const store = {   // the preview keeps its two choices in the browser and leaves the settings file alone
+const store = {   // language and animation of this browser; a phone can use another language than the PC
   get(k) { try { return localStorage.getItem("ks-" + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem("ks-" + k, v); } catch { /* private window */ } },
 };
 
-// tab id, English name (translated like everywhere else), icon, step of the rebuild that brings it
-const TABS = [["mining", "MINING & RIG", "pick", 2], ["earnings", "EARNINGS & POOLS", "coins", 3], ["gpus", "GPUS", "chip", 3], ["farm", "FARM", "cube", 3],
-  ["ai", "AI & INFERENCE", "brain", 4], ["gateway", "GATEWAY", "plug", 4], ["ask", "ASK KERYX AI", "brain", 4], ["settings", "SETTINGS & INFO", "gear", 5]];
+// tab id, English name (translated like everywhere else), icon
+const TABS = [["mining", "MINING & RIG", "pick"], ["earnings", "EARNINGS & POOLS", "coins"], ["gpus", "GPUS", "chip"], ["farm", "FARM", "cube"],
+  ["ai", "AI & INFERENCE", "brain"], ["gateway", "GATEWAY", "plug"], ["ask", "ASK KERYX AI", "brain"], ["settings", "SETTINGS & INFO", "gear"]];
 const HISTORY = 300;     // live values kept for the charts (seconds since the page was opened)
 
 let config, lang = "en", words = {}, live = null, tab = TABS[0][0], connected = false;
@@ -30,7 +32,10 @@ const num = (v, digits = 0) => v.toLocaleString(lang, { minimumFractionDigits: d
 setNumberFormat(v => num(v, 2));
 const kit = createKit({ T, num, language: () => lang, currency: () => live?.details?.currency || "USD" });
 const mining = createMining(kit, past), gateway = createGateway(kit, id => selectTab(id));
-const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway };
+const settings = createSettings(kit, { langs: () => config.langs, language: () => lang, setLang: chooseLang, saved: () => info.refresh() });
+const info = createInfo(kit, { key: settings.key, egg: on => { egg.on = on; egg.draw(); } });
+const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway,
+  settings: { build() { settings.build(); info.build(); }, render: info.render, show: settings.show } };
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -38,6 +43,11 @@ async function getJson(url) {
   return r.json();
 }
 
+async function chooseLang(code) {       // the PC's choice also counts for messages and for new browsers
+  store.set("lang", code);
+  kit.post("/api/settings", { lang: code }).catch(() => { /* the page itself still changes */ });
+  await setLang(code).catch(() => { $("lost").hidden = false; });
+}
 async function setLang(code) {
   words = await getJson(`/api/i18n/${code}`);
   lang = root.lang = $("lang").value = code;
@@ -46,7 +56,7 @@ async function setLang(code) {
   $("start").title = T("Settings");
   kit.reset(); buildTabs(); buildCards();
   for (const p of Object.values(PAGES)) p.build();
-  showTab(); renderLive(); tick();
+  showTab(); renderLive(); egg.draw(); tick();
 }
 
 // --- tabs in the taskbar ---
@@ -61,7 +71,6 @@ function buildTabs() {
 }
 
 function showTab() {
-  const [, name, ic, step] = TABS.find(t => t[0] === tab);
   for (const b of $("tabs").children) {
     const on = b.id === `tab-${tab}`;
     b.setAttribute("aria-selected", on);
@@ -69,10 +78,7 @@ function showTab() {
   }
   $("panel").setAttribute("aria-labelledby", `tab-${tab}`);
   for (const id of Object.keys(PAGES)) $(id).hidden = tab !== id;
-  $("soon").hidden = tab in PAGES;
-  $("soon-name").textContent = T(name);
-  $("soon-step").textContent = T("Step {n} of 5", { n: step });
-  $("soon-ic").setAttribute("href", `icons.svg#${ic}`);
+  PAGES[tab].show?.();
 }
 
 function selectTab(id, focus = false) {
@@ -153,8 +159,8 @@ function renderLive() {
   const n = live.gpus.length;
   $("hero-sub").textContent = !n ? T("No GPU readings yet") : n === 1 ? live.gpus[0].name : `${n} GPUs`;
   count($("hero-mhs"), live.mhs, 2);
-  mining.notes(live.details);
-  if (tab !== "mining") { PAGES[tab]?.render(live); return; }
+  mining.notes(live);
+  if (tab !== "mining") { PAGES[tab].render(live); return; }
   CARDS.forEach(([, , , digits, value, note, state], i) => {
     const c = cardNodes[i], s = state(live);
     count(c.value, value(live), digits);
@@ -167,6 +173,7 @@ function renderLive() {
 }
 
 function receive(data) {
+  if (data.version !== config.version) { location.reload(); return; }        // the Sentinel was updated: load its new page
   if (live?.accepted != null && data.accepted > live.accepted) rig.pulse();     // the coin lights up
   const gap = past.length ? Math.round(data.time - past.at(-1).time) - 1 : 0;
   if (gap > 2) {       // seconds without values stay empty in the charts
@@ -222,6 +229,18 @@ addEventListener("pointermove", e => {
 }, { passive: true });
 wake();
 
+// --- there is nothing to see here ---
+const egg = {
+  on: new URLSearchParams(location.search).has("egg"), at: 0,
+  lines: ["Blocks are found one hash at a time.", "A GPU that holds a whole model in VRAM is a proud GPU.", "Hashrate goes up, electricity bill goes up – the circle of mining.", "The best optimization is a clean dust filter.",
+    "Every answer is a public on-chain transaction from a proven model.", "Patience is a proof-of-work too.", "Today's forecast: 100 % chance of blocks (somewhere).", "Keep calm and keep mining."],
+  draw() {
+    $("egg").replaceChildren(...(egg.on ? [el("section", { className: "panel egg" }, el("div", { className: "in" }, el("h2", {}, "EASTER EGG"), el("p", { className: "big" }, "⛏ K R X ⛏"), el("p", {}, T(egg.lines[egg.at++ % egg.lines.length])),
+      el("p", { className: "mute" }, `Keryx Node Sentinel ${config.version} · ${T("made by RaRan88 (GitHub: {who}) with too much coffee ☕", { who: "neuralmarscore" })}`)))] : []));
+  },
+};
+setInterval(() => { if (egg.on) egg.draw(); }, 10000);
+
 const tick = () => { $("clock").textContent = new Date().toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }); };
 setInterval(tick, 5000);
 
@@ -233,12 +252,16 @@ async function start() {
     setTimeout(start, 3000);
     return;
   }
+  const bootVer = document.querySelector("#boot .bver");       // gone when the boot screen was not shown
+  if (bootVer) bootVer.textContent = `KERYX NODE OS · v${config.version}`;
   $("ver").textContent = `Keryx Node Sentinel ${config.version}`;
-  for (const a of document.querySelectorAll(".classic")) a.href = `http://localhost:${config.classic_port}`;
   $("lang").replaceChildren(...Object.entries(config.langs).map(([k, v]) => el("option", { value: k }, v)));
-  $("lang").addEventListener("change", e => { store.set("lang", e.target.value); setLang(e.target.value).catch(() => { $("lost").hidden = false; }); });
+  $("lang").addEventListener("change", e => chooseLang(e.target.value));
   const anim = store.get("anim");
   setAnim(anim == null ? !config.still && !reduced.matches : anim === "1");
+  $("privacy").hidden = config.privacy_ack;
+  $("privacy-ok").onclick = () => { $("privacy").hidden = true; kit.post("/api/settings", { privacy_ack: true }).catch(() => { $("privacy").hidden = false; }); };
+  $("open-settings").onclick = () => { $("menu").hidePopover(); selectTab("settings"); };
   const wanted = location.hash.slice(1);
   if (TABS.some(t => t[0] === wanted)) tab = wanted;
   const saved = store.get("lang");

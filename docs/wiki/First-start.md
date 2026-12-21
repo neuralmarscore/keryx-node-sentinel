@@ -4,13 +4,13 @@
 
 On the very first start you see a short privacy note. Click **Got it**.
 
-## The start menu
+## The settings
 
-All settings live in the **start menu**: click the button with the K logo at the bottom left. Click it again (or anywhere outside) to close it. Everything you enter is saved automatically.
+All settings live in the **SETTINGS & INFO** tab, the last one in the taskbar. The round logo at the bottom left opens a small menu with the language, the animation switch and a shortcut to the settings. Everything you enter is saved automatically.
 
 ## 1. Language
 
-At the top of the start menu: **English, Deutsch, Русский, 中文**. The first start follows your system language. All texts, alerts and the diagnosis switch over; technical words like hashrate, node and wallet stay as they are.
+In the menu at the bottom left, or in the settings under **General**: **English, Deutsch, Русский, 中文**. The first start follows your system language. All texts, alerts and the diagnosis switch over; technical words like hashrate, node and wallet stay as they are.
 
 ## 2. Wallet address
 
@@ -36,11 +36,11 @@ Start your miner with `--api-bind 127.0.0.1:4067`. The Sentinel then reads the l
 | Setting | What it does | Page |
 |---|---|---|
 | Currency, electricity price | Shows values in USD, EUR or GBP; power cost and net profit per day | – |
-| 🏭 Farm | Watch your other rigs | [Farm](Farm.md) |
-| 🔔 Alerts | Push to your phone (ntfy), e-mail or Discord/Slack on problems | [Alerts](Alerts.md) |
-| 🛡 Farm control | Steer Keryx Mining OS rigs (miner, reboot, overclock, watchdog) | [Farm](Farm.md) |
+| Farm | Watch your other rigs | [Farm](Farm.md) |
+| Alerts | Push to your phone (ntfy), e-mail or Discord/Slack on problems | [Alerts](Alerts.md) |
+| Farm control (FARM tab) | Steer Keryx Mining OS rigs (miner, reboot, overclock, watchdog) | [Farm](Farm.md) |
 | Diagnosis AI | Let a local AI explain problems | [Diagnosis AI](Diagnosis-AI.md) |
-| 🔒 Privacy | Switch off each online lookup | [PRIVACY.md](../../PRIVACY.md) |
-| History (charts) | 15 min, 1 h, 6 h or 24 h in the charts | – |
+| Privacy | Switch off each online lookup | [PRIVACY.md](../../PRIVACY.md) |
+| Open on your phone | Address and QR code for your home network | – |
 
 Next: [The tabs](Tabs.md)

@@ -11,7 +11,7 @@ os.environ.setdefault("KERYX_HOME", HOME)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import sentinel.core as core  # noqa: E402
-from sentinel import calc, minerstart, ui  # noqa: E402
+from sentinel import calc, holder, minerstart  # noqa: E402
 from sentinel.hardware import detect_tier  # noqa: E402
 
 BEFORE, AFTER = core.FIRST_CONTACT_DAA - 1, core.FIRST_CONTACT_DAA
@@ -30,7 +30,7 @@ class FirstContact(unittest.TestCase):
         reset()
 
     def test_switches_exactly_at_the_activation(self):
-        tiers, ladder = core.INFERENCE_TIERS, ui.HOLDER_LADDER
+        tiers, ladder = core.INFERENCE_TIERS, core.HOLDER_LADDER
         self.assertFalse(core.set_era(BEFORE))
         self.assertEqual([t[4] for t in tiers], [45, 60, 75, 85, 95, 250, 280, 540])
         self.assertEqual(ladder[-1][:2], (120, 100))
@@ -57,12 +57,12 @@ class FirstContact(unittest.TestCase):
         self.assertNotIn("T8", core.INFERENCE_USD)
 
     def test_holder_reward_uses_the_new_ladder(self):
-        self.assertEqual(ui.holder_reward(120, 1)["pct"], 100)
+        self.assertEqual(holder.holder_reward(120, 1)["pct"], 100)
         core.set_era(AFTER)
-        r = ui.holder_reward(120, 1)
+        r = holder.holder_reward(120, 1)
         self.assertEqual((r["pct"], r["next"][:2], r["missing"]), (60, (140, 70), 20))
-        self.assertEqual(ui.holder_reward(239.9, 1)["pct"], 95)
-        self.assertEqual(ui.holder_reward(240, 1)["pct"], 100)
+        self.assertEqual(holder.holder_reward(239.9, 1)["pct"], 95)
+        self.assertEqual(holder.holder_reward(240, 1)["pct"], 100)
 
     def test_tier_by_vram(self):
         self.assertEqual(detect_tier(48)[0], "T4")

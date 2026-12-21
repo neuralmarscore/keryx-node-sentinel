@@ -4,13 +4,13 @@
 
 Beim allerersten Start siehst du einen kurzen Datenschutz-Hinweis. Klick auf **Verstanden**.
 
-## Das Startmenü
+## Die Einstellungen
 
-Alle Einstellungen findest du im **Startmenü**: Klick unten links auf den Knopf mit dem K-Logo. Nochmal klicken (oder irgendwo daneben) schließt es. Alles, was du einträgst, wird automatisch gespeichert.
+Alle Einstellungen findest du im Reiter **EINSTELLUNGEN & INFO**, dem letzten in der Taskleiste. Das runde Logo unten links öffnet ein kleines Menü mit der Sprache, dem Schalter für die Animation und dem Weg zu den Einstellungen. Alles, was du einträgst, wird automatisch gespeichert.
 
 ## 1. Sprache
 
-Ganz oben im Startmenü: **English, Deutsch, Русский, 中文**. Beim ersten Start wird die Systemsprache genommen. Alle Texte, Alarme und die Diagnose werden umgestellt; Fachbegriffe wie Hashrate, Node und Wallet bleiben so.
+Im Menü unten links oder in den Einstellungen unter **Allgemein**: **English, Deutsch, Русский, 中文**. Beim ersten Start wird die Systemsprache genommen. Alle Texte, Alarme und die Diagnose werden umgestellt; Fachbegriffe wie Hashrate, Node und Wallet bleiben so.
 
 ## 2. Wallet-Adresse
 
@@ -36,11 +36,11 @@ Starte deinen Miner mit `--api-bind 127.0.0.1:4067`. Dann liest der Sentinel die
 | Einstellung | Was sie macht | Seite |
 |---|---|---|
 | Währung, Strompreis | Werte in USD, EUR oder GBP; Stromkosten und Nettogewinn pro Tag | – |
-| 🏭 Farm | Deine anderen Rigs beobachten | [Farm](Farm.md) |
-| 🔔 Alarme | Push aufs Handy (ntfy), E-Mail oder Discord/Slack bei Problemen | [Alarme](Alerts.md) |
-| 🛡 Farm-Steuerung | Keryx-Mining-OS-Rigs steuern (Miner, Neustart, Übertaktung, Watchdog) | [Farm](Farm.md) |
+| Farm | Deine anderen Rigs beobachten | [Farm](Farm.md) |
+| Alarme | Push aufs Handy (ntfy), E-Mail oder Discord/Slack bei Problemen | [Alarme](Alerts.md) |
+| Farm-Steuerung (Reiter FARM) | Keryx-Mining-OS-Rigs steuern (Miner, Neustart, Übertaktung, Watchdog) | [Farm](Farm.md) |
 | Diagnose-KI | Probleme von einer lokalen KI erklären lassen | [Diagnose-KI](Diagnosis-AI.md) |
-| 🔒 Datenschutz | Jede Online-Abfrage einzeln abschalten | [PRIVACY.md](../../../PRIVACY.md) |
-| Verlauf (Diagramme) | 15 Min., 1 h, 6 h oder 24 h in den Diagrammen | – |
+| Datenschutz | Jede Online-Abfrage einzeln abschalten | [PRIVACY.md](../../../PRIVACY.md) |
+| Auf dem Handy öffnen | Adresse und QR-Code für dein Heimnetz | – |
 
 Weiter: [Die Reiter](Tabs.md)

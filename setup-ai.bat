@@ -36,7 +36,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Done. In the Sentinel sidebar open "Diagnosis AI" and set Model to: %MODEL%
+echo Done. In the Sentinel open SETTINGS and INFO, "AI requests and diagnosis", and set Model to: %MODEL%
 echo Then use "Explain with AI" on the SETTINGS ^& INFO tab.
 echo.
 echo Tip: a model on the mining GPU can lower your hashrate. If that happens, run Ollama on the CPU

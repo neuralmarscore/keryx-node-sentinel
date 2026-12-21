@@ -14,7 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from sentinel import assist, core, gateway, hardware, inference_log, monitor, sources
+from sentinel import assist, core, gateway, hardware, inference_log, monitor, service, sources
 from sentinel.web import mining
 
 COOKIE, HOURS = "ks_ai", 12
@@ -24,24 +24,8 @@ _keys = {}                       # key of a browser -> (API key, gateway it was 
 _probes, _probe_lock = {}, threading.Lock()
 
 
-class _Watch(mining.History):
-    """Follows the miner log to see a request that is on the GPU right now. The normal Sentinel stores the finished ones."""
-
-    def __init__(self):
-        super().__init__()
-        self._ai_pos, self.ai_track, self._one = None, inference_log.InferenceTracker(), threading.Lock()
-
-    def active(self):
-        with self._one:
-            try:
-                self.poll_ai_requests()
-            except (sqlite3.Error, OSError):      # storing is refused on purpose: this connection only reads
-                pass
-            return self.ai_track.active()
-
-
 class _Costs(mining.History):
-    """Time, tier, answer time and cost of the Sentinel's own paid requests. This is the only history the new page writes."""
+    """Time, tier, answer time and cost of the Sentinel's own paid requests. """
 
     def _conn(self):
         c = sqlite3.connect(monitor.DB_FILE, timeout=5)
@@ -49,7 +33,7 @@ class _Costs(mining.History):
         return c
 
 
-watch, costs = _Watch(), _Costs()
+costs = _Costs()
 
 
 class Connection:
@@ -91,13 +75,12 @@ def _job(j: dict) -> dict:
 
 def overview(live: dict) -> dict:
     """Everything of the AI tab that is not already in the live values."""
-    mining.Settings()             # the privacy switches count here too
     card = max((g for g in live.get("gpus") or [] if g.get("vram_gib")), key=lambda g: g["vram_gib"], default=None)
     after = None
     if not core.first_contact_active():
         mine = hardware.detect_tier(card["vram_gib"], core.TIERS_FIRST_CONTACT) if card else None
         after = {"tiers": _tiers(core.TIERS_FIRST_CONTACT), "tier": mine[0] if mine else None}
-    timing, active = inference_log.summarize(mining.history.ai_jobs(86400)), watch.active()
+    timing, active = inference_log.summarize(mining.history.ai_jobs(86400)), service.recorder.ai_track.active() if service.recorder else None
     d = live.get("details") or {}
     earned = ((d.get("holder") or {}).get("income") or {}).get("inference") if not d.get("pool") else None
     providers = sources.fetch_providers(core.ONLINE["keryx"])

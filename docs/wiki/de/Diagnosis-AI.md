@@ -17,7 +17,7 @@ Oder installiere Ollama selbst und lade ein Modell, zum Beispiel `ollama pull qw
 
 ## Einstellungen
 
-Startmenü → **Diagnose-KI**:
+**EINSTELLUNGEN & INFO** → **KI-Anfragen & Diagnose**:
 
 - **Endpunkt:** Standard ist `http://localhost:11434` (lokales Ollama). Jeder OpenAI-kompatible Endpunkt geht.
 - **Modell:** der Name eines Modells, das du geladen hast.

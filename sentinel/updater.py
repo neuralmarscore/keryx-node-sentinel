@@ -11,7 +11,7 @@ How it works:
 
 Settings, history (keryx_data.db) and everything else you put next to the program stay untouched:
 only the program itself (the .exe / binary, _internal/ and the bundled docs) is replaced.
-Running from source (python / streamlit run) is not updated automatically: use git pull or download the source."""
+Running from source (start.bat, start.sh) is not updated automatically: use git pull or download the source."""
 import hashlib
 import os
 import shutil

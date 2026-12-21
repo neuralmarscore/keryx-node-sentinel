@@ -6,7 +6,6 @@ Windows builds a Windows program, Linux a Linux program. GitHub Actions does bot
 import os
 import platform
 import shutil
-import sys
 
 import PyInstaller.__main__
 
@@ -53,11 +52,11 @@ EXTRA = ["--version-file", version_file()] if platform.system() == "Windows" els
 PyInstaller.__main__.run(EXTRA + [
     "--noconfirm", "--onedir", "--name", "KeryxNodeSentinel",
     "--distpath", os.path.join(HERE, "dist"), "--workpath", os.path.join(HERE, "build"), "--specpath", os.path.join(HERE, "build"),
-    "--collect-all", "streamlit",
-    "--copy-metadata", "streamlit", "--copy-metadata", "psutil", "--copy-metadata", "nvidia-ml-py", "--copy-metadata", "websocket-client",
+    "--collect-submodules", "uvicorn", "--collect-submodules", "websockets", "--collect-submodules", "sentinel",
+    "--copy-metadata", "psutil", "--copy-metadata", "nvidia-ml-py", "--copy-metadata", "websocket-client",
     "--hidden-import", "psutil", "--hidden-import", "pynvml", "--hidden-import", "websocket",
     "--hidden-import", "segno", "--hidden-import", "cryptography", "--hidden-import", "sqlite3", "--hidden-import", "getpass", "--hidden-import", "zipfile",
-    "--add-data", data("app.py", "."), "--add-data", data("i18n.py", "."), "--add-data", data("sentinel", "sentinel"), "--add-data", data("assets", "assets"), "--add-data", data(".streamlit", ".streamlit"),
+    "--add-data", data("i18n.py", "."), "--add-data", data("sentinel", "sentinel"), "--add-data", data("assets", "assets"),
     os.path.join(HERE, "run_sentinel.py"),
 ])
 

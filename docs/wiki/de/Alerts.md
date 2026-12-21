@@ -2,7 +2,7 @@
 
 [← Wiki-Start](Home.md) · [🇬🇧 English](../Alerts.md)
 
-Der Sentinel sagt dir Bescheid, wenn etwas schiefläuft – auch ohne offenen Browser. Der Sentinel selbst muss laufen. Nutze einen Weg oder mehrere: Startmenü → **🔔 Alarme: Handy, E-Mail, Discord** → **Testnachricht senden**.
+Der Sentinel sagt dir Bescheid, wenn etwas schiefläuft – auch ohne offenen Browser. Der Sentinel selbst muss laufen. Nutze einen Weg oder mehrere: **EINSTELLUNGEN & INFO** → **Alarme: Handy, E-Mail, Discord** → **Testnachricht senden**.
 
 ## Push aufs Handy (ntfy)
 
@@ -40,4 +40,4 @@ Behandle diese URL wie ein Passwort: Wer sie hat, kann in diesen Kanal schreiben
 
 Ein Problem muss zweimal hintereinander auftreten (ca. eine Minute), bevor es gemeldet wird – so spammen kurze Aussetzer nicht. Solange es anhält, kommt die Nachricht einmal pro Stunde. Ist es behoben, bekommst du eine ✅ „Problem behoben“-Nachricht.
 
-Die Nachrichten kommen in der Sprache, die du im Startmenü gewählt hast.
+Die Nachrichten kommen in der Sprache, die du im Dashboard gewählt hast.

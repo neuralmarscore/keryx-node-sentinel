@@ -2,7 +2,7 @@
 
 [← Wiki home](Home.md) · [🇩🇪 Deutsch](de/Alerts.md)
 
-The Sentinel can tell you when something goes wrong – even when no browser is open. The Sentinel itself must be running. Use one way or several: start menu → **🔔 Alerts: phone, e-mail, Discord** → **Send test message**.
+The Sentinel can tell you when something goes wrong – even when no browser is open. The Sentinel itself must be running. Use one way or several: **SETTINGS & INFO** → **Alerts: phone, e-mail, Discord** → **Send test message**.
 
 ## Push to your phone (ntfy)
 
@@ -40,4 +40,4 @@ Treat this URL like a password: anyone who has it can post in that channel.
 
 A problem must be seen twice in a row (about a minute) before it is reported, so short glitches do not spam you. While it lasts, the message repeats once an hour. When it is fixed you get a ✅ “problem resolved” message.
 
-Messages use the language you picked in the start menu.
+Messages use the language you picked in the dashboard.

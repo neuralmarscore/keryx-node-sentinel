@@ -12,5 +12,5 @@ if ! command -v ollama >/dev/null 2>&1; then
 fi
 ollama pull "$MODEL"
 echo
-echo "Done. In the Sentinel sidebar open 'Diagnosis AI' and set Model to: $MODEL"
+echo "Done. In the Sentinel open SETTINGS and INFO, 'AI requests and diagnosis', and set Model to: $MODEL"
 echo "Tip: a model on the mining GPU can lower your hashrate. Run Ollama on the CPU (CUDA_VISIBLE_DEVICES=-1) or on another PC."

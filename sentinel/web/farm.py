@@ -11,42 +11,17 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from sentinel import control, core, monitor, sources
-from sentinel.web import mining
+from sentinel import control, monitor, service
 
 COOKIE, HOURS = "ks_farm", 12
 _keys = {}                       # key of an unlocked browser -> valid until
 _guess = threading.Lock()        # one password try at a time, so the pause after a wrong one cannot be avoided
-_start, _poller = threading.Lock(), None
-
-
-class _NoRecords:
-    """The normal Sentinel records the farm history; the preview must not write it a second time."""
-
-    def record_farm(self, rows):
-        pass
-
-
-def _local_rig():
-    api = sources.fetch_miner_api(core.load_state().get("miner_api", sources.MINER_API_DEFAULT))
-    if api:
-        return api
-    log, age = monitor.get_miner_stats(sources.miner_log_file), monitor.file_age(sources.miner_log_file)
-    if not log["ok"] or age is None or age > 300:
-        return None
-    return {"per_gpu": [], "total_mhs": sources.parse_mhs(log["hashrate"]), "accepted": None, "invalid": None, "rejected": None,
-            "name": "", "version": core.load_state().get("miner_version", "")}
 
 
 def poller() -> monitor.FarmPoller:
-    """Starts asking the rigs when the tab is opened for the first time."""
-    global _poller
-    s = core.load_state()
-    with _start:
-        if _poller is None:
-            _poller = monitor.FarmPoller(_NoRecords(), _local_rig)
-        _poller.configure(monitor.parse_rigs(s.get("farm_rigs", "")), bool(s.get("farm_local", True)), list(control.rigs()))
-        return _poller
+    if service.farm is None:
+        raise HTTPException(503, "The Sentinel is still starting.")
+    return service.farm
 
 
 # --- password ---
@@ -194,13 +169,14 @@ def router(last) -> APIRouter:
             name = control.pair(p.address, p.code, p.name)
         except control.ControlError as e:
             raise HTTPException(400, str(e))
+        service.configure()
         poller().poll_now()
         return {"name": name}
 
     @r.post("/forget", dependencies=key)
     def forget(p: Rig):
         control.forget(p.rig)
-        poller()
+        service.configure()
         return {"ok": True}
 
     @r.post("/command", dependencies=key)

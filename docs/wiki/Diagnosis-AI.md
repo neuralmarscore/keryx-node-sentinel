@@ -17,7 +17,7 @@ Or install Ollama yourself and pull a model, for example `ollama pull qwen3:8b`.
 
 ## Settings
 
-Start menu → **Diagnosis AI**:
+**SETTINGS & INFO** → **AI requests & diagnosis**:
 
 - **Endpoint:** default `http://localhost:11434` (local Ollama). Any OpenAI-compatible endpoint works.
 - **Model:** the name of a model you have pulled.

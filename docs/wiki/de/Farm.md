@@ -20,7 +20,7 @@ Teste es vom Sentinel-PC aus im Browser: `http://192.168.1.21:4067/mmpos` (mit d
 
 ## 2. Im Sentinel: Rigs eintragen
 
-Startmenü → **🏭 Farm: weitere Rigs** → ein Rig pro Zeile:
+**EINSTELLUNGEN & INFO** → **Farm: weitere Rigs** → ein Rig pro Zeile:
 
 ```
 Rig-2 = 192.168.1.21:4067
@@ -57,7 +57,7 @@ Mit [Alarmen](Alerts.md) (Handy, E-Mail oder Discord) bekommst du auch eine Nach
 
 Rigs mit [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) 0.3.0 oder neuer kannst du von hier aus steuern, nicht nur ansehen.
 
-**Einmalig: Steuer-Passwort.** Startmenü → **🛡 Farm-Steuerung** → Steuer-Passwort festlegen (mindestens 8 Zeichen). Jeder in deinem Heimnetz kann das Dashboard öffnen, steuern kannst nur du. Nach einem Neustart des Sentinel (oder auf einem anderen Gerät) entsperrst du es mit dem Passwort.
+**Einmalig: Steuer-Passwort.** Im Reiter **FARM** unter **Farm-Steuerung** ein Steuer-Passwort festlegen (mindestens 8 Zeichen). Jeder in deinem Heimnetz kann das Dashboard öffnen, steuern kannst nur du. Nach einem Neustart des Sentinel (oder auf einem anderen Gerät) entsperrst du es mit dem Passwort.
 
 **Rig koppeln.** Auf dem Bildschirm des Rigs steht eine Zeile **Control** mit seiner Adresse und einem Kopplungscode wie `K7M2Q-XP9RT` (alle 10 Minuten neu; per SSH: `sudo keryx-control code`). Unter **🛡 Farm-Steuerung** Adresse (z. B. `192.168.1.21`) und Code eintragen, **Koppeln** drücken. Das Rig erscheint dann in der Liste RIGS mit 🔒 und bekommt ein Feld **FARM-STEUERUNG**:
 
@@ -72,7 +72,7 @@ Rigs mit [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) 0.
 
 **So ist es geschützt.** TLS 1.3 direkt von diesem PC zum Rig, kein Server dazwischen; das Zertifikat des Rigs wird beim Koppeln festgehalten. Beim Koppeln beweisen beide Seiten, dass sie den Code kennen und dasselbe Zertifikat sehen – jemand dazwischen fällt auf. Jeder Befehl (auch Statusabfragen) wird mit dem Ed25519-Schlüssel dieses PCs signiert, über den Fingerabdruck des Rigs, einen wachsenden Zähler, den Befehl und seine Werte: veränderte oder wiederholte Befehle werden abgelehnt. Es gibt keine Shell: Das Rig kennt nur diese feste Liste und prüft jeden Wert gegen das, was die Karte erlaubt.
 
-Kopplung entfernen: **Entfernen** im Startmenü oder auf dem Rig `sudo keryx-control unpair <name>`. Alle Übertaktungen auf dem Rig zurücknehmen: `sudo keryx-control reset-oc`. Port 4443 nie im Router freigeben.
+Kopplung entfernen: **Entfernen** im Reiter FARM oder auf dem Rig `sudo keryx-control unpair <name>`. Alle Übertaktungen auf dem Rig zurücknehmen: `sudo keryx-control reset-oc`. Port 4443 nie im Router freigeben.
 
 ## Grenzen
 

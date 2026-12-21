@@ -13,7 +13,7 @@ echo  4. puts a "Keryx Node Sentinel" shortcut on your desktop
 echo.
 echo  Privacy: everything runs on your computer, no account, no telemetry, no private keys.
 echo  The Sentinel looks up the KRX price, Keryx network data, your wallet balance and new
-echo  releases online. Each can be switched off in its start menu. Details: PRIVACY.md
+echo  releases online. Each can be switched off in its settings. Details: PRIVACY.md
 echo.
 
 rem ---- 1. install folder ----
