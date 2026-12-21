@@ -1,0 +1,171 @@
+# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+"""FastAPI server of the new dashboard. It only shows values from the sentinel/*.py modules and changes nothing:
+no settings are saved and no history is recorded, so it can run at the same time as the Streamlit app.
+
+    /              the page (static/index.html)
+    /api/health    is the server up?
+    /api/config    version, languages and the saved look settings
+    /api/i18n/de   all translations of one language (English text -> translated text)
+    /api/live      the live values once
+    /ws            the live values every second"""
+import asyncio
+import ipaddress
+import os
+import socket
+import time
+from urllib.parse import urlsplit
+
+# the shared modules use Streamlit's cache decorators; outside of Streamlit these work, but print a warning each
+from streamlit.logger import set_log_level  # noqa: E402
+
+set_log_level("ERROR")
+
+import psutil  # noqa: E402
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+from sentinel import core, hardware, monitor, sources  # noqa: E402
+
+PORT = int(os.getenv("KERYX_WEB_PORT", "8510"))
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+TICK = 1.0          # seconds between two live updates
+WARM = 60           # from this temperature on a card is lit in gold instead of green
+
+HEADERS = [
+    (b"content-security-policy", b"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                                 b"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"cache-control", b"no-cache"),     # after an update the browser asks for the new files (unchanged ones: 304)
+]
+
+
+# --- who may talk to the server ---
+def host_ok(host: str) -> bool:
+    """Only names that really mean this PC: localhost, an IP address, or the PC's own name in the home network. A website
+    that points its own domain at 127.0.0.1 (DNS rebinding) is refused, otherwise it could read the dashboard."""
+    try:
+        name = (urlsplit("//" + host).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    me = socket.gethostname().lower().split(".")[0]
+    return name == "localhost" or name in {me + end for end in ("", ".local", ".lan", ".home", ".home.arpa", ".fritz.box")}
+
+
+class Guard:
+    """Checks Host and Origin of every request and WebSocket, and adds the security headers."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        head = {k: v.decode("latin-1") for k, v in scope["headers"]}
+        host, origin = head.get(b"host", ""), head.get(b"origin")
+        if not host_ok(host) or (origin is not None and urlsplit(origin).netloc.lower() != host.lower()):
+            if scope["type"] == "websocket":
+                await receive()
+                return await send({"type": "websocket.close", "code": 1008})
+            await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"text/plain")]})
+            return await send({"type": "http.response.body", "body": b"Forbidden"})
+
+        async def send_with_headers(msg):
+            if msg["type"] == "http.response.start":
+                msg["headers"] = [*msg.get("headers", []), *HEADERS]
+            await send(msg)
+        await self.app(scope, receive, send_with_headers)
+
+
+# --- live values ---
+def snapshot() -> dict:
+    """Everything the page shows live. Blocking (sensors, miner API), so it runs in a worker thread."""
+    st = core.load_state()
+    api = sources.fetch_miner_api(st.get("miner_api", sources.MINER_API_DEFAULT))
+    log = None if api else monitor.get_miner_stats(sources.miner_log_file)
+    # a log that has not been written for 5 minutes belongs to a stopped miner: its last hashrate is not live
+    age = monitor.file_age(sources.miner_log_file) if log and log["ok"] else None
+    running = bool(api) or (age is not None and age < 300)
+    total = api["total_mhs"] if api else sources.parse_mhs(log["hashrate"]) if running else 0.0
+    cards = hardware.merge_gpus(hardware.gpu_readings(), api)
+    if len(cards) == 1 and cards[0]["mhs"] is None and running:    # one card: the whole hashrate is its hashrate
+        cards[0]["mhs"] = total
+    gpus = []
+    for g in cards:
+        state, text = hardware.gpu_status(g, total)
+        tier = hardware.detect_tier(g["vram_gib"]) if g.get("vram_gib") else None
+        gpus.append({"index": g["index"], "name": hardware.short_gpu(g["name"]), "mhs": g["mhs"], "temp": g["temp"] or None,
+                     "watt": g["power"] or None, "fan": g["fan"], "tier": tier[0] if tier else None, "state": state, "status": text,
+                     "level": "hot" if state == "bad" else "warm" if (g["temp"] or 0) >= WARM else "cool"})
+    vram = [g["vram_pct"] for g in cards if g.get("vram_pct")]
+    temps, watts = [g["temp"] for g in gpus if g["temp"]], [g["watt"] for g in gpus if g["watt"]]
+    return {"time": time.time(), "rig": socket.gethostname(), "mining": total > 0, "mhs": total if running else None,
+            "source": "api" if api else "log" if running else None,
+            "temp": max(temps) if temps else None, "watt": sum(watts) if watts else None,
+            "vram": sum(vram) / len(vram) if vram else None, "ram": psutil.virtual_memory().percent,
+            "accepted": (api or {}).get("accepted"), "gpus": gpus}
+
+
+class Live:
+    """One reading per tick, shared by all open windows. Without an open window nothing is read at all."""
+
+    def __init__(self):
+        self._lock, self._at, self._data = asyncio.Lock(), 0.0, None
+
+    async def get(self) -> dict:
+        async with self._lock:
+            if self._data is None or time.monotonic() - self._at >= TICK * 0.9:
+                self._data = await asyncio.to_thread(snapshot)
+                self._at = time.monotonic()
+            return self._data
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Keryx Node Sentinel", version=core.APP_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(Guard)
+    live = Live()
+
+    @app.get("/api/health")
+    async def health():
+        return {"ok": True, "version": core.APP_VERSION}
+
+    @app.get("/api/config")
+    def config():
+        st = core.load_state()
+        lang = st.get("lang") or core._default_lang()
+        return {"version": core.APP_VERSION, "langs": core.LANGS, "lang": lang if lang in core.LANGS else "en",
+                "still": bool(st.get("still", False)), "classic_port": int(os.getenv("KERYX_PORT", "8501"))}
+
+    @app.get("/api/i18n/{lang}")
+    def translations(lang: str):
+        if lang not in core.LANGS:
+            raise HTTPException(404, "unknown language")
+        return {} if lang == "en" else {en: row[lang] for en, row in core.TR.items() if row.get(lang)}
+
+    @app.get("/api/live")
+    async def live_once():
+        return await live.get()
+
+    @app.websocket("/ws")
+    async def live_stream(ws: WebSocket):
+        await ws.accept()
+        try:
+            while True:
+                await ws.send_json(await live.get())
+                try:     # waits for the next tick and notices at once when the window is closed
+                    await asyncio.wait_for(ws.receive_text(), TICK)
+                except asyncio.TimeoutError:
+                    pass
+        except WebSocketDisconnect:
+            pass
+
+    app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
+    return app
+
+
+app = create_app()

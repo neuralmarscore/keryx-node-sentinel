@@ -1213,6 +1213,23 @@ _E = [
     ('No balance field found. Response:', 'Kein Guthaben-Feld gefunden. Antwort:', 'Поле баланса не найдено. Ответ:', '未找到余额字段。响应：'),
     ('No known fields found. Response:', 'Keine bekannten Felder gefunden. Antwort:', 'Известные поля не найдены. Ответ:', '未找到已知字段。响应：'),
     ('OK (raw value:', 'OK (Rohwert:', 'OK (исходное значение:', 'OK（原始值：'),
+    # --- new dashboard (sentinel/web) ---
+    ("Preview of the new dashboard", "Vorschau des neuen Dashboards", "Предпросмотр новой панели", "新仪表板预览"),
+    ("This tab is still being rebuilt.", "Dieser Tab wird gerade noch umgebaut.", "Эта вкладка ещё переделывается.", "此标签页仍在重建中。"),
+    ("Until then you find it in the normal Sentinel.", "Bis dahin findest du ihn im normalen Sentinel.", "Пока её можно найти в обычном Sentinel.", "在此之前，请在常规 Sentinel 中查看。"),
+    ("Open the normal Sentinel", "Normalen Sentinel öffnen", "Открыть обычный Sentinel", "打开常规 Sentinel"),
+    ("Step {n} of 5", "Schritt {n} von 5", "Шаг {n} из 5", "第 {n} 步，共 5 步"),
+    ("Hottest GPU", "Heißeste GPU", "Самая горячая GPU", "最热 GPU"),
+    ("from the miner API", "aus der Miner-API", "из API майнера", "来自矿工 API"),
+    ("from the miner log", "aus dem Miner-Log", "из лога майнера", "来自矿工日志"),
+    ("miner not found", "Miner nicht gefunden", "майнер не найден", "未找到矿工"),
+    ("no sensor data", "keine Sensordaten", "нет данных датчиков", "无传感器数据"),
+    ("average of all cards", "Durchschnitt aller Karten", "среднее по всем картам", "所有显卡平均"),
+    ("sum of all cards", "Summe aller Karten", "сумма всех карт", "所有显卡总和"),
+    ("Not mining", "Kein Mining", "Майнинг не идёт", "未在挖矿"),
+    ("Connection lost, trying again …", "Verbindung verloren, neuer Versuch …", "Связь потеряна, повторная попытка …", "连接已断开，正在重试……"),
+    ("No GPU readings yet", "Noch keine GPU-Werte", "Пока нет данных GPU", "暂无 GPU 数据"),
+    ("Animation", "Animation", "Анимация", "动画"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}
