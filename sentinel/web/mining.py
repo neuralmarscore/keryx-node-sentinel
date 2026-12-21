@@ -84,6 +84,7 @@ def network() -> dict:
     cfg = Settings()
     net, nd = _connections(cfg)
     diff = nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"]
+    core.set_era(max(nd["daa"] or 0, net["daa"] or 0) or None)  # First Contact: tiers and holder brackets switch at the DAA score
     return {"daa": (nd["daa"] if nd["fresh"] else net["daa"]) or None, "difficulty": diff or None, "mhs": _net_mhs(diff, net["bps"]) or None,
             "bpm": net["bps"] * 60 or None, "feed": net["connected"], "own_node": cfg.own_node, "node": nd["fresh"],
             "source": "own node (wRPC)" if nd["fresh"] else "live stream keryx-labs.com"}
@@ -122,7 +123,8 @@ def details(live: dict) -> dict:
 
     price, price_src, change = sources.fetch_krx_quote(on["price"])
     fx, _ = sources.fetch_fx_rate(cfg.currency, on["price"])
-    fiat = _last_good("usd", price, core.FALLBACK_KRX_USD) * _last_good("fx_" + cfg.currency, fx, core.FALLBACK_FX[cfg.currency])
+    usd = _last_good("usd", price, core.FALLBACK_KRX_USD)
+    fiat = usd * _last_good("fx_" + cfg.currency, fx, core.FALLBACK_FX[cfg.currency])
 
     balance = sources.fetch_wallet_balance(cfg.address, on["wallet"])[0] if cfg.address else None
     wallet, wallet_src = ((balance, "keryx-labs.com") if balance is not None else (nd["balance"], "own node (wRPC)") if nd["balance"] is not None
@@ -151,6 +153,7 @@ def details(live: dict) -> dict:
     per_block = calc.per_block(core.TIER_INFO[tier or "T2"][4], holder_pct, subsidy, cfg.pool_fee)
     krx_day = blocks_day * per_block
 
+    era = core.first_contact_active()       # from then on the prices are fixed in USD
     watts = history.averages(3600)[1] or live["watt"]
     cost = watts * 24 / 1000 * cfg.kwh if watts and cfg.kwh > 0 else None
     service = sources.fetch_service_status(reward_addr, on["wallet"]) if reward_addr.startswith("keryx:") else None
@@ -173,4 +176,5 @@ def details(live: dict) -> dict:
         "service": service if service and service["is_miner"] else None,
         "tier": tier, "alerts": [[text, kw] for _, text, kw in monitor.health_checks(nd["fresh"], hot, bool(live["gpus"]), cfg.own_node)],
         "updates": news, "ladder": [list(x) for x in ui.HOLDER_LADDER],
-        "tiers": [{"tier": t[0], "model": t[2], "vram": t[3], "reward": t[4], "price": t[5]} for t in core.INFERENCE_TIERS]}
+        "first_contact": era, "tiers": [{"tier": t[0], "model": t[2], "vram": t[3], "reward": t[4],
+                                         "price": core.INFERENCE_USD[t[0]][0] / usd if era and usd else t[5]} for t in core.INFERENCE_TIERS]}

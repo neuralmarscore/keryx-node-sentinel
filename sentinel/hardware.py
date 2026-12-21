@@ -183,10 +183,10 @@ def get_gpu_info():
     return main["name"], main["vram_gib"]
 
 
-def detect_tier(vram_gib: float):
+def detect_tier(vram_gib: float, tiers=None):
     """Highest tier whose VRAM requirement the card meets (5 % tolerance, as cards report slightly less)."""
     best = None
-    for t in INFERENCE_TIERS:
+    for t in tiers or INFERENCE_TIERS:
         if vram_gib >= t[3] * 0.95:
             best = t
     return best

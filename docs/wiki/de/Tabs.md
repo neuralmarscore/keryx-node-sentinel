@@ -14,12 +14,13 @@ Dein Rig auf einen Blick.
 - **Miner-Statistik:** Hashrate, Blöcke (Solo) oder Shares und Ablehnungsrate (Pool), KI-Anfragen.
 - **Diagramme:** Temperatur/VRAM/RAM, Hashrate und Stromverbrauch über den gewählten Zeitraum.
 - **Ertragsschätzung:** KRX und Geld pro Block und pro Tag.
-- **Miner Holder Reward:** deine Klammer (5–100 %), Haltequote (Guthaben ÷ Tagesproduktion, 120× = volle Belohnung), fehlende KRX bis zur nächsten Klammer, die letzten 24 h aufgeteilt in Wallet, Escrow, verbrannt und Inferenz, und die Klammerleiter. Live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst.
+- **Miner Holder Reward:** deine Klammer (5–100 %), Haltequote (Guthaben ÷ Tagesproduktion, 240× = volle Belohnung seit First Contact, vorher 120×), fehlende KRX bis zur nächsten Klammer, die letzten 24 h aufgeteilt in Wallet, Escrow, verbrannt und Inferenz, und die Klammerleiter. Live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst.
 
 ## ERTRAG & POOLS
 
 - **Ertragsrechner:** was du pro Tag, Woche und Monat erwarten kannst, in KRX und deiner Währung. Er rechnet mit deinem KI-Stufen-Bonus, der Holder-Reward-Stufe, der 20-%-Service-Kaution, die nach etwa 22 h zurückkommt, der Pool-Gebühr und KI-Inferenz-Belohnungen. Deine Live-Werte sind eingetragen; ändere jeden Wert, um durchzuspielen, was wäre wenn („Meine Live-Werte wieder eintragen“ holt sie zurück).
 - **Wohin die KRX gehen:** die ganze Subvention deiner Blöcke, aufgeteilt in das, was du behältst, die Kaution, was verbrannt wird, Forschung & Entwicklung und die Pool-Gebühr.
+- **Nach First Contact** (nur vor dem Upgrade sichtbar): dein Tier, die Tier-Belohnung und die Holder-Stufe jetzt und ab dem Upgrade, bei gleicher Hashrate und gleich vielen KRX.
 - **Jede Stufe bei deiner Hashrate:** was jede Stufe bei gleicher Hashrate bringen würde.
 - **KRX-Pools:** die bekannten Pools mit Gebühr, Auszahlung, Mindestauszahlung und erwarteten KRX pro Tag. „Pools testen“ misst den Ping von deinem PC. Wähle einen Pool, drück „Diesen Pool nutzen“ und lege danach die Start-Datei für den Miner neu an.
 
@@ -45,7 +46,7 @@ Alle deine Rigs in einer Tabelle: Status, Hashrate, GPUs, akzeptierte und abgele
 - **Inferenzdienst:** beantwortete und bezahlte Anfragen, Status, Fehlschüsse in Folge, Strikes und anstehende Verbrennungen (live von keryx-labs.com).
 - **Gut zu wissen:** Proof-of-Model, Aufteilung der Belohnung, Probezeit für neue Adressen, Strikes.
 - **KI-Anbieter online:** wie viele Miner gerade welches Tier bedienen.
-- **Preisentwurf und Kostenrechner** (Entwurf aus dem Keryx-Discord, kein offizieller Tarif).
+- **Preise und Kostenrechner:** USD-Preise pro Anfrage aus keryx-node v1.7.0 (vor First Contact: Entwurf aus dem Keryx-Discord). Antwort-Tokens kosten 6-mal so viel wie Prompt-Tokens.
 
 ## GATEWAY
 
@@ -66,7 +67,7 @@ Stell der Keryx-KI direkt aus dem Sentinel Fragen. Jede Antwort ist eine bezahlt
 2. Leg mit `keryx-agent init` die Wallet an, schick etwas KRX an die angezeigte Adresse, wähle einen API-Schlüssel (`KERYX_GATEWAY_API_KEY`) und starte `keryx-gateway`.
 3. Startmenü → **🧠 KI-Gateway**: URL `http://127.0.0.1:8788`, dein API-Schlüssel, Format **OpenAI-kompatibel**, Modell **auto**.
 
-Wähle ein Tier (T2–T7) und frag los. Unter jeder Antwort siehst du die echten Kosten in KRX, die Anfrage-Transaktion und den Block. Quellen aus der Websuche des Gateways werden ebenfalls angezeigt. Stellst du dieselbe Frage innerhalb von 10 Minuten nochmal, kommt die gespeicherte Antwort, ohne doppelt zu bezahlen. Ausgabegrenzen stellst du im Gateway ein (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
+Wähle ein Tier mit Chat-Modell (seit First Contact T2 und T4–T8, vorher T2–T7) und frag los. Unter jeder Antwort siehst du die echten Kosten in KRX, die Anfrage-Transaktion und den Block. Quellen aus der Websuche des Gateways werden ebenfalls angezeigt. Stellst du dieselbe Frage innerhalb von 10 Minuten nochmal, kommt die gespeicherte Antwort, ohne doppelt zu bezahlen. Ausgabegrenzen stellst du im Gateway ein (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
 
 ## EINSTELLUNGEN & INFO
 
