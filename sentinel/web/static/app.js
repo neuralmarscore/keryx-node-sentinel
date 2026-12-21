@@ -1,5 +1,8 @@
 // Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 import { createRig, setNumberFormat } from "./rig3d.js";
+import { drawChart, drawSpark } from "./charts.js";
+import { createMining } from "./mining.js";
+import { el, icon, svg } from "./dom.js";
 
 const $ = id => document.getElementById(id), root = document.documentElement;
 const store = {   // the preview keeps its two choices in the browser and leaves the settings file alone
@@ -13,12 +16,13 @@ const TABS = [["mining", "MINING & RIG", "pick", 2], ["earnings", "EARNINGS & PO
 const HISTORY = 300;     // live values kept for the charts (seconds since the page was opened)
 
 let config, lang = "en", words = {}, live = null, tab = TABS[0][0], connected = false;
-const past = [], rig = createRig($("rig"));
+const past = [], rig = createRig($("rig"));      // past: the scalar values of every live update
 
 // --- language: the English text is the key, the translations come from i18n.py (a few keys contain "&amp;") ---
 const T = (text, vars = {}) => (words[text] || text).replace(/&amp;/g, "&").replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 const num = (v, digits = 0) => v.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 setNumberFormat(v => num(v, 2));
+const mining = createMining({ T, num, past, language: () => lang });
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -32,22 +36,8 @@ async function setLang(code) {
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = T(e.dataset.t);
   $("start").setAttribute("aria-label", T("Settings"));
   $("start").title = T("Settings");
-  buildTabs(); buildCards(); showTab(); renderLive(); tick();
+  buildTabs(); buildCards(); mining.build(); showTab(); renderLive(); tick();
 }
-
-// small helpers: el("p", {className: "mute"}, "text", child) – text is always inserted as text, never as HTML
-function el(tag, props = {}, ...children) {
-  const e = Object.assign(document.createElement(tag), props);
-  e.append(...children);
-  return e;
-}
-function svg(tag, attrs = {}, ...children) {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  e.append(...children);
-  return e;
-}
-const icon = name => svg("svg", { class: "ic", "aria-hidden": "true" }, svg("use", { href: `icons.svg#${name}` }));
 
 // --- tabs in the taskbar ---
 function buildTabs() {
@@ -137,71 +127,6 @@ function buildCards() {
   $("cards").replaceChildren(...cardNodes.map(c => c.box));
 }
 
-// --- charts: the last minutes, drawn from the values this page has received ---
-function range(values, room) {
-  const ok = values.filter(v => v != null);
-  if (!ok.length) return null;
-  const lo = Math.min(...ok), hi = Math.max(...ok), pad = Math.max((hi - lo) * .25, hi * room, .01);
-  return [Math.max(0, lo - pad), hi + pad];
-}
-const span = values => Math.max(60, values.length);     // starts with one minute and grows up to HISTORY
-function linePath(values, [lo, hi], x, y, w, h) {       // gaps (null) interrupt the line
-  const n = span(values);
-  let d = "", pen = false;
-  values.forEach((v, i) => {
-    if (v == null) { pen = false; return; }
-    d += `${pen ? "L" : "M"}${(x + w * (n - values.length + i) / (n - 1)).toFixed(2)} ${(y + h - h * (v - lo) / (hi - lo)).toFixed(2)}`;
-    pen = true;
-  });
-  return d;
-}
-function areaOf(line, bottom) {                         // the area below every unbroken piece of the line
-  return line.split("M").slice(1).map(p => {
-    const pts = p.split("L"), x0 = pts[0].split(" ")[0], x1 = pts.at(-1).split(" ")[0];
-    return `M${p}L${x1} ${bottom}L${x0} ${bottom}Z`;
-  }).join("");
-}
-function fade(id, color, strength) {
-  return svg("defs", {}, svg("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 },
-    svg("stop", { offset: 0, "stop-color": color, "stop-opacity": strength }), svg("stop", { offset: 1, "stop-color": color, "stop-opacity": 0 })));
-}
-
-function drawSpark(node, values, id, color) {
-  const r = range(values, .05), line = r ? linePath(values, r, 0, 4, 100, 32) : "";
-  node.replaceChildren(fade(id, color, .3), svg("path", { d: areaOf(line, 38), fill: `url(#${id})` }), svg("path", { d: line, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-opacity": .8 }));
-}
-
-function drawChart(node, values, color, digits, name) {
-  const W = node.clientWidth, H = node.clientHeight, r = range(values, .06), L = 52, B = 24, w = W - L - 14, h = H - B - 10;
-  if (!W) return;
-  node.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const parts = [fade(`f-${node.id}`, color, .34)];
-  for (let i = 0; i <= 4; i++) {
-    const y = 10 + h * i / 4;
-    parts.push(svg("line", { class: "grid", x1: L, x2: W - 14, y1: y, y2: y }));
-    if (r) parts.push(svg("text", { x: L - 10, y: y + 5, "text-anchor": "end" }, num(r[1] - (r[1] - r[0]) * i / 4, digits)));
-  }
-  const now = Date.now();
-  for (let m = 0; m <= 5; m++) {
-    const x = L + w * m / 5;
-    parts.push(svg("line", { class: "grid", x1: x, x2: x, y1: 10, y2: 10 + h }));
-    parts.push(svg("text", { x, y: H - 3, "text-anchor": m === 5 ? "end" : "middle" }, new Date(now - (5 - m) * span(values) * 200).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" })));
-  }
-  const last = values.at(-1);
-  if (r) {
-    const line = linePath(values, r, L, 10, w, h);
-    parts.push(svg("path", { d: areaOf(line, 10 + h), fill: `url(#f-${node.id})` }),
-      svg("path", { d: line, fill: "none", stroke: color, "stroke-width": 7, "stroke-opacity": .16, "stroke-linejoin": "round" }),
-      svg("path", { d: line, fill: "none", stroke: color, "stroke-width": 2.2, "stroke-linejoin": "round" }));
-    if (last != null) {
-      const y = 10 + h - h * (last - r[0]) / (r[1] - r[0]);
-      parts.push(svg("circle", { cx: L + w, cy: y, r: 9, fill: color, "fill-opacity": .22 }), svg("circle", { cx: L + w, cy: y, r: 4, fill: "#fff" }));
-    }
-  }
-  node.setAttribute("aria-label", `${T(name)}: ${last == null ? "–" : num(last, digits)}`);
-  node.replaceChildren(...parts);
-}
-
 // --- live values ---
 function renderLive() {
   const ok = connected && live?.mining && live.gpus.every(g => g.state === "ok");
@@ -213,6 +138,7 @@ function renderLive() {
   const n = live.gpus.length;
   $("hero-sub").textContent = !n ? T("No GPU readings yet") : n === 1 ? live.gpus[0].name : `${n} GPUs`;
   count($("hero-mhs"), live.mhs, 2);
+  mining.notes(live.details);
   if (tab !== "mining") return;
   CARDS.forEach(([, , , digits, value, note, state], i) => {
     const c = cardNodes[i], s = state(live);
@@ -221,8 +147,7 @@ function renderLive() {
     c.box.className = `card ${s}`;
     drawSpark(c.spark, past.map(value), `s${i}`, s === "bad" ? "#ff5f6d" : s === "warn" ? "#ffc247" : "#3dff5f");
   });
-  drawChart($("c-mhs"), past.map(v => v.mhs), "#3dff5f", 2, "HASHRATE (MH/S)");
-  drawChart($("c-watt"), past.map(v => v.watt), "#38b6ff", 0, "POWER DRAW (W)");
+  mining.render(live);
   rig.set(live.gpus);
 }
 
@@ -230,9 +155,9 @@ function receive(data) {
   if (live?.accepted != null && data.accepted > live.accepted) rig.pulse();     // the coin lights up
   const gap = past.length ? Math.round(data.time - past.at(-1).time) - 1 : 0;
   if (gap > 2) {       // seconds without values stay empty in the charts
-    for (let i = 0; i < Math.min(gap, HISTORY); i++) past.push({ time: past.at(-1).time + 1, gpus: [] });
+    for (let i = 0; i < Math.min(gap, HISTORY); i++) past.push({ time: past.at(-1).time + 1 });
   }
-  if (!past.length || data.time - past.at(-1).time > .5) past.push(data);
+  if (!past.length || data.time - past.at(-1).time > .5) past.push({ time: data.time, mhs: data.mhs, watt: data.watt, temp: data.temp, vram: data.vram, ram: data.ram, bpm: data.net.bpm });
   past.splice(0, past.length - HISTORY);
   live = data;
   renderLive();

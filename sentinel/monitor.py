@@ -155,22 +155,27 @@ def file_age(path):
         return None
 
 
-def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: bool = True):
-    """List of (key, warning text). A process counts as stopped if it is not running AND its log is old."""
+def health_checks(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: bool = True):
+    """List of (key, English text, values for the text). A process counts as stopped if it is not running AND its log is old."""
     names = running_process_names()
     alerts = []
     miner_proc = any("keryx-miner" in n or n.startswith("keryx_miner") for n in names)
     age = file_age(miner_log_file)
     if not miner_proc and (age is None or age > 300):
-        alerts.append(("miner", T("Miner is not running (no process, log unchanged for {m} min.).", m=f"{age / 60:.0f}") if age
-                       else T("Miner is not running (no process, no log found).")))
+        alerts.append(("miner", "Miner is not running (no process, log unchanged for {m} min.).", {"m": f"{age / 60:.0f}"}) if age
+                      else ("miner", "Miner is not running (no process, no log found).", {}))
     node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
     age = file_age(node_log_file)
     if own_node and not nd_fresh and not node_proc and (age is None or age > 300):
-        alerts.append(("node", T("Node is not running (no wRPC response, no process, log is old).")))
+        alerts.append(("node", "Node is not running (no wRPC response, no process, log is old).", {}))
     if have_gpu and gpu_temp >= 85:
-        alerts.append(("hot", T("GPU very hot: {t} °C.", t=f"{gpu_temp:.0f}")))
+        alerts.append(("hot", "GPU very hot: {t} °C.", {"t": f"{gpu_temp:.0f}"}))
     return alerts
+
+
+def health_items(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: bool = True):
+    """List of (key, warning text in the chosen language)."""
+    return [(k, T(text, **kw)) for k, text, kw in health_checks(nd_fresh, gpu_temp, have_gpu, own_node)]
 
 
 def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: bool = True):

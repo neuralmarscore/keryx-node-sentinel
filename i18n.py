@@ -1304,6 +1304,14 @@ _E = [
      "v{v} не знает уровней First Contact, поэтому его блоки могут быть отклонены. Установите последнюю версию майнера.",
      "v{v} 不支持 First Contact 的等级，其区块可能被拒绝。请安装最新的矿工程序版本。"),
     ("Answer tokens", "Antwort-Tokens", "Токены ответа", "回答 token"),
+    ("Nothing recorded yet. The normal Sentinel records the history while it runs.", "Noch nichts aufgezeichnet. Der normale Sentinel zeichnet den Verlauf auf, solange er läuft.", "Пока ничего не записано. Историю записывает обычный Sentinel, пока он запущен.", "尚无记录。常规 Sentinel 运行时会记录历史数据。"),
+    ("Network hashrate", "Netzwerk-Hashrate", "Хешрейт сети", "全网算力"),
+    ("not live", "nicht live", "не в реальном времени", "非实时"),
+    ("Price", "Preis", "Цена", "价格"),
+    ("Share of the network", "Anteil am Netzwerk", "Доля в сети", "全网占比"),
+    ("Blocks per day", "Blöcke pro Tag", "Блоков в день", "每日区块"),
+    ("KRX that reach you per block: tier reward, holder reward and service bond are counted in.", "KRX, die pro Block bei dir ankommen: Stufen-Belohnung, Halter-Belohnung und Service-Kaution sind eingerechnet.", "KRX, которые вы получаете за блок: учтены награда уровня, награда держателя и залог.", "每个区块您实际获得的 KRX：已计入等级奖励、持有者奖励和服务保证金。"),
+    ("BURNED", "VERBRANNT", "СОЖЖЕНО", "已销毁"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

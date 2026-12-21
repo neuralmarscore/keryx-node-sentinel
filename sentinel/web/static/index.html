@@ -54,6 +54,7 @@
   </div></header>
 
   <p class="lost" id="lost" role="status" hidden data-t="Connection lost, trying again …">Connection lost, trying again …</p>
+  <div id="notes" role="status"></div>
 
   <div role="tabpanel" id="panel" tabindex="-1">
     <div id="mining">
@@ -69,10 +70,18 @@
         <h2 data-t="HARDWARE &amp;amp; MINING">HARDWARE &amp; MINING</h2>
         <div class="cards" id="cards"></div>
       </div></section>
-      <div class="two">
-        <section class="panel"><div class="in"><h2 data-t="HASHRATE (MH/S)">HASHRATE (MH/S)</h2><svg class="chart" id="c-mhs" role="img"></svg></div></section>
-        <section class="panel"><div class="in"><h2 data-t="POWER DRAW (W)">POWER DRAW (W)</h2><svg class="chart" id="c-watt" role="img"></svg></div></section>
+      <div class="three">
+        <section class="panel"><div class="in"><h2 data-t="NETWORK &amp;amp; WALLET">NETWORK &amp; WALLET</h2><div class="facts" id="p-wallet"></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="EARNINGS ESTIMATE">EARNINGS ESTIMATE</h2><div class="facts" id="p-earn"></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="MINER STATISTICS">MINER STATISTICS</h2><div class="facts" id="p-miner"></div></div></section>
       </div>
+      <div class="ranges"><h2 data-t="History (charts)">History (charts)</h2><div class="seg" id="ranges" role="group"></div><p class="mute" id="range-note"></p></div>
+      <div class="two" id="charts"></div>
+      <div class="two">
+        <section class="panel"><div class="in"><h2 id="holder-title"></h2><div id="holder"></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="AI &amp;amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)">AI &amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)</h2><div class="scroll"><table class="tbl" id="tiers"></table></div></div></section>
+      </div>
+      <section class="panel" id="service" hidden><div class="in"><h2 id="service-title"></h2><div class="facts wide" id="p-service"></div></div></section>
     </div>
     <section class="panel" id="soon" hidden><div class="in soon">
       <svg class="ic" aria-hidden="true"><use id="soon-ic"/></svg>
