@@ -7,7 +7,7 @@
 **The local dashboard for Keryx miners, solo and pool.**<br>
 Graphics cards, node, wallet, AI and earnings in one place, live every second.
 
-**[⬇ Download](../../releases/latest)** · **[Installation](#installation)** · **[User guide](docs/wiki/Home.md)** · **[Anleitung (Deutsch)](docs/wiki/de/Home.md)** · **[Earnings calculator](https://neuralmarscore.github.io/keryx-node-sentinel/calculator/)**
+**[⬇ Download](https://github.com/neuralmarscore/keryx-node-sentinel/releases/latest)** · **[Installation](#installation)** · **[User guide](docs/wiki/Home.md)** · **[Anleitung (Deutsch)](docs/wiki/de/Home.md)** · **[Earnings calculator](https://neuralmarscore.github.io/keryx-node-sentinel/calculator/)**
 
 <a href="docs/screenshot.png"><img src="docs/screenshot.png" alt="The dashboard: six graphics cards in 3D, hashrate, temperature, power and earnings" width="100%"></a>
 
