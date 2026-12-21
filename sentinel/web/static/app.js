@@ -1,8 +1,12 @@
 // Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 import { createRig, setNumberFormat } from "./rig3d.js";
 import { drawChart, drawSpark } from "./charts.js";
-import { createMining } from "./mining.js";
 import { el, icon, svg } from "./dom.js";
+import { createEarnings } from "./earnings.js";
+import { createFarm } from "./farm.js";
+import { createGpus } from "./gpus.js";
+import { createKit } from "./kit.js";
+import { createMining } from "./mining.js";
 
 const $ = id => document.getElementById(id), root = document.documentElement;
 const store = {   // the preview keeps its two choices in the browser and leaves the settings file alone
@@ -22,7 +26,9 @@ const past = [], rig = createRig($("rig"));      // past: the scalar values of e
 const T = (text, vars = {}) => (words[text] || text).replace(/&amp;/g, "&").replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 const num = (v, digits = 0) => v.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 setNumberFormat(v => num(v, 2));
-const mining = createMining({ T, num, past, language: () => lang });
+const kit = createKit({ T, num, language: () => lang, currency: () => live?.details?.currency || "USD" });
+const mining = createMining(kit, past);
+const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit) };
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -36,7 +42,9 @@ async function setLang(code) {
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = T(e.dataset.t);
   $("start").setAttribute("aria-label", T("Settings"));
   $("start").title = T("Settings");
-  buildTabs(); buildCards(); mining.build(); showTab(); renderLive(); tick();
+  kit.reset(); buildTabs(); buildCards();
+  for (const p of Object.values(PAGES)) p.build();
+  showTab(); renderLive(); tick();
 }
 
 // --- tabs in the taskbar ---
@@ -58,8 +66,8 @@ function showTab() {
     b.tabIndex = on ? 0 : -1;
   }
   $("panel").setAttribute("aria-labelledby", `tab-${tab}`);
-  $("mining").hidden = tab !== "mining";
-  $("soon").hidden = tab === "mining";
+  for (const id of Object.keys(PAGES)) $(id).hidden = tab !== id;
+  $("soon").hidden = tab in PAGES;
   $("soon-name").textContent = T(name);
   $("soon-step").textContent = T("Step {n} of 5", { n: step });
   $("soon-ic").setAttribute("href", `icons.svg#${ic}`);
@@ -139,7 +147,7 @@ function renderLive() {
   $("hero-sub").textContent = !n ? T("No GPU readings yet") : n === 1 ? live.gpus[0].name : `${n} GPUs`;
   count($("hero-mhs"), live.mhs, 2);
   mining.notes(live.details);
-  if (tab !== "mining") return;
+  if (tab !== "mining") { PAGES[tab]?.render(live); return; }
   CARDS.forEach(([, , , digits, value, note, state], i) => {
     const c = cardNodes[i], s = state(live);
     count(c.value, value(live), digits);
@@ -157,7 +165,8 @@ function receive(data) {
   if (gap > 2) {       // seconds without values stay empty in the charts
     for (let i = 0; i < Math.min(gap, HISTORY); i++) past.push({ time: past.at(-1).time + 1 });
   }
-  if (!past.length || data.time - past.at(-1).time > .5) past.push({ time: data.time, mhs: data.mhs, watt: data.watt, temp: data.temp, vram: data.vram, ram: data.ram, bpm: data.net.bpm });
+  if (!past.length || data.time - past.at(-1).time > .5) past.push({ time: data.time, mhs: data.mhs, watt: data.watt, temp: data.temp, vram: data.vram, ram: data.ram, bpm: data.net.bpm,
+    gpus: Object.fromEntries(data.gpus.map(g => [g.index, { mhs: g.mhs, temp: g.temp }])) });
   past.splice(0, past.length - HISTORY);
   live = data;
   renderLive();

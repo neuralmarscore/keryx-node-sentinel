@@ -75,13 +75,46 @@
         <section class="panel"><div class="in"><h2 data-t="EARNINGS ESTIMATE">EARNINGS ESTIMATE</h2><div class="facts" id="p-earn"></div></div></section>
         <section class="panel"><div class="in"><h2 data-t="MINER STATISTICS">MINER STATISTICS</h2><div class="facts" id="p-miner"></div></div></section>
       </div>
-      <div class="ranges"><h2 data-t="History (charts)">History (charts)</h2><div class="seg" id="ranges" role="group"></div><p class="mute" id="range-note"></p></div>
+      <div class="ranges"><h2 data-t="History (charts)">History (charts)</h2><div class="range" id="ranges"></div></div>
       <div class="two" id="charts"></div>
       <div class="two">
         <section class="panel"><div class="in"><h2 id="holder-title"></h2><div id="holder"></div></div></section>
-        <section class="panel"><div class="in"><h2 data-t="AI &amp;amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)">AI &amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)</h2><div class="scroll"><table class="tbl" id="tiers"></table></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="AI &amp;amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)">AI &amp; INFERENCE PRICES (SOURCE: KERYX-LABS.COM)</h2><div class="scroll" id="tiers"></div></div></section>
       </div>
       <section class="panel" id="service" hidden><div class="in"><h2 id="service-title"></h2><div class="facts wide" id="p-service"></div></div></section>
+    </div>
+    <div id="earnings" hidden>
+      <div class="two calc">
+        <section class="panel"><div class="in"><h2 data-t="EARNINGS CALCULATOR">EARNINGS CALCULATOR</h2>
+          <p class="hint" data-t="Counts what simple calculators leave out: your AI tier reward, the holder reward bracket, the service bond (escrow) that comes back after about 22 h, and the pool fee. Change any value to see what if."></p>
+          <form class="form" id="calc"></form></div></section>
+        <section class="panel"><div class="in"><h2 data-t="EARNINGS ESTIMATE">EARNINGS ESTIMATE</h2><div id="calc-out"></div></div></section>
+      </div>
+      <section class="panel" id="fc" hidden><div class="in"><h2 data-t="AFTER FIRST CONTACT">AFTER FIRST CONTACT</h2><div id="fc-out"></div></div></section>
+      <div class="two">
+        <section class="panel"><div class="in"><h2 data-t="Where the KRX go">Where the KRX go</h2><div id="calc-split"></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="EVERY TIER AT YOUR HASHRATE">EVERY TIER AT YOUR HASHRATE</h2><div class="scroll" id="calc-tiers"></div>
+          <p class="hint" data-t="Same hashrate for every tier, so this only shows the effect of the tier reward. Bigger models can change the hashrate."></p></div></section>
+      </div>
+      <section class="panel" id="luck" hidden><div class="in"><h2 data-t="EXPECTED VS. RECEIVED">EXPECTED VS. RECEIVED</h2><div id="luck-out"></div>
+        <p class="hint" data-t="The service bond comes back about 22 h later, so the first day always looks low. Transfers into the wallet count as received."></p></div></section>
+      <section class="panel"><div class="in"><h2 data-t="KRX POOLS">KRX POOLS</h2>
+        <div class="actions"><button class="btn" type="button" id="ping" data-t="Test pools">Test pools</button><p class="mute" id="ping-note" role="status"></p></div>
+        <div class="scroll" id="pools"></div><div id="pool-one"></div></div></section>
+    </div>
+    <div id="gpus" hidden>
+      <div class="cards four" id="gpu-sum"></div>
+      <div class="tiles" id="gpu-tiles"></div>
+      <div class="ranges"><h2 data-t="History (charts)">History (charts)</h2><div class="range" id="gpu-ranges"></div></div>
+      <div class="two" id="gpu-charts"></div>
+    </div>
+    <div id="farm" hidden>
+      <div class="cards four" id="farm-sum"></div>
+      <section class="panel"><div class="in"><h2 data-t="RIGS">RIGS</h2><div class="scroll" id="farm-rigs"></div><p class="hint" id="farm-hint"></p></div></section>
+      <section class="panel"><div class="in"><h2 data-t="FARM CONTROL">FARM CONTROL</h2><p class="say" id="farm-say" role="status"></p>
+        <div id="farm-pick"></div><div id="farm-live"></div><div id="farm-control"></div></div></section>
+      <div class="ranges"><h2 data-t="History (charts)">History (charts)</h2><div class="range" id="farm-ranges"></div></div>
+      <section class="panel"><div class="in"><h2 data-t="FARM HASHRATE (MH/S)">FARM HASHRATE (MH/S)</h2><svg class="chart" id="c-farm" role="img"></svg></div></section>
     </div>
     <section class="panel" id="soon" hidden><div class="in soon">
       <svg class="ic" aria-hidden="true"><use id="soon-ic"/></svg>
