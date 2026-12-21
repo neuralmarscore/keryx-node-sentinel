@@ -1,0 +1,94 @@
+/* Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+   Gold look of the new dashboard. The fonts are part of the program (fonts/, SIL Open Font License): nothing is loaded
+   from the internet. They only contain Latin letters; Russian and Chinese use the fonts of the system. */
+@font-face{font-family:Orbitron;font-weight:700;src:url(fonts/orbitron-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Orbitron;font-weight:800;src:url(fonts/orbitron-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:500;src:url(fonts/rajdhani-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:600;src:url(fonts/rajdhani-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:700;src:url(fonts/rajdhani-latin-700-normal.woff2) format("woff2")}
+
+:root{
+  color-scheme:dark;
+  --bg:#090604; --ink:#f8f1e6; --mute:#c4ae8f; --gold:#ffc043; --orange:#ff7a2f;
+  --ok:#4fe08b; --warn:#ffc043; --bad:#ff5a3c;
+  --line:rgba(255,200,120,.18); --line-soft:rgba(255,200,120,.1);
+  --glass:linear-gradient(160deg,rgba(52,36,14,.55),rgba(16,10,5,.6));
+  --shine:linear-gradient(100deg,#fff6d6,var(--gold) 55%,var(--orange));
+  --head:Orbitron,"Segoe UI",system-ui,sans-serif; --text:Rajdhani,"Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);font:500 17px/1.5 var(--text);
+  background:radial-gradient(1000px 600px at 85% -10%,rgba(255,122,47,.12),transparent 60%),
+             radial-gradient(800px 500px at 0 10%,rgba(255,192,67,.08),transparent 60%),var(--bg);background-attachment:fixed}
+h1,h2,p{margin:0}
+a{color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+.top{position:sticky;top:0;z-index:5;background:rgba(9,6,4,.72);backdrop-filter:blur(12px);border-bottom:1px solid var(--line-soft)}
+.topin,main,footer{max-width:1300px;margin:0 auto;padding-inline:20px}
+.topin{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;padding-block:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+h1{font:800 26px/1.1 var(--head);background:var(--shine);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{display:block;font:700 12px/1.4 var(--text);letter-spacing:2.6px;text-transform:uppercase;color:var(--mute)}
+.tools{display:flex;align-items:center;gap:16px}
+.check{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:600;color:var(--mute);cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+select{font:600 16px var(--text);color:var(--ink);background:#1a1209;border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:40px}
+
+/* logo (the same as on the calculator page) */
+.logo{flex:none;filter:drop-shadow(0 0 10px rgba(255,170,60,.45))}
+.lring{transform-origin:32px 32px;animation:spin 18s linear infinite}
+.lb{transform-box:fill-box;transform-origin:bottom;animation:grow 3.2s ease-in-out infinite}
+.b2{animation-delay:.25s}.b3{animation-delay:.5s}
+.lspark{stroke-dasharray:40;stroke-dashoffset:40;animation:draw 3.2s ease-in-out infinite}
+.ldot,.live:before{animation:blink 1.6s infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes grow{0%,100%{transform:scaleY(1)}45%{transform:scaleY(.72)}}
+@keyframes draw{0%{stroke-dashoffset:40}35%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:-40}}
+@keyframes blink{50%{opacity:.3}}
+.still *,.still *:before{animation:none!important}
+.still .lspark{stroke-dashoffset:0}
+
+.lost{margin-top:16px;padding:10px 16px;border-radius:12px;font-weight:600;color:#ffd9cf;background:rgba(255,90,60,.14);border:1px solid rgba(255,90,60,.4)}
+.hero{position:relative;height:370px;margin-block:12px 16px}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;
+  mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.ov{position:absolute;left:8px;top:22px;max-width:36%;pointer-events:none}
+.live{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;letter-spacing:1.6px;color:var(--gold);overflow-wrap:anywhere}
+.live:before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.live.off:before{background:var(--orange);box-shadow:0 0 10px var(--orange);animation:none}
+.big{font:800 46px/1.15 var(--head);white-space:nowrap;width:max-content;background:var(--shine);-webkit-background-clip:text;background-clip:text;color:transparent;margin-top:4px}
+.mute{color:var(--mute);font-weight:600}
+
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.tile,.glass{background:var(--glass);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.tile{padding:16px 18px}
+.tile h2{font:600 16px/1.3 var(--text);color:var(--ink)}
+.tile .val{font:700 clamp(24px,2.6vw,34px)/1.3 var(--head);width:max-content;max-width:100%;background:var(--shine);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pill{display:inline-block;padding:1px 10px;border-radius:99px;font-weight:600;font-size:15px;color:var(--mute);background:rgba(255,200,120,.1)}
+.pill.ok{color:var(--ok);background:rgba(79,224,139,.15)}
+.pill.warn{color:var(--warn);background:rgba(255,192,67,.15)}
+.pill.bad{color:#ff8b73;background:rgba(255,90,60,.17)}
+
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:16px;scrollbar-width:thin;scrollbar-color:rgba(255,200,120,.3) transparent}
+.tabs button{flex:none;font:700 16px var(--text);color:var(--mute);background:none;border:0;border-radius:10px 10px 0 0;padding:0 14px;min-height:44px;cursor:pointer}
+.tabs button:hover{color:var(--ink);background:rgba(255,200,120,.08)}
+.tabs button[aria-selected=true]{color:#1a0e00;background:linear-gradient(135deg,var(--gold),var(--orange))}
+.tabs button:focus-visible{outline-offset:-3px}
+.glass{padding:22px 24px}
+.glass h2{font:700 24px/1.3 var(--head);margin-bottom:10px}
+.glass p{max-width:60ch;margin-bottom:8px}
+.btn{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:0 18px;border-radius:12px;font-weight:700;color:#1a0e00;text-decoration:none;background:linear-gradient(135deg,var(--gold),var(--orange))}
+.btn:hover{filter:brightness(1.1)}
+footer{padding-block:22px;color:var(--mute);font-size:15px}
+
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){
+  .topin,main,footer{padding-inline:14px}
+  .logo{width:40px;height:40px}h1{font-size:20px}.brand small{letter-spacing:1.4px}
+  .tools{width:100%;justify-content:space-between}
+  .hero{height:330px}.hero canvas{mask-image:none;-webkit-mask-image:none}.ov{left:0;top:8px;max-width:72%}.big{font-size:32px}
+  .tiles{gap:10px}.tile{padding:12px 14px}
+}
+.lost:not([hidden])~.hero,.lost:not([hidden])~.tiles{opacity:.4}   /* without a connection the last values are old */

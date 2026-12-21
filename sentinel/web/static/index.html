@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!-- Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keryx Node Sentinel</title>
+<meta name="theme-color" content="#090604">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top"><div class="topin">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffc043"/><stop offset="1" stop-color="#ff6a1f"/></linearGradient>
+        <linearGradient id="lg2" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff7a2f"/><stop offset="1" stop-color="#fff0b8"/></linearGradient>
+        <filter id="lgl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+      </defs>
+      <g class="lring"><circle cx="32" cy="32" r="29" fill="none" stroke="url(#lg1)" stroke-width="1.4" stroke-dasharray="3 5" opacity=".75"/></g>
+      <path d="M32 7 53.6 19.5v25L32 57 10.4 44.5v-25Z" fill="#140d06" stroke="url(#lg1)" stroke-width="3" stroke-linejoin="round"/>
+      <g stroke="url(#lg1)" stroke-width="2" stroke-linecap="round" opacity=".55"><path d="M32 3v4M32 57v4M6.6 17.5l3.8 2M53.6 44.5l3.8 2M57.4 17.5l-3.8 2M10.4 44.5l-3.8 2"/></g>
+      <g fill="url(#lg2)"><rect class="lb" x="20" y="34" width="6" height="12" rx="1.5"/><rect class="lb b2" x="29" y="28" width="6" height="18" rx="1.5"/><rect class="lb b3" x="38" y="21" width="6" height="25" rx="1.5"/></g>
+      <path class="lspark" d="M19 30 29 23l7 3 10-9" fill="none" stroke="#fff6d6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle class="ldot" cx="46" cy="17" r="2.6" fill="#fff"/><circle cx="46" cy="17" r="5" fill="#ffc043" filter="url(#lgl)" opacity=".8"/>
+    </svg>
+    <div><h1>NODE SENTINEL</h1><small>Keryx mining dashboard</small></div>
+  </div>
+  <div class="tools">
+    <label class="check"><input type="checkbox" id="anim"><span data-t="Animation">Animation</span></label>
+    <select id="lang" aria-label="Language / Sprache / Язык / 语言"></select>
+  </div>
+</div></header>
+
+<main>
+  <p class="lost" id="lost" role="status" hidden data-t="Connection lost, trying again …">Connection lost, trying again …</p>
+
+  <section class="hero">
+    <canvas id="rig" role="img"></canvas>
+    <div class="ov">
+      <p class="live" id="live"></p>
+      <p class="big" id="hero-mhs">–</p>
+      <p class="mute" id="hero-sub"></p>
+    </div>
+  </section>
+
+  <section class="tiles" id="tiles"></section>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <section class="glass" role="tabpanel" id="panel" tabindex="0"></section>
+</main>
+
+<footer><span id="ver"></span> <span data-t="Preview of the new dashboard">Preview of the new dashboard</span></footer>
+</body>
+</html>
