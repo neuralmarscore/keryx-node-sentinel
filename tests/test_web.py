@@ -111,8 +111,18 @@ class Details(unittest.TestCase):
     LOG = {"escrow": 12.0, "sec_per_block": 864.0, "blocks": 3, "hashrate": "–", "ai_requests": 1, "shares_ok": 90, "shares_bad": 10, "ok": True}
     LIVE = {"mhs": 2.0, "watt": 200.0, "gpus": [{"tier": "T1", "temp": 60}, {"tier": "T3", "temp": 70}]}
 
-    def take(self, state, reward=None, node=True, asked=None):
-        conn = {"connected": True, "daa": 5, "difficulty": 1e9, "bps": 10.0, "balance": 700.0, "fresh": node}
+    def setUp(self):
+        self.era()
+        self.addCleanup(self.era)
+
+    @staticmethod
+    def era():
+        """Back to the values before First Contact, whatever the date is."""
+        mining.core._ERA.update(active=None, seen=False)
+        mining.core.set_era(5)
+
+    def take(self, state, reward=None, node=True, asked=None, daa=5):
+        conn = {"connected": True, "daa": daa, "difficulty": 1e9, "bps": 10.0, "balance": 700.0, "fresh": node}
 
         def holder(address, on):
             if asked is not None:
@@ -148,6 +158,16 @@ class Details(unittest.TestCase):
         self.assertEqual((d["wallet"]["pending"], d["holder"]["index"], d["holder"]["next_ratio"]), (4.0, 10, 110))
         self.assertAlmostEqual(d["earn"]["share"], 2 / 20000)
         self.assertAlmostEqual(d["earn"]["per_block"], (5.4 * 0.75 * 0.85 * 0.9 + 5.4 * 0.2) * 0.99)
+
+    def test_first_contact_switches_the_page(self):
+        core, state = mining.core, {"address": WALLET}
+        before, _ = self.take(state, daa=core.FIRST_CONTACT_DAA - 1)
+        self.assertEqual((before["first_contact"], before["tiers"][0]["reward"], before["tiers"][0]["price"]), (False, 45, 0.5))
+        self.take(state, daa=core.FIRST_CONTACT_DAA)            # the quick values of this tick switch the tables
+        after, _ = self.take(state, daa=core.FIRST_CONTACT_DAA)
+        self.assertEqual((after["first_contact"], after["tiers"][0]["reward"], after["ladder"][-1][0]), (True, 25, 240))
+        self.assertAlmostEqual(after["tiers"][0]["price"], core.INFERENCE_USD["T0"][0] / 0.001)     # at the live KRX price
+        self.assertAlmostEqual(after["earn"]["per_block"], 5.4 * 0.75 * core.TIER_INFO["T3"][4] / 100 * after["holder"]["pct"] / 100 + 5.4 * 0.2)
 
     def test_privacy_switch_counts(self):
         asked = []

@@ -127,7 +127,9 @@ export function createMining({ T, num, past, language }) {
     $("service-title").textContent = T(m.pool ? "POOL INFERENCE SERVICE" : "INFERENCE SERVICE");
     const state = { Serving: "on", Struck: "idle", Suspended: "off" }[s.standing];
     facts("p-service", { rows: [
-      ["STANDING", s.standing ? T(s.standing) : "–", "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends.", state],
+      ["STANDING", s.standing ? T(s.standing) : "–", m.first_contact
+        ? "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: miner cut and service bond of its blocks are burned until the suspension ends."
+        : "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends.", state],
       ["INFERENCES ANSWERED", s.answered == null ? "–" : num(s.answered), "Requests this address answered, first or not. Each valid answer clears strikes."],
       ["PAID ANSWERS", s.paid == null ? "–" : num(s.paid), "Answers that were paid an inference reward (counted about 12 h after the request)"],
       ["MISSES IN A ROW", s.misses == null ? "–" : `${num(s.misses)} · ${T("{n} strikes logged", { n: s.strikes })}`],
@@ -137,10 +139,10 @@ export function createMining({ T, num, past, language }) {
   }
 
   function tiers({ details: m }) {
-    put($("tiers"), m && [m.tiers, m.tier], c => (!c ? [] : [
+    put($("tiers"), m && [m.tiers, m.tier, m.first_contact], c => (!c ? [] : [
       el("thead", {}, el("tr", {}, ...["Tier", "Model", "VRAM", "Reward", "Price"].map(t => el("th", { scope: "col" }, T(t))))),
       el("tbody", {}, ...c[0].map(t => el("tr", { className: t.tier === c[1] ? "me" : "" }, el("th", { scope: "row" }, t.tier), el("td", {}, t.model),
-        el("td", {}, `${t.vram} GB`), el("td", {}, `${t.reward} %`), el("td", {}, `${num(t.price, t.price * 10 % 1 ? 2 : 1)} KRX`)))),
+        el("td", {}, `${t.vram} GB`), el("td", {}, `${t.reward} %`), el("td", {}, `${num(t.price, c[2] ? 3 : t.price * 10 % 1 ? 2 : 1)} KRX`)))),
     ]));
   }
 
