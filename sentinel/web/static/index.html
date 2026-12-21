@@ -116,6 +116,48 @@
       <div class="ranges"><h2 data-t="History (charts)">History (charts)</h2><div class="range" id="farm-ranges"></div></div>
       <section class="panel"><div class="in"><h2 data-t="FARM HASHRATE (MH/S)">FARM HASHRATE (MH/S)</h2><svg class="chart" id="c-farm" role="img"></svg></div></section>
     </div>
+    <div id="ai" hidden>
+      <div class="cards four" id="ai-sum"></div>
+      <div id="ai-run"></div>
+      <section class="panel"><div class="in"><h2 data-t="HOW LONG EACH REQUEST TAKES">HOW LONG EACH REQUEST TAKES</h2><div class="cards four flat" id="ai-time"></div></div></section>
+      <div class="two">
+        <section class="panel"><div class="in"><h2 data-t="Requests per hour (24 h)">Requests per hour (24 h)</h2><div id="ai-hours"></div></div></section>
+        <section class="panel" id="ai-chart"><div class="in"><h2 data-t="Answer time per request (s)">Answer time per request (s)</h2>
+          <p class="legend"><span><i style="background:#3dff5f"></i><span data-t="On the GPU">On the GPU</span></span><span><i style="background:#38b6ff"></i><span data-t="In total">In total</span></span></p>
+          <svg class="chart" id="c-ai" role="img"></svg></div></section>
+      </div>
+      <section class="panel"><div class="in"><h2 data-t="EVERY AI REQUEST, TIMED (24 H)">EVERY AI REQUEST, TIMED (24 H)</h2><div class="scroll" id="ai-jobs"></div>
+        <p class="hint" data-t="Measured from the miner log while the Sentinel runs: each step is stamped the second its line appears (accurate to about 1 s). Only times and the short request ID are stored, never a question or an answer."></p></div></section>
+      <section class="panel" id="ai-service" hidden><div class="in"><h2 id="ai-service-title"></h2><div class="facts wide" id="p-ai-service"></div></div></section>
+      <div class="two">
+        <section class="panel"><div class="in"><h2 data-t="YOUR TIER (by VRAM)">YOUR TIER (by VRAM)</h2><div class="scroll" id="ai-tiers"></div><p class="hint" id="ai-tiers-note"></p></div></section>
+        <section class="panel" id="ai-after"><div class="in"><h2 data-t="TIERS FROM FIRST CONTACT">TIERS FROM FIRST CONTACT</h2><div class="scroll" id="ai-after-tiers"></div>
+          <p class="hint" data-t="Source: keryx-node v1.7.0. The flags are those of the First Contact miner."></p></div></section>
+      </div>
+      <div class="two">
+        <section class="panel"><div class="in"><h2 data-t="AI PROVIDERS ONLINE (LIVE)">AI PROVIDERS ONLINE (LIVE)</h2><div id="ai-prov"></div></div></section>
+        <section class="panel"><div class="in"><h2 data-t="GOOD TO KNOW">GOOD TO KNOW</h2><div id="ai-know"></div></div></section>
+      </div>
+      <section class="panel"><div class="in"><h2 id="ai-price-title"></h2><div class="actions" id="ai-price-pick"></div><div class="scroll" id="ai-prices"></div><p class="hint" id="ai-price-note"></p></div></section>
+      <section class="panel"><div class="in"><h2 data-t="COST CALCULATOR">COST CALCULATOR</h2><div class="two plain"><form class="form" id="ai-cost"></form><div class="facts" id="ai-cost-out"></div></div></div></section>
+    </div>
+    <div id="gateway" hidden>
+      <div class="cards four" id="gw-sum"></div>
+      <section class="panel"><div class="in"><h2 data-t="KERYX GATEWAY">KERYX GATEWAY</h2><div id="gw-state"></div><form class="form" id="gw-form"></form><p class="say" id="gw-say" role="status"></p>
+        <p class="hint" data-t="The gateway only listens on this PC. The Sentinel never sees its wallet key; it only reads /healthz and /v1/models, which cost nothing. Paid requests are only sent when you press Ask."></p>
+        <details id="gw-setup"><summary data-t="Set up the keryx-gateway (5 minutes)">Set up the keryx-gateway (5 minutes)</summary><div class="md" id="gw-steps"></div></details></div></section>
+      <section class="panel" id="gw-models" hidden><div class="in"><h2 data-t="MODELS AND PRICES (LIVE FROM YOUR GATEWAY)">MODELS AND PRICES (LIVE FROM YOUR GATEWAY)</h2><div class="scroll" id="gw-model-list"></div>
+        <p class="hint" data-t="Prices are set by the network and include the request; the 0.2 KRX change returns to the gateway's wallet. The highlighted row is the tier your GPU can serve – every request sent there is work for miners like you."></p></div></section>
+      <section class="panel"><div class="in"><h2 data-t="YOUR REQUESTS THROUGH THE GATEWAY">YOUR REQUESTS THROUGH THE GATEWAY</h2><div class="cards four flat" id="gw-spent"></div><div id="gw-limit"></div><div id="gw-requests"></div></div></section>
+      <p class="hint" data-t="The x402 gateway (Base/Solana) will be shown here later."></p>
+    </div>
+    <div id="ask" hidden>
+      <section class="panel"><div class="in"><h2 data-t="ASK KERYX AI">ASK KERYX AI</h2><div id="ask-help"></div>
+        <form id="ask-form"><div class="form" id="ask-pick"></div>
+          <label class="field wide-field"><span data-t="Your question">Your question</span><textarea id="ask-question" rows="4" maxlength="200000"></textarea></label>
+          <div class="actions"><button class="btn" id="ask-go" disabled></button><p class="mute" id="ask-price"></p></div><p class="say bad" id="ask-say" role="status"></p></form></div></section>
+      <div id="ask-list" aria-live="polite"></div>
+    </div>
     <section class="panel" id="soon" hidden><div class="in soon">
       <svg class="ic" aria-hidden="true"><use id="soon-ic"/></svg>
       <h2 id="soon-name"></h2>

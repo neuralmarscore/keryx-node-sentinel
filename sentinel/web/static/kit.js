@@ -12,6 +12,11 @@ export function createKit({ T, num, language, currency }) {
     T, num, language, money,
     krx: (v, digits = 2) => (v == null ? "–" : `${num(v, digits)} KRX`),
     small: v => money(v, v == null || !v || Math.abs(v) >= 1 ? 2 : Math.abs(v) >= .01 ? 4 : 6),
+    secs(v) {          // 0.8 s, 42 s, 3 min 05 s, 2 h 10 min
+      if (v == null) return "–";
+      const two = n => String(Math.floor(n)).padStart(2, "0");
+      return v < 60 ? `${num(v, v < 10 ? 1 : 0)} s` : v < 3600 ? `${Math.floor(v / 60)} min ${two(v % 60)} s` : `${Math.floor(v / 3600)} h ${two(v % 3600 / 60)} min`;
+    },
     reset() { shown = new WeakMap(); },        // after a change of language everything is built again
 
     // Rebuilds a part of the page only when its content has changed, so selected text, tooltips and forms stay.
