@@ -20,6 +20,7 @@ from streamlit.logger import set_log_level  # noqa: E402
 
 set_log_level("ERROR")
 
+import psutil  # noqa: E402
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
@@ -28,7 +29,7 @@ from sentinel import core, hardware, monitor, sources  # noqa: E402
 PORT = int(os.getenv("KERYX_WEB_PORT", "8510"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TICK = 1.0          # seconds between two live updates
-WARM = 60           # from this temperature on a card is drawn in gold instead of green
+WARM = 60           # from this temperature on a card is lit in gold instead of green
 
 HEADERS = [
     (b"content-security-policy", b"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
@@ -101,10 +102,13 @@ def snapshot() -> dict:
         gpus.append({"index": g["index"], "name": hardware.short_gpu(g["name"]), "mhs": g["mhs"], "temp": g["temp"] or None,
                      "watt": g["power"] or None, "fan": g["fan"], "tier": tier[0] if tier else None, "state": state, "status": text,
                      "level": "hot" if state == "bad" else "warm" if (g["temp"] or 0) >= WARM else "cool"})
+    vram = [g["vram_pct"] for g in cards if g.get("vram_pct")]
     temps, watts = [g["temp"] for g in gpus if g["temp"]], [g["watt"] for g in gpus if g["watt"]]
     return {"time": time.time(), "rig": socket.gethostname(), "mining": total > 0, "mhs": total if running else None,
             "source": "api" if api else "log" if running else None,
-            "temp": max(temps) if temps else None, "watt": sum(watts) if watts else None, "gpus": gpus}
+            "temp": max(temps) if temps else None, "watt": sum(watts) if watts else None,
+            "vram": sum(vram) / len(vram) if vram else None, "ram": psutil.virtual_memory().percent,
+            "accepted": (api or {}).get("accepted"), "gpus": gpus}
 
 
 class Live:

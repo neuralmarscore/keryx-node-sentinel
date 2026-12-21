@@ -1220,21 +1220,16 @@ _E = [
     ("Open the normal Sentinel", "Normalen Sentinel öffnen", "Открыть обычный Sentinel", "打开常规 Sentinel"),
     ("Step {n} of 5", "Schritt {n} von 5", "Шаг {n} из 5", "第 {n} 步，共 5 步"),
     ("Hottest GPU", "Heißeste GPU", "Самая горячая GPU", "最热 GPU"),
-    ("Graphics cards", "Grafikkarten", "Видеокарты", "显卡"),
-    ("GPU power", "GPU-Leistung", "Мощность GPU", "GPU 功耗"),
     ("from the miner API", "aus der Miner-API", "из API майнера", "来自矿工 API"),
     ("from the miner log", "aus dem Miner-Log", "из лога майнера", "来自矿工日志"),
     ("miner not found", "Miner nicht gefunden", "майнер не найден", "未找到矿工"),
     ("no sensor data", "keine Sensordaten", "нет данных датчиков", "无传感器数据"),
+    ("average of all cards", "Durchschnitt aller Karten", "среднее по всем картам", "所有显卡平均"),
     ("sum of all cards", "Summe aller Karten", "сумма всех карт", "所有显卡总和"),
-    ("{n} need attention", "{n} brauchen Aufmerksamkeit", "требуют внимания: {n}", "{n} 张需要注意"),
-    ("all OK", "alle OK", "все в порядке", "全部正常"),
     ("Not mining", "Kein Mining", "Майнинг не идёт", "未在挖矿"),
     ("Connection lost, trying again …", "Verbindung verloren, neuer Versuch …", "Связь потеряна, повторная попытка …", "连接已断开，正在重试……"),
     ("No GPU readings yet", "Noch keine GPU-Werte", "Пока нет данных GPU", "暂无 GPU 数据"),
-    ("shares", "Shares", "шары", "份额"),
     ("Animation", "Animation", "Анимация", "动画"),
-    ("3D view of your graphics cards", "3D-Ansicht deiner Grafikkarten", "3D-вид ваших видеокарт", "显卡 3D 视图"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}

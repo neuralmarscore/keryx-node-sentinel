@@ -39,7 +39,7 @@ class Server(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("NODE SENTINEL", r.text)
         self.assertIn("default-src 'self'", r.headers["content-security-policy"])
-        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "fonts/rajdhani-latin-600-normal.woff2"):
+        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
             self.assertEqual(self.client.get("/" + f).status_code, 200, f)
 
     def test_config_does_not_give_away_settings(self):
@@ -80,10 +80,11 @@ class Snapshot(unittest.TestCase):
             return server.snapshot()
 
     def test_values_from_the_miner_api(self):
-        s = self.take([CARD, {**CARD, "index": 1, "bus": 2, "temp": 90.0, "power": 200.0}], api(1.92, 1.71))
+        s = self.take([CARD, {**CARD, "index": 1, "bus": 2, "temp": 90.0, "power": 200.0, "vram_pct": 60.0}], {**api(1.92, 1.71), "accepted": 7})
         self.assertTrue(s["mining"])
         self.assertAlmostEqual(s["mhs"], 3.63)
         self.assertEqual((s["temp"], s["watt"], s["source"]), (90.0, 365.0, "api"))
+        self.assertEqual((s["vram"], s["accepted"]), (70.0, 7))
         self.assertEqual([(g["name"], g["mhs"], g["tier"], g["level"]) for g in s["gpus"]],
                          [("RTX 5060 Ti", 1.92, "T2", "cool"), ("RTX 5060 Ti", 1.71, "T2", "hot")])
 
@@ -100,16 +101,30 @@ class Snapshot(unittest.TestCase):
 
 
 class PageTexts(unittest.TestCase):
+    @staticmethod
+    def read(name):
+        with open(os.path.join(server.STATIC, name), encoding="utf-8") as f:
+            return f.read()
+
     def test_every_text_of_the_page_is_translated(self):
-        def read(name):
-            with open(os.path.join(server.STATIC, name), encoding="utf-8") as f:
-                return f.read()
+        read = self.read
         js, html = read("app.js"), read("index.html")
-        texts = set(re.findall(r'data-t="([^"]+)"', html)) | set(re.findall(r'\["\w+", "([^"]+)", \d\]', js))
+        texts = {t.replace("&amp;amp;", "&amp;") for t in re.findall(r'data-t="([^"]+)"', html)}
+        tabs = re.findall(r'\["\w+", "([^"]+)", "\w+", \d\]', js)
+        cards = re.findall(r'^  \["([^"]+)", "\w+", "([^"]+)", \d,', js, re.M)
+        self.assertEqual((len(tabs), len(cards)), (8, 6))
+        texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        self.assertGreater(len(texts), 20)
-        self.assertEqual([t for t in sorted(texts) if t not in server.core.TR and t != "GATEWAY"], [])
+        self.assertGreater(len(texts), 30)
+        self.assertEqual([t for t in sorted(texts) if t not in server.core.TR], [])
+
+    def test_every_icon_exists(self):
+        have = set(re.findall(r'<symbol id="(\w+)"', self.read("icons.svg")))
+        js = self.read("app.js")
+        used = set(re.findall(r'\["\w+", "[^"]+", "(\w+)", \d\]', js)) | set(re.findall(r'^  \["[^"]+", "(\w+)", "[^"]+", \d,', js, re.M))
+        self.assertGreater(len(used), 8)
+        self.assertEqual(used - have, set())
 
 
 if __name__ == "__main__":
