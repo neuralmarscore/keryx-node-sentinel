@@ -195,7 +195,7 @@ def details(live: dict) -> dict:
              "url": r["rel"]["url"] if r["rel"]["url"].startswith("https://github.com/") else ""}
             for r in sources.radar_entries(miner_ver, cfg.official) if r["newer"]]
     return {
-        "currency": cfg.currency, "pool": cfg.pool, "pool_id": cfg.pool_id, "pool_fee": cfg.pool_fee, "kwh": cfg.kwh, "price": {"fiat": fiat, "live": bool(price_src), "change": change},
+        "currency": cfg.currency, "pool": cfg.pool, "pool_id": cfg.pool_id, "pool_fee": cfg.pool_fee, "kwh": cfg.kwh, "price": {"fiat": fiat, "usd": usd, "live": bool(price_src), "change": change},
         "wallet": {"krx": wallet, "source": wallet_src, "escrow": escrow, "pending": pending},
         "earn": {"krx_day": krx_day or None, "fiat_day": krx_day * fiat or None, "per_block": per_block, "fiat_block": per_block * fiat,
                  "blocks_day": blocks_day or None, "share": share or None, "watts": watts, "cost_day": cost,

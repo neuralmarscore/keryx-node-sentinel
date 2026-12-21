@@ -21,7 +21,7 @@ try:
 except ImportError as e:
     raise unittest.SkipTest(f"pip install -r requirements-web.txt httpx2 ({e})")
 
-from sentinel.web import earnings, farm, mining, server  # noqa: E402
+from sentinel.web import ai, earnings, farm, mining, server  # noqa: E402
 
 BASE = "http://localhost:8510"
 CARD = {"index": 0, "name": "NVIDIA GeForce RTX 5060 Ti", "temp": 58.0, "vram_pct": 80.0, "vram_gib": 16.0, "power": 165.0,
@@ -41,7 +41,7 @@ class Server(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("NODE SENTINEL", r.text)
         self.assertIn("default-src 'self'", r.headers["content-security-policy"])
-        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "kit.js", "mining.js", "gpus.js", "earnings.js", "farm.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
+        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "kit.js", "mining.js", "gpus.js", "earnings.js", "farm.js", "ai.js", "gateway.js", "markdown.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
             self.assertEqual(self.client.get("/" + f).status_code, 200, f)
 
     def test_config_does_not_give_away_settings(self):
@@ -339,6 +339,108 @@ class Farm(unittest.TestCase):
         self.assertEqual(c.get("/api/farm").json()["control"]["profiles"], {})
 
 
+class Ai(unittest.TestCase):
+    """AI requests, keryx-gateway and paid questions. No gateway is really asked."""
+    MODELS = {"base": "http://127.0.0.1:8788", "online": True, "ping_ms": 1.0, "auth": "ok", "models": [], "error": ""}
+
+    def setUp(self):
+        Details.era()
+        self.addCleanup(Details.era)
+        ai._keys.clear()
+        ai._probes.clear()
+        self.saved, self.probes, self.asked = {}, [], []
+        path = os.path.join(tempfile.mkdtemp(), "keryx_data.db")
+        answer = {"answer": "42", "secs": 2.0, "code": 200, "sources": [("a", "https://x")], "receipt": {"cost_sompi": 180_000_000, "network": "mainnet"}}
+
+        def probe(url, key):
+            self.probes.append((url, key))
+            return self.MODELS
+
+        def ask(*a):
+            self.asked.append(a)
+            return answer
+        for p in (mock.patch.object(mining.core, "load_state", side_effect=lambda: dict(self.saved)),
+                  mock.patch.object(mining.core, "save_state", side_effect=lambda **kw: self.saved.update(kw)),
+                  mock.patch.object(mining.monitor, "DB_FILE", path), mock.patch.object(ai.gateway, "probe", side_effect=probe),
+                  mock.patch.object(ai.assist, "ask_ai", side_effect=ask), mock.patch.object(ai.sources, "fetch_providers", return_value=None)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.path, self.app = path, server.create_app()
+        self.client = TestClient(self.app, base_url=BASE, headers=OWN)
+
+    def ask(self, client=None, **change):
+        return (client or self.client).post("/api/ask", json={"question": "Why?", "tier": "T2", "context": "1K", **change})
+
+    def test_the_key_stays_with_one_browser_and_one_gateway(self):
+        c = self.client
+        r = c.post("/api/gateway", json={"url": "http://127.0.0.1:8788", "daily": 20, "key": "secret"})
+        cookie = r.headers["set-cookie"].lower()
+        self.assertTrue("httponly" in cookie and "samesite=strict" in cookie and "secret" not in cookie, cookie)
+        self.assertEqual(self.saved, {"ai_url": "http://127.0.0.1:8788", "ai_daily": 20.0})         # the key is not saved
+        page = c.get("/api/gateway")
+        self.assertTrue(page.json()["key"])
+        self.assertNotIn("secret", page.text)
+        self.ask()
+        self.assertEqual(self.asked[-1][:2], ("http://127.0.0.1:8788/v1/chat/completions", "secret"))
+        other = TestClient(self.app, base_url=BASE, headers=OWN)
+        self.ask(other)
+        self.assertEqual(self.asked[-1][1], "")
+        other.post("/api/gateway", json={"url": "http://evil.example", "daily": 0})                 # somebody else changes the address
+        self.probes.clear()
+        self.assertFalse(c.get("/api/gateway").json()["key"])
+        self.ask()
+        self.assertEqual((self.probes, self.asked[-1][1]), ([("http://evil.example", "")], ""))
+
+    def test_ask_and_costs(self):
+        self.assertEqual(self.ask().status_code, 409)           # no gateway yet
+        self.saved["ai_url"] = "http://127.0.0.1:8788/v1"
+        for bad in ({"question": "  "}, {"tier": "T99"}, {"context": "2K"}):
+            self.assertEqual(self.ask(**bad).status_code, 422, bad)
+        self.assertEqual(TestClient(self.app, base_url=BASE).post("/api/ask", json={}).status_code, 403)
+        self.assertEqual(self.asked, [])
+        a = self.ask().json()
+        self.assertEqual((a["answer"], a["cost"], a["network"], a["error"], a["sources"]), ("42", 1.8, "mainnet", None, [["a", "https://x"]]))
+        g = self.client.get("/api/gateway").json()
+        self.assertEqual((g["spent"]["today_n"], g["spent"]["today_krx"], g["requests"][0]["tier"]), (1, 1.8, "T2"))
+        with open(self.path, "rb") as f:
+            self.assertNotIn(b"Why?", f.read())                 # never the question
+
+    def test_bad_address(self):
+        self.assertEqual(self.client.post("/api/gateway", json={"url": "file:///etc/passwd"}).status_code, 422)
+        self.assertEqual(self.saved, {})
+
+    def test_overview(self):
+        live = {"gpus": [{"name": "RTX 3090", "vram_gib": 24.0}], "details": {"pool": False, "holder": {"income": {"inference": 6.0}}}}
+        now = time.time()
+        c = sqlite3.connect(self.path)
+        c.execute("CREATE TABLE ai_req (k TEXT PRIMARY KEY, ts REAL)")
+        c.execute("CREATE TABLE ai_job (k TEXT PRIMARY KEY, t_end REAL, mode TEXT, kind TEXT, rid TEXT, t_seen REAL, t_start REAL, t_done REAL, "
+                  "t_sent REAL, max_tokens INTEGER, retries INTEGER, outcome TEXT)")
+        for i in range(3):
+            c.execute("INSERT INTO ai_req VALUES (?,?)", (str(i), now - 60 * i - 5))
+            c.execute("INSERT INTO ai_job VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (str(i), now - 60 * i - 5, "solo", "request", "a" * 64, now - 60 * i - 30, now - 60 * i - 28,
+                                                                              now - 60 * i - 8, now - 60 * i - 5, 1024, 0, "ok"))
+        c.commit()
+        c.close()
+        log = os.path.join(tempfile.mkdtemp(), "miner.log")
+        open(log, "w").close()
+        with mock.patch.object(mining.monitor, "miner_log_file", log):
+            o = ai.overview(live)
+        self.assertEqual((o["recorded"]["h24"], o["timing"]["ok"], o["per_request"], o["running"]), (3, 3, 2.0, None))
+        self.assertAlmostEqual(o["jobs"][0]["gpu"], 20.0, places=3)
+        self.assertEqual((len(o["jobs"][0]["id"]), o["after"]["tier"], o["after"]["tiers"][3]["model"]), (10, "T3", "Cerno-27B"))
+        mining.core.set_era(mining.core.FIRST_CONTACT_DAA)
+        self.assertIsNone(ai.overview(live)["after"])
+
+    def test_prices_follow_first_contact(self):
+        p = ai.prices()
+        self.assertEqual((p["tiers"][2]["usd"][0], p["tiers"][2]["answer"], p["tiers"][3]["chat"]), (0.00001, 0, True))
+        mining.core.set_era(mining.core.FIRST_CONTACT_DAA)
+        p = ai.prices()
+        self.assertAlmostEqual(p["tiers"][2]["usd"][0] + p["tiers"][2]["answer"] * 500, mining.core.request_usd("T2", "1K", 500))
+        self.assertEqual((len(p["tiers"]), p["tiers"][3]["chat"]), (9, False))
+
+
 class PageTexts(unittest.TestCase):
     @staticmethod
     def read(name):
@@ -355,15 +457,15 @@ class PageTexts(unittest.TestCase):
         texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        for name in ("kit", "mining", "gpus", "earnings", "farm"):
+        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway"):
             tab = re.sub(r"^\s*//.*$|/\*.*?\*/", "", read(name + ".js"), flags=re.M)
-            texts |= {t for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
-                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Rig-2|NVIDIA GeForce | bad)$", t)}
-        for part in (farm, earnings):       # what the server answers when something is wrong
+            texts |= {t.replace("\\n", "\n") for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
+                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad)$", t)}
+        for part in (farm, earnings, ai):       # what the server answers when something is wrong
             with open(part.__file__, encoding="utf-8") as f:
                 texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool")}
         texts |= {p["note"] for p in earnings.pools.POOLS if p.get("note")}
-        self.assertGreater(len(texts), 220)
+        self.assertGreater(len(texts), 330)
         self.assertEqual([t for t in sorted(texts) if t not in server.core.TR], [])
 
     def test_every_icon_exists(self):

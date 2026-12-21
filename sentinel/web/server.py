@@ -10,6 +10,7 @@ so it can run at the same time as the Streamlit app. Settings only change when a
     /api/history/rig/900   recorded values of the last 900 s (also gpus, farm; 3600, 21600, 86400)
     /api/calc, /api/pool...   earnings calculator and pools (earnings.py)
     /api/farm...   all rigs and farm control (farm.py)
+    /api/ai, /api/gateway, /api/ask   AI requests, keryx-gateway and paid questions (ai.py)
     /ws            the live values every second"""
 import asyncio
 import ipaddress
@@ -24,7 +25,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
 from sentinel import core, hardware, monitor, sources
-from sentinel.web import earnings, farm, mining
+from sentinel.web import ai, earnings, farm, mining
 
 PORT = int(os.getenv("KERYX_WEB_PORT", "8510"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -187,6 +188,7 @@ def create_app() -> FastAPI:
 
     app.include_router(earnings.router(live.last))
     app.include_router(farm.router(live.last))
+    app.include_router(ai.router(live.last))
 
     @app.websocket("/ws")
     async def live_stream(ws: WebSocket):

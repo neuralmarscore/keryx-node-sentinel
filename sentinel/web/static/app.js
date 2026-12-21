@@ -1,9 +1,11 @@
 // Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 import { createRig, setNumberFormat } from "./rig3d.js";
-import { drawChart, drawSpark } from "./charts.js";
+import { createAi } from "./ai.js";
+import { drawSpark } from "./charts.js";
 import { el, icon, svg } from "./dom.js";
 import { createEarnings } from "./earnings.js";
 import { createFarm } from "./farm.js";
+import { createGateway } from "./gateway.js";
 import { createGpus } from "./gpus.js";
 import { createKit } from "./kit.js";
 import { createMining } from "./mining.js";
@@ -27,8 +29,8 @@ const T = (text, vars = {}) => (words[text] || text).replace(/&amp;/g, "&").repl
 const num = (v, digits = 0) => v.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 setNumberFormat(v => num(v, 2));
 const kit = createKit({ T, num, language: () => lang, currency: () => live?.details?.currency || "USD" });
-const mining = createMining(kit, past);
-const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit) };
+const mining = createMining(kit, past), gateway = createGateway(kit, id => selectTab(id));
+const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway };
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -81,6 +83,11 @@ function selectTab(id, focus = false) {
   b.scrollIntoView({ block: "nearest", inline: "center" });
   if (focus) b.focus();
 }
+
+addEventListener("hashchange", () => {      // a link or a changed address
+  const id = location.hash.slice(1);
+  if (id !== tab && TABS.some(t => t[0] === id)) selectTab(id);
+});
 
 $("tabs").addEventListener("keydown", e => {
   const n = TABS.length, i = TABS.findIndex(t => t[0] === tab);

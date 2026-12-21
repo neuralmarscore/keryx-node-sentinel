@@ -12,6 +12,25 @@ const CHARTS = [   // id, title, series: [name, column, unit, digits, colour], f
   ["c-perf", "PERFORMANCE CHART", [["GPU Temp", "temp", "°C", 0, GREEN], ["VRAM Usage %", "vram", "%", 0, BLUE], ["System RAM %", "ram", "%", 0, PINK]], [0, 100]],
   ["c-net", "LIVE NETWORK", [["Blocks/min", "bpm", "", 0, GREEN]]],
 ];
+// Standing, strikes and answered requests of the address. `id` is the panel; it also stands in the AI tab.
+export function serviceFacts({ T, num, facts }, id, m) {
+  const s = m?.service;
+  $(id).hidden = !s;
+  if (!s) return;
+  $(`${id}-title`).textContent = T(m.pool ? "POOL INFERENCE SERVICE" : "INFERENCE SERVICE");
+  const state = { Serving: "on", Struck: "idle", Suspended: "off" }[s.standing];
+  facts(`p-${id}`, { rows: [
+    ["STANDING", s.standing ? T(s.standing) : "–", m.first_contact
+      ? "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: miner cut and service bond of its blocks are burned until the suspension ends."
+      : "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends.", state],
+    ["INFERENCES ANSWERED", s.answered == null ? "–" : num(s.answered), "Requests this address answered, first or not. Each valid answer clears strikes."],
+    ["PAID ANSWERS", s.paid == null ? "–" : num(s.paid), "Answers that were paid an inference reward (counted about 12 h after the request)"],
+    ["MISSES IN A ROW", s.misses == null ? "–" : `${num(s.misses)} · ${T("{n} strikes logged", { n: s.strikes })}`],
+    ...(s.suspended_until == null ? [] : [["Suspended", T("Suspended until DAA {d}: the miner cut of your blocks is burned until then.", { d: num(s.suspended_until) }), "", "bad"]]),
+    ...(s.burns ? [["BURNED", T("{n} escrow claims sentenced to burn ({k} KRX)", { n: s.burns, k: num(s.burned, 2) }), "", "bad"]] : []),
+  ] });
+}
+
 export function createMining(kit, past) {
   let live = null;
   const { T, num, language, put, facts, krx, money, small } = kit;
@@ -96,24 +115,6 @@ export function createMining(kit, past) {
     });
   }
 
-  function service({ details: m }) {
-    const s = m?.service;
-    $("service").hidden = !s;
-    if (!s) return;
-    $("service-title").textContent = T(m.pool ? "POOL INFERENCE SERVICE" : "INFERENCE SERVICE");
-    const state = { Serving: "on", Struck: "idle", Suspended: "off" }[s.standing];
-    facts("p-service", { rows: [
-      ["STANDING", s.standing ? T(s.standing) : "–", m.first_contact
-        ? "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: miner cut and service bond of its blocks are burned until the suspension ends."
-        : "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends.", state],
-      ["INFERENCES ANSWERED", s.answered == null ? "–" : num(s.answered), "Requests this address answered, first or not. Each valid answer clears strikes."],
-      ["PAID ANSWERS", s.paid == null ? "–" : num(s.paid), "Answers that were paid an inference reward (counted about 12 h after the request)"],
-      ["MISSES IN A ROW", s.misses == null ? "–" : `${num(s.misses)} · ${T("{n} strikes logged", { n: s.strikes })}`],
-      ...(s.suspended_until == null ? [] : [["Suspended", T("Suspended until DAA {d}: the miner cut of your blocks is burned until then.", { d: num(s.suspended_until) }), "", "bad"]]),
-      ...(s.burns ? [["BURNED", T("{n} escrow claims sentenced to burn ({k} KRX)", { n: s.burns, k: num(s.burned, 2) }), "", "bad"]] : []),
-    ] });
-  }
-
   function tiers({ details: m }) {
     put($("tiers"), m && [m.tiers, m.tier, m.first_contact], c => (!c ? [] : [kit.table(["Tier", "Model", "VRAM", "Reward", "Price"], c[0].map(t => ({ me: t.tier === c[1],
       cells: [t.tier, t.model, `${t.vram} GB`, `${t.reward} %`, `${num(t.price, c[2] ? 3 : t.price * 10 % 1 ? 2 : 1)} KRX`] })))]));
@@ -149,7 +150,8 @@ export function createMining(kit, past) {
     },
     render(data) {
       live = data;
-      for (const part of [wallet, earnings, miner, holder, service, tiers]) part(data);
+      for (const part of [wallet, earnings, miner, holder, tiers]) part(data);
+      serviceFacts(kit, "service", data.details);
       history.tick();
       charts();
     },
