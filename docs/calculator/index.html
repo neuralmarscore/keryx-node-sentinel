@@ -8,7 +8,7 @@
 <meta name="description" content="Community earnings calculator for Keryx (KRX) mining: AI tier reward, holder bracket, service bond, pool fee and the known KRX pools. English and German.">
 <meta name="author" content="RaRan88">
 <meta name="copyright" content="© 2026 RaRan88">
-<meta name="theme-color" content="#020b05">
+<meta name="theme-color" content="#03070a">
 <meta property="og:title" content="KRX earnings calculator">
 <meta property="og:description" content="What a Keryx (KRX) miner really gets per day: tier reward, holder bracket, service bond, pool fee. Community tool.">
 <meta property="og:type" content="website">
@@ -16,65 +16,119 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#020b05;--panel:#06200f;--ink:#e3f6e8;--mute:#9fcbaa;--neon:#3dff5f;--line:rgba(61,255,95,.35);--pink:#ff4f86;--gold:#ffc845}
-:root[data-theme=light]{color-scheme:light;--bg:#eef7f0;--panel:#ffffff;--ink:#062012;--mute:#3c6a4a;--neon:#0f8a2c;--line:rgba(15,138,44,.35);--pink:#c4135a;--gold:#9a6b00}
+:root{color-scheme:dark;--bg:#03070a;--bg2:#06121a;--panel:rgba(12,28,24,.55);--panel2:rgba(8,20,18,.72);--ink:#e9f7ef;--mute:#93b8a5;--neon:#3dff8b;--cyan:#38e1ff;--line:rgba(120,255,190,.16);--line2:rgba(120,255,190,.32);--pink:#ff4f86;--gold:#ffc845;--glow:0 0 40px rgba(61,255,139,.18)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Rajdhani,system-ui,sans-serif;overflow-x:clip}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px;opacity:.12}
-.wrap{max-width:1240px;margin:0 auto;padding:20px 18px 40px;position:relative}
-header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:14px}
-h1{font:800 clamp(26px,5vw,46px)/1.05 Orbitron,sans-serif;color:var(--neon);margin:0;text-shadow:0 0 14px rgba(61,255,95,.35)}
-h2{font:700 22px/1.1 Rajdhani,sans-serif;color:var(--neon);margin:30px 0 10px}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:radial-gradient(1200px 700px at 80% -10%,rgba(56,225,255,.10),transparent 60%),radial-gradient(900px 600px at 0% 20%,rgba(61,255,139,.08),transparent 60%),var(--bg);color:var(--ink);font:17px/1.55 Rajdhani,system-ui,sans-serif;overflow-x:clip}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(120,255,190,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(120,255,190,.05) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%)}
+.topbar{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(3,7,10,.62);border-bottom:1px solid var(--line)}
+.topin{max-width:1240px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap}
+.mark{display:flex;align-items:center;gap:10px;font:800 15px Orbitron,sans-serif;letter-spacing:.5px;color:var(--ink);text-decoration:none}
+.mark i{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,var(--neon),var(--cyan));color:#022;font-style:normal;font-weight:800;box-shadow:0 0 18px rgba(61,255,139,.45)}
+.nav{display:flex;gap:2px;flex-wrap:wrap;margin-inline-start:auto}
+.nav a{color:var(--mute);text-decoration:none;font-weight:700;font-size:15px;padding:6px 10px;border-radius:8px}
+@media(max-width:600px){.nav{display:none}.lang{margin-inline-start:auto}.stage{max-height:340px}}
+.nav a:hover{color:var(--ink);background:rgba(120,255,190,.08)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px 40px;position:relative}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:center;min-height:min(560px,78vh);padding:34px 0 10px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr);min-height:0;padding-top:20px}}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;letter-spacing:1.6px;text-transform:uppercase;color:var(--neon);padding:6px 12px;border:1px solid var(--line2);border-radius:99px;background:rgba(61,255,139,.06)}
+.eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--neon);box-shadow:0 0 10px var(--neon);animation:blink 2s infinite}
+@keyframes blink{50%{opacity:.3}}
+h1{font:800 clamp(34px,6vw,66px)/1.02 Orbitron,sans-serif;margin:16px 0 14px;letter-spacing:-.5px;background:linear-gradient(100deg,#fff 10%,var(--neon) 45%,var(--cyan) 85%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 24px rgba(61,255,139,.25))}
 .sub{color:var(--mute);margin:4px 0 0}
-.lang button{font:700 15px Rajdhani;padding:8px 14px;min-height:44px;background:none;color:var(--mute);border:1.5px solid var(--line);cursor:pointer}
-.lang button[aria-pressed=true]{color:var(--ink);border-color:var(--neon);background:rgba(61,255,95,.14)}
-.panel{background:var(--panel);border:1.5px solid var(--line);padding:18px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
-.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+.hero .sub{font-size:19px;max-width:34em}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.btn{display:inline-flex;align-items:center;gap:8px;font:700 16px Rajdhani;padding:12px 20px;min-height:48px;border-radius:12px;text-decoration:none;color:#022;background:linear-gradient(135deg,var(--neon),var(--cyan));box-shadow:0 8px 30px rgba(61,255,139,.25);transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 12px 40px rgba(61,255,139,.35)}
+.btn.ghost{background:rgba(255,255,255,.04);color:var(--ink);border:1px solid var(--line2);box-shadow:none}
+.stage{position:relative;aspect-ratio:1/1;max-height:520px;width:100%;justify-self:center}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.chips{position:absolute;inset:0;pointer-events:none}
+.chip{position:absolute;font:700 13px Rajdhani;padding:6px 10px;border-radius:10px;background:rgba(6,18,16,.72);border:1px solid var(--line2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--ink);white-space:nowrap;animation:float 6s ease-in-out infinite}
+.chip b{color:var(--neon)}
+.chip:nth-child(2){animation-delay:-2s}.chip:nth-child(3){animation-delay:-4s}
+@keyframes float{50%{transform:translateY(-10px)}}
+.lang{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:10px}
+.lang button{font:700 14px Rajdhani;padding:6px 12px;min-height:36px;background:none;color:var(--mute);border:0;border-radius:7px;cursor:pointer}
+.lang button[aria-pressed=true]{color:#022;background:var(--neon)}
+h2{font:800 clamp(22px,3vw,30px)/1.15 Orbitron,sans-serif;color:var(--ink);margin:56px 0 16px;letter-spacing:.2px;display:flex;align-items:center;gap:12px}
+h2:before{content:"";width:6px;height:1.1em;border-radius:3px;background:linear-gradient(var(--neon),var(--cyan));box-shadow:0 0 14px rgba(61,255,139,.5)}
+.panel{position:relative;background:linear-gradient(160deg,rgba(20,48,40,.55),rgba(6,16,16,.6));border:1px solid var(--line);border-radius:20px;padding:22px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 20px 60px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.panel:after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(140deg,rgba(61,255,139,.45),transparent 35%,transparent 65%,rgba(56,225,255,.35));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin-top:20px}
 @media(max-width:860px){.calc{grid-template-columns:minmax(0,1fr)}}
-.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.result{transform-style:preserve-3d;transition:transform .25s ease;background:radial-gradient(600px 300px at 30% 0%,rgba(61,255,139,.16),transparent 60%),linear-gradient(160deg,rgba(20,48,40,.7),rgba(6,16,16,.7))}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
 @media(max-width:480px){.fields{grid-template-columns:minmax(0,1fr)}}
-label{display:block;font-weight:700;font-size:14px;color:var(--mute);margin-bottom:4px}
-input,select{width:100%;font:16px ui-monospace,monospace;padding:10px 12px;min-height:44px;background:var(--bg);color:var(--ink);border:1.5px solid var(--line)}
-input:focus,select:focus,button:focus-visible{outline:2px solid var(--neon);outline-offset:1px}
-.chk{display:flex;gap:10px;align-items:center;grid-column:1/-1;font-weight:600;color:var(--ink)}
-.chk input{width:22px;min-height:22px}
+label{display:block;font-weight:700;font-size:13.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--mute);margin-bottom:5px}
+input,select{width:100%;font:16px ui-monospace,Consolas,monospace;padding:11px 13px;min-height:46px;background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line2);border-radius:11px;transition:border-color .2s,box-shadow .2s}
+select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--neon) 50%),linear-gradient(135deg,var(--neon) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-inline-end:34px}
+select option{background:#06121a}
+input:focus,select:focus{outline:none;border-color:var(--neon);box-shadow:0 0 0 3px rgba(61,255,139,.18)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+.chk{display:flex;gap:10px;align-items:center;grid-column:1/-1;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;font-size:16px}
+.chk input{width:22px;min-height:22px;accent-color:var(--neon)}
 .hint{font-size:14px;color:var(--mute);margin:8px 0 0}
-.big{font:800 clamp(34px,6vw,56px)/1 Orbitron,sans-serif;color:var(--neon)}
-.big small{font-size:.4em;color:var(--mute)}
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
-.kpis div{border:1px solid var(--line);padding:10px}.kpis b{display:block;font-size:22px;white-space:pre-line}.kpis span{font-size:14px;color:var(--mute)}
-.bars{display:grid;gap:7px}
+.big{font:800 clamp(40px,6.6vw,70px)/1 Orbitron,sans-serif;background:linear-gradient(100deg,#fff,var(--neon) 60%,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 20px rgba(61,255,139,.3))}
+.big small{font-size:.32em;-webkit-text-fill-color:var(--mute);color:var(--mute);filter:none}
+.big.pop{animation:pop .45s ease}
+@keyframes pop{0%{transform:scale(.97);opacity:.6}60%{transform:scale(1.02)}100%{transform:none;opacity:1}}
+.rlabel{font-weight:700;font-size:13.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--neon);margin-bottom:8px}
+#dayusd{font-size:20px;color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+@media(max-width:480px){.kpis{grid-template-columns:minmax(0,1fr)}}
+.kpis div{border:1px solid var(--line);border-radius:14px;padding:12px;background:rgba(0,0,0,.22)}.kpis b{display:block;font-size:21px;white-space:pre-line;font-variant-numeric:tabular-nums}.kpis span{font-size:13.5px;color:var(--mute)}
+.bars{display:grid;gap:9px}
 .bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:15px}
 @media(max-width:480px){.bar{grid-template-columns:minmax(0,1fr) 6em}.bar .t{grid-column:1/-1}}
-.bar .tr{height:16px;background:rgba(127,127,127,.15)}.bar .f{height:100%}
-.bar .v{text-align:end;font-variant-numeric:tabular-nums}
-.keep{background:var(--neon)}.bond{background:#2db6ff}.burn{background:var(--pink)}.dev{background:#8a8a8a}.fee{background:var(--gold)}
+.bar .tr{height:12px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}.bar .f{height:100%;border-radius:99px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.bar .v{text-align:end;font-variant-numeric:tabular-nums;font-weight:700}
+.keep{background:linear-gradient(90deg,#1fd16b,var(--neon));box-shadow:0 0 12px rgba(61,255,139,.5)}.bond{background:linear-gradient(90deg,#1a8fd6,var(--cyan))}.burn{background:linear-gradient(90deg,#c4135a,var(--pink))}.dev{background:#7d8a86}.fee{background:linear-gradient(90deg,#c99300,var(--gold))}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:16px}
-th{text-align:start;color:var(--mute);font-weight:700;font-size:14px;padding:8px;border-bottom:1.5px solid var(--line)}
-td{padding:9px 8px;border-bottom:1px solid rgba(127,127,127,.18)}
-tr.me td{background:rgba(61,255,95,.12)}td.n{font-variant-numeric:tabular-nums;text-align:end}th.n{text-align:end}
-code{font-size:14px;overflow-wrap:anywhere}
+th{text-align:start;color:var(--mute);font-weight:700;font-size:13px;letter-spacing:.6px;text-transform:uppercase;padding:10px 8px;border-bottom:1px solid var(--line2)}
+td{padding:11px 8px;border-bottom:1px solid var(--line)}
+tbody tr{transition:background .2s}tbody tr:hover td{background:rgba(120,255,190,.05)}
+tr.me td{background:rgba(61,255,139,.12)}td.n{font-variant-numeric:tabular-nums;text-align:end}th.n{text-align:end}
+code{font-size:13.5px;overflow-wrap:anywhere;color:var(--cyan)}
 a{color:var(--neon)}
-.note{font-size:14px;color:var(--mute);margin-top:10px}
-.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.tools button{font:700 15px Rajdhani;padding:8px 14px;min-height:44px;background:none;color:var(--ink);border:1.5px solid var(--line);cursor:pointer}.tools button:hover{border-color:var(--neon)}.tools .ok{color:var(--neon);align-self:center;font-weight:700}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.tools button{font:700 15px Rajdhani;padding:9px 16px;min-height:44px;background:rgba(255,255,255,.04);color:var(--ink);border:1px solid var(--line2);border-radius:11px;cursor:pointer;transition:border-color .2s,background .2s}.tools button:hover{border-color:var(--neon);background:rgba(61,255,139,.08)}.tools .ok{color:var(--neon);align-self:center;font-weight:700}
 .hl{color:var(--ink)}
-.src{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}@media(max-width:760px){.src{grid-template-columns:minmax(0,1fr)}}.src h3{font:700 18px Rajdhani,sans-serif;margin:0 0 6px;color:var(--ink)}.src ul{margin:0;padding-inline-start:20px}.src li{margin:5px 0}
+#how{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;counter-reset:h}
+#how li{counter-increment:h;padding:14px 14px 14px 52px;position:relative;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.2)}
+#how li:before{content:counter(h);position:absolute;left:14px;top:13px;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:800 13px Orbitron;color:#022;background:linear-gradient(135deg,var(--neon),var(--cyan))}
+.src{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}@media(max-width:760px){.src{grid-template-columns:minmax(0,1fr)}}.src h3{font:700 19px Rajdhani,sans-serif;margin:0 0 6px;color:var(--ink)}.src ul{margin:0;padding-inline-start:20px}.src li{margin:6px 0}
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}.reveal.in{opacity:1;transform:none}
 #sticky{display:none}
-@media(max-width:860px){#sticky{display:block;position:fixed;inset-inline:0;bottom:0;z-index:5;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1.5px solid var(--neon);font:800 20px/1.2 Orbitron,sans-serif;color:var(--neon);text-align:center;cursor:pointer;width:100%;border-inline:0;border-bottom:0}#sticky[hidden]{display:none}.wrap{padding-bottom:80px}}
-footer{margin-top:34px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:860px){#sticky{display:block;position:fixed;inset-inline:10px;bottom:10px;z-index:15;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:rgba(6,18,16,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--neon);border-radius:16px;font:800 18px/1.2 Orbitron,sans-serif;color:var(--neon);text-align:center;cursor:pointer;width:auto;box-shadow:0 10px 40px rgba(0,0,0,.5)}#sticky[hidden]{display:none}.wrap{padding-bottom:90px}}
+footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:18px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}html{scroll-behavior:auto}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div class="wrap">
-<header>
-  <div><h1>KRX earnings calculator</h1><p class="sub" data-t="tag">With AI tier reward, holder bracket, service bond and pool fee. Community tool, not by Keryx Labs.</p></div>
-  <div class="lang" role="group" aria-label="Language"><button id="l-en" aria-pressed="true">English</button> <button id="l-de" aria-pressed="false">Deutsch</button></div>
+<div class="topbar"><div class="topin">
+  <a class="mark" href="#top"><i>K</i>KRX Calculator</a>
+  <nav class="nav" aria-label="Sections"><a href="#calc" data-t="nav-calc">Calculator</a><a href="#s-tiers" data-t="nav-tiers">Tiers</a><a href="#s-pools" data-t="nav-pools">Pools</a><a href="#s-how" data-t="nav-how">Block split</a></nav>
+  <div class="lang" role="group" aria-label="Language"><button id="l-en" aria-pressed="true">EN</button><button id="l-de" aria-pressed="false">DE</button></div>
+</div></div>
+<div class="wrap" id="top">
+<header class="hero">
+  <div>
+    <span class="eyebrow" data-t="eyebrow">Keryx · Proof of Model · AI mining</span>
+    <h1>KRX earnings calculator</h1>
+    <p class="sub" data-t="tag">With AI tier reward, holder bracket, service bond and pool fee. Community tool, not by Keryx Labs.</p>
+    <div class="cta"><a class="btn" href="#calc" data-t="cta1">Calculate my earnings</a><a class="btn ghost" href="#s-pools" data-t="cta2">Compare pools</a></div>
+  </div>
+  <div class="stage" aria-hidden="true"><canvas id="hero3d"></canvas>
+    <div class="chips"><span class="chip" style="left:2%;top:14%">T0 → T7 <b>45–540 %</b></span><span class="chip" style="right:0;top:40%" data-t="chip2">Holder bracket <b>up to 100 %</b></span><span class="chip" style="left:8%;bottom:10%" data-t="chip3">7 pools compared</span></div>
+  </div>
 </header>
 
-<section class="calc">
+<section class="calc" id="calc">
   <div class="panel">
     <div class="fields">
       <div><label for="mhs" data-t="mhs">Your hashrate (MH/s)</label><input id="mhs" type="number" min="0" step="any" value="30"></div>
@@ -95,7 +149,8 @@ footer{margin-top:34px;font-size:14px;color:var(--mute);border-top:1px solid var
     <div class="tools"><button id="share" type="button" data-t="share">Copy link with these values</button><button id="reset" type="button" data-t="reset">Reset</button><span class="ok" id="copied" role="status"></span></div>
     <p class="hint" data-t="sample">Start values are examples (network about 28 GH/s, December 2026). Enter the current network hashrate from keryx-labs.com/stats.</p>
   </div>
-  <div class="panel">
+  <div class="panel result">
+    <div class="rlabel" data-t="rlabel">Your estimate</div>
     <div class="big" id="day" tabindex="-1">–</div>
     <div class="sub" id="dayusd"></div>
     <div class="kpis">
@@ -108,19 +163,19 @@ footer{margin-top:34px;font-size:14px;color:var(--mute);border-top:1px solid var
   </div>
 </section>
 
-<h2 data-t="h-tiers">Every tier at your hashrate</h2>
-<div class="panel"><div class="bars" id="tiers"></div>
+<h2 id="s-tiers" data-t="h-tiers">Every tier at your hashrate</h2>
+<div class="panel reveal"><div class="bars" id="tiers"></div>
 <p class="note" data-t="tiernote">Same hashrate for every tier, so this shows only the tier reward. Tiers 5 to 7 are paid above 100 % from the tier reserve, and the bonus shrinks if the reserve runs short.</p></div>
 
-<h2 data-t="h-pools">Known KRX pools</h2>
-<div class="panel scroll"><table class="stack" id="pools"></table>
+<h2 id="s-pools" data-t="h-pools">Known KRX pools</h2>
+<div class="panel scroll reveal"><table class="stack" id="pools"></table>
 <p class="note" data-t="poolnote">KRX per day uses your hashrate, tier and holder bracket for every pool. In a pool, the bracket of the pool's own mining address counts: a pool that holds few KRX keeps less of each block for everyone. Fees and servers change, the pool website is always right.</p></div>
 
-<h2 data-t="h-how">How a Keryx block is split</h2>
-<div class="panel"><ul id="how"></ul></div>
+<h2 id="s-how" data-t="h-how">How a Keryx block is split</h2>
+<div class="panel reveal"><ul id="how"></ul></div>
 
 <h2 data-t="h-src">Sources and help</h2>
-<div class="panel src">
+<div class="panel src reveal">
   <div>
     <h3 data-t="src-h">Where the numbers come from</h3>
     <ul>
@@ -173,6 +228,8 @@ const TX={
   th:["Pool","Server","Gebühr","Auszahlung","Mindestauszahlung","KRX / Tag","Hinweis"],web:"siehe Webseite",
   how:["75 % Miner-Anteil, skaliert mit der KI-Stufe (T0 45 % bis T7 540 %) und der Holder-Stufe (5 % bis 100 %). Was wegskaliert wird, wird verbrannt oder geht in die Stufen-Reserve.","20 % Service-Kaution (Escrow), etwa 22 h gesperrt und zurückgezahlt, wenn der Miner keine Strikes hat.","5 % Forschung und Entwicklung.","Transaktionsgebühren werden komplett verbrannt.","Holder-Stufe: gehaltene KRX im Vergleich zu deiner Tagesproduktion. 120-mal die Tagesproduktion behält 100 %.","Neue Auszahlungsadressen laufen etwa 14 h auf Probe zum T0-Satz.","Block-Subvention 5,4 KRX bei 10 Blöcken pro Sekunde im ersten Jahr (bis Mai 2027), danach wird sie langsam kleiner."]}};
 let L="en";
+Object.assign(TX.en,{eyebrow:"Keryx · Proof of Model · AI mining",cta1:"Calculate my earnings",cta2:"Compare pools","nav-calc":"Calculator","nav-tiers":"Tiers","nav-pools":"Pools","nav-how":"Block split",rlabel:"Your estimate",chip2:"Holder bracket up to 100 %",chip3:"7 pools compared"});
+Object.assign(TX.de,{eyebrow:"Keryx · Proof of Model · KI-Mining",cta1:"Meinen Ertrag berechnen",cta2:"Pools vergleichen","nav-calc":"Rechner","nav-tiers":"Stufen","nav-pools":"Pools","nav-how":"Block-Aufteilung",rlabel:"Deine Schätzung",chip2:"Holder-Stufe bis 100 %",chip3:"7 Pools im Vergleich"});
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(x,d=2)=>Number(x).toLocaleString(L==="de"?"de-DE":"en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -191,7 +248,7 @@ function draw(){
     $("holdinfo").hidden=false;$("holdinfo").textContent=T.holdinfo(fmt(r,1),LADDER[k][1],nx?fmt(nx[0]*prod-held,0):0,nx?nx[1]:0)}else $("holdinfo").hidden=true;
   const hold=+$("hold").value,
   fee=$("pool").value==="solo"?0:v("fee"),e=est(v("mhs"),v("net"),tier[3],hold,fee,v("sub"),$("bond").checked,v("inf")),price=v("price");
-  $("day").innerHTML=`${fmt(e.total)} <small>${esc(T.perday)}</small>`;
+  {const d=$("day"),h=`${fmt(e.total)} <small>${esc(T.perday)}</small>`;if(d.innerHTML!==h){d.innerHTML=h;d.classList.remove("pop");void d.offsetWidth;d.classList.add("pop")}}
   $("sticky").textContent=`${fmt(e.total)} ${T.perday}`+(price?` · ${usd(e.total*price)}`:"");
   $("dayusd").textContent=price?T.perusd(usd(e.total*price)):"";
   $("wk").textContent=`${fmt(e.total*7,1)} KRX\n${usd(e.total*7*price)}`;
@@ -240,6 +297,51 @@ fetch("https://api.coinpaprika.com/v1/tickers/krx-keryx").then(r=>r.json()).then
  .catch(()=>fetch("https://api.nonkyc.io/api/v2/ticker/KRX_USDT").then(r=>r.json()).then(d=>{d=Array.isArray(d)?d[0]:d;setPrice(parseFloat(d?.last_price??d?.lastPrice??d?.last),"NonKYC (KRX/USDT)","https://nonkyc.io/market/KRX_USDT")}).catch(()=>{}));
 $("price").addEventListener("input",()=>{$("price").dataset.touched="1";srcLine()});
 }
+</script>
+<script>
+// 3D hero: rotating KRX coin inside a slowly turning point network (plain canvas, no libraries)
+(()=>{const cv=document.getElementById("hero3d");if(!cv)return;const cx=cv.getContext("2d");
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;let W=0,H=0,D=1,mx=0,my=0,run=true,t0=performance.now();
+const N=window.innerWidth<600?260:420,P=[];for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
+const E=[];for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const d=(P[i][0]-P[j][0])**2+(P[i][1]-P[j][1])**2+(P[i][2]-P[j][2])**2;if(d<(N>300?.022:.035))E.push([i,j])}
+const S=[...Array(5)].map((_,k)=>({a:k/5*Math.PI*2,s:.35+k*.07,r:1.32+k*.05,tilt:.5+k*.18}));
+function size(){const b=cv.getBoundingClientRect();D=Math.min(devicePixelRatio||1,2);W=b.width;H=b.height;cv.width=W*D;cv.height=H*D;cx.setTransform(D,0,0,D,0,0)}
+function rot(p,ay,ax){let[x,y,z]=p;const c=Math.cos(ay),s=Math.sin(ay);[x,z]=[x*c+z*s,-x*s+z*c];const c2=Math.cos(ax),s2=Math.sin(ax);[y,z]=[y*c2-z*s2,y*s2+z*c2];return[x,y,z]}
+function proj(p,R){const f=3.2/(3.2+p[2]);return[W/2+p[0]*R*f,H/2+p[1]*R*f,f]}
+function coin(t,R){const ang=t*.9,w=Math.cos(ang),r=R*.36,th=r*.16,cxp=W/2,cyp=H/2;
+  // rim (thickness), drawn as stacked ellipses
+  const n=14;for(let i=n;i>=0;i--){const off=(i/n-.5)*th*Math.sin(ang);cx.beginPath();cx.ellipse(cxp+off,cyp,Math.max(Math.abs(w)*r,1),r,0,0,Math.PI*2);cx.fillStyle=`hsl(42,90%,${30+i*1.5}%)`;cx.fill()}
+  const g=cx.createRadialGradient(cxp-r*.35*w,cyp-r*.4,r*.1,cxp,cyp,r);g.addColorStop(0,"#fff6c2");g.addColorStop(.45,"#ffcd3c");g.addColorStop(1,"#b77800");
+  cx.beginPath();cx.ellipse(cxp+th*.5*Math.sin(ang),cyp,Math.max(Math.abs(w)*r,1),r,0,0,Math.PI*2);cx.fillStyle=g;cx.fill();
+  cx.save();cx.translate(cxp+th*.5*Math.sin(ang),cyp);cx.scale(Math.max(Math.abs(w),.02),1);
+  cx.strokeStyle="rgba(120,70,0,.55)";cx.lineWidth=r*.05;cx.setLineDash([r*.09,r*.06]);cx.beginPath();cx.arc(0,0,r*.82,0,Math.PI*2);cx.stroke();cx.setLineDash([]);
+  cx.fillStyle="rgba(110,60,0,.85)";cx.font=`800 ${r*.52}px Orbitron, sans-serif`;cx.textAlign="center";cx.textBaseline="middle";cx.fillText("KRX",0,r*.04);cx.restore();
+  // shine sweep
+  const sx=cxp+Math.sin(t*1.7)*r*.6*w;const sg=cx.createLinearGradient(sx-r*.3,cyp-r,sx+r*.3,cyp+r);sg.addColorStop(0,"rgba(255,255,255,0)");sg.addColorStop(.5,"rgba(255,255,255,.35)");sg.addColorStop(1,"rgba(255,255,255,0)");
+  cx.save();cx.beginPath();cx.ellipse(cxp+th*.5*Math.sin(ang),cyp,Math.max(Math.abs(w)*r,1),r,0,0,Math.PI*2);cx.clip();cx.fillStyle=sg;cx.fillRect(cxp-r,cyp-r,r*2,r*2);cx.restore()}
+function frame(now){if(!run)return;const t=still?2:Math.max(0,(now-t0)/1000);cx.clearRect(0,0,W,H);const R=Math.min(W,H)*.42,ay=t*.18+mx*.5,ax=-.35+my*.3;
+  const glow=cx.createRadialGradient(W/2,H/2,0,W/2,H/2,R*1.2);glow.addColorStop(0,"rgba(61,255,139,.16)");glow.addColorStop(.5,"rgba(56,225,255,.06)");glow.addColorStop(1,"rgba(0,0,0,0)");cx.fillStyle=glow;cx.fillRect(0,0,W,H);
+  const Q=P.map(p=>{const q=rot(p,ay,ax);return[...proj(q,R),q[2]]});
+  cx.lineWidth=.7;for(const[i,j]of E){const a=Q[i],b=Q[j],z=(a[3]+b[3])/2;if(z>.6)continue;const al=.05+.22*(1-(z+1)/2);cx.strokeStyle=`rgba(61,255,139,${al})`;cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke()}
+  const back=[],front=[];Q.forEach(q=>(q[3]>0?back:front).push(q));
+  const dot=q=>{const al=.25+.75*(1-(q[3]+1)/2);cx.fillStyle=`rgba(${q[3]<0?"150,255,200":"56,225,255"},${al})`;cx.beginPath();cx.arc(q[0],q[1],1.1+q[2]*1.3,0,Math.PI*2);cx.fill()};
+  back.forEach(dot);
+  // data pulses travelling to the coin
+  for(let k=0;k<6;k++){const p=P[(((k*67+Math.floor(t*2)*13)%N)+N)%N],q=rot(p,ay,ax),s=proj(q,R),u=(t*.8+k/6)%1;const x=s[0]+(W/2-s[0])*u,y=s[1]+(H/2-s[1])*u;cx.fillStyle=`rgba(255,220,120,${.9*(1-u)})`;cx.beginPath();cx.arc(x,y,2.2,0,Math.PI*2);cx.fill()}
+  coin(t,R);
+  front.forEach(dot);
+  // orbiting GPU cubes
+  for(const o of S){const a=o.a+t*o.s,p=rot([Math.cos(a)*o.r,Math.sin(a)*Math.sin(o.tilt)*o.r*.5,Math.sin(a)*o.r],ay*.3,ax),s=proj(p,R),z=8*s[2];cx.save();cx.translate(s[0],s[1]);cx.rotate(a);cx.fillStyle=p[2]<0?"rgba(61,255,139,.9)":"rgba(61,255,139,.35)";cx.shadowColor="#3dff8b";cx.shadowBlur=p[2]<0?14:0;cx.fillRect(-z,-z*.6,z*2,z*1.2);cx.fillStyle="rgba(3,7,10,.8)";cx.beginPath();cx.arc(-z*.45,0,z*.38,0,Math.PI*2);cx.arc(z*.45,0,z*.38,0,Math.PI*2);cx.fill();cx.restore()}
+  if(!still)requestAnimationFrame(frame)}
+size();addEventListener("resize",size);
+addEventListener("pointermove",e=>{mx=(e.clientX/innerWidth-.5);my=(e.clientY/innerHeight-.5)},{passive:true});
+if("IntersectionObserver"in window)new IntersectionObserver(es=>{const v=es[0].isIntersecting&&!document.hidden;if(v&&!run){run=true;requestAnimationFrame(frame)}else if(!v)run=false}).observe(cv);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)run=false;else if(!run){run=true;requestAnimationFrame(frame)}});
+requestAnimationFrame(frame);
+// tilt the result card a little with the pointer (desktop only)
+const card=document.querySelector(".result");if(card&&!still&&matchMedia("(hover:hover)").matches){card.addEventListener("pointermove",e=>{const b=card.getBoundingClientRect(),x=(e.clientX-b.left)/b.width-.5,y=(e.clientY-b.top)/b.height-.5;card.style.transform=`perspective(1000px) rotateY(${x*5}deg) rotateX(${-y*5}deg)`});card.addEventListener("pointerleave",()=>card.style.transform="")}
+// reveal sections on scroll
+const R=document.querySelectorAll(".reveal");if("IntersectionObserver"in window&&!still){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{rootMargin:"0px 0px -8% 0px"});R.forEach(n=>io.observe(n))}else R.forEach(n=>n.classList.add("in"))})();
 </script>
 </body>
 </html>
