@@ -1,6 +1,7 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
-"""Launcher for the packaged (no Python needed) version of Keryx Node Sentinel.
-Starts the dashboard server, opens it in its own app-style window and keeps running until you close this window."""
+"""Starts Keryx Node Sentinel: the dashboard server, its own app-style window and the HTTPS gateway for phones. Runs until you
+close this window. Used by start.bat, start.sh and the packaged program (no Python needed).
+KERYX_BROWSER_TAB=1 opens a normal browser tab, KERYX_NO_WINDOW=1 opens nothing, KERYX_PORT changes the port."""
 import os
 import shutil
 import subprocess
@@ -12,11 +13,6 @@ import webbrowser
 
 PORT = int(os.getenv("KERYX_PORT", "8501"))
 URL = f"http://localhost:{PORT}"
-
-
-def base_dir() -> str:
-    """Folder with app.py, assets/ and .streamlit/ (inside the bundle when packaged)."""
-    return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
 
 def home_dir() -> str:
@@ -47,13 +43,13 @@ def find_app_browser():
 def open_window():
     if os.environ.pop("KERYX_UPDATED", "") == "1":   # restarted by the one-click update: the open window reloads itself
         return
-    for _ in range(120):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(240):
         try:
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            opener.open(f"{URL}/_stcore/health", timeout=2).read()
+            opener.open(f"{URL}/api/health", timeout=2).read()
             break
-        except Exception:
-            time.sleep(1)
+        except OSError:
+            time.sleep(0.5)
     else:
         return
     browser = find_app_browser()
@@ -66,19 +62,17 @@ def open_window():
 
 def main():
     os.environ.setdefault("KERYX_HOME", home_dir())
-    app = os.path.join(base_dir(), "app.py")
-    os.chdir(base_dir())                      # so .streamlit/config.toml is found
     print("Keryx Node Sentinel is starting - it opens in its own window.")
     print("Keep THIS window open; closing it stops the Sentinel (and the history recording and alerts).")
-    threading.Thread(target=open_window, daemon=True).start()
-    if base_dir() not in sys.path:
-        sys.path.insert(0, base_dir())
-    from sentinel import lan_https             # HTTPS for phones and other PCs in the home network (:8443)
-    lan_https.start_background()
-    from streamlit.web import cli
-    sys.argv = ["streamlit", "run", app, "--server.headless", "true", "--server.port", str(PORT),
-                "--global.developmentMode", "false", "--browser.gatherUsageStats", "false"]
-    sys.exit(cli.main())
+    from sentinel import lan_https
+    from sentinel.web.server import serve
+    if os.getenv("KERYX_NO_WINDOW") != "1":
+        threading.Thread(target=open_window, daemon=True).start()
+    lan_https.start_background()               # HTTPS for phones and other PCs in the home network (:8443)
+    if not serve(port=PORT):
+        print(f"Port {PORT} is in use. The Sentinel is probably already running: {URL}")
+        time.sleep(5)                          # long enough to read it, and for the window of the running Sentinel to open
+        sys.exit(1)
 
 
 if __name__ == "__main__":

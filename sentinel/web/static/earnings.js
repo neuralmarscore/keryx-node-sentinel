@@ -176,7 +176,7 @@ export function createEarnings(kit) {
           e.preventDefault();
           run(async () => { await save(); return kit.post("/api/pools/use", { id: p.id, server: server.value }); }, a => {
             pools.current = p.id; p.address = address.value.trim(); poolTable();
-            return T("{p} is now your pool ({s}). Create the start file for the miner again in the start menu so the miner uses it.", { p: a.name, s: a.server });
+            return T("{p} is now your pool ({s}). Create the start file for the miner again in the settings so the miner uses it.", { p: a.name, s: a.server });
           });
         } },
         kit.field(T("Server"), server),

@@ -69,9 +69,14 @@ export function createKit({ T, num, language, currency }) {
     },
     button: (text, onclick, props = {}) => el("button", { type: "button", className: "btn", onclick, ...props }, T(text)),
 
+    async get(url) {
+      const r = await fetch(url, { headers: { "x-lang": language() } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    },
     // Sends JSON. The extra header proves to the server that the request comes from its own page.
     async post(url, body = {}, signal) {
-      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-sentinel": "1" }, body: JSON.stringify(body), signal });
+      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-sentinel": "1", "x-lang": language() }, body: JSON.stringify(body), signal });
       const answer = await r.json().catch(() => null);
       if (!r.ok) throw Object.assign(new Error(typeof answer?.detail === "string" ? T(answer.detail) : `HTTP ${r.status}`), { status: r.status });
       return answer;
@@ -98,7 +103,7 @@ export function recorder(kit, kind, redraw, { live = true } = {}) {
   };
   function mark() {
     for (const b of node.firstChild.children) b.setAttribute("aria-pressed", b.value === String(h.range));
-    node.lastChild.textContent = h.range && h.data && !h.data.t.length ? kit.T("Nothing recorded yet. The normal Sentinel records the history while it runs.") : "";
+    node.lastChild.textContent = h.range && h.data && !h.data.t.length ? kit.T("Nothing recorded yet. The Sentinel records the history while it runs.") : "";
   }
   async function load() {
     const wanted = h.range;

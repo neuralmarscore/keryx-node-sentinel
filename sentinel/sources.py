@@ -13,7 +13,7 @@ def api_call(url: str, timeout: int = 3):
         return None
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@cached(60)
 def fetch_krx_quote(on: bool = True):
     """(price_usd, source, change_24h_%) – CoinPaprika first, then nonkyc. Cached for 60 s. on=False: no lookup."""
     if not on:
@@ -54,7 +54,7 @@ def _fetch_nonkyc():
     return None, False
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@cached(60)
 def fetch_providers(on: bool = True):
     """AI providers currently online per tier (public endpoint, read-only). Returns dict or None."""
     if not on:
@@ -75,7 +75,7 @@ def fetch_providers(on: bool = True):
         return None
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@cached(3600)
 def fetch_fx_rate(code: str, on: bool = True):
     """Units of `code` per 1 USD."""
     if code == "USD":
@@ -89,11 +89,11 @@ def fetch_fx_rate(code: str, on: bool = True):
         return None, False
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@cached(30)
 def fetch_wallet_balance(address: str, on: bool = True):
     """Returns (balance | None, info). info explains errors or shows the raw response."""
     if not on:
-        return None, "Online wallet lookup is switched off (start menu → Privacy). The balance comes from your node."
+        return None, "Online wallet lookup is switched off (Settings → Privacy). The balance comes from your node."
     if not WALLET_API_URL:
         return None, "No wallet API configured."
     url = WALLET_API_URL.replace("{address}", urllib.parse.quote(address, safe=""))
@@ -127,7 +127,7 @@ def fetch_wallet_balance(address: str, on: bool = True):
     return bal, f"OK (raw value: {d.get(key)})"
 
 
-@st.cache_data(ttl=120, show_spinner=False)
+@cached(120)
 def fetch_holder_reward(address: str, on: bool = True):
     """Miner holder reward from the explorer: dict (KRX values already converted) or None. Never raises."""
     if not on or not address or not HOLDER_API_URL:
@@ -160,7 +160,7 @@ def fetch_holder_reward(address: str, on: bool = True):
         return None
 
 
-@st.cache_data(ttl=120, show_spinner=False)
+@cached(120)
 def fetch_service_status(address: str, on: bool = True):
     """Inference service standing (strikes, misses, burns) and answered requests of a miner address, or None."""
     if not on or not address:
@@ -190,14 +190,6 @@ def fetch_service_status(address: str, on: bool = True):
     except (TypeError, ValueError, AttributeError):
         return None
     return res
-
-
-def last_good(key: str, value, fallback):
-    """Remembers the last valid value (instead of hard fallbacks)."""
-    if value is not None:
-        st.session_state[key] = value
-        return value, True
-    return st.session_state.get(key, fallback), False
 
 
 # --- LIVE STREAM (server-sent events from keryx-labs.com) ---
@@ -305,7 +297,7 @@ class NetworkFeed:
             }
 
 
-@st.cache_resource
+@cached()
 def start_feed() -> NetworkFeed:
     return NetworkFeed()
 
@@ -353,14 +345,14 @@ class NodeRpc:
         self.sub_info = ""
         self.last_raw = ""
         self.last_update = 0.0
-        self.url = NODE_WS_URL       # changed from the start menu through configure()
+        self.url = NODE_WS_URL       # changed from the settings through configure()
         self.enabled = True          # False: the user runs no own node (e.g. pool mining)
         self._gen = 0                # bumped on every change so a running connection reconnects
         if websocket:
             threading.Thread(target=self._run, daemon=True).start()
 
     def configure(self, url: str, enabled: bool):
-        """Node address and on/off from the start menu. A change closes the current connection."""
+        """Node address and on/off from the settings. A change closes the current connection."""
         url = (url or "").strip() or NODE_WS_URL
         with self.lock:
             if url != self.url or enabled != self.enabled:
@@ -436,7 +428,7 @@ class NodeRpc:
                 while True:
                     now = time.time()
                     with self.lock:
-                        if self._gen != gen:      # address changed or node switched off in the start menu
+                        if self._gen != gen:      # address changed or node switched off in the settings
                             break
                     if now - last_dag >= 1:
                         self._send(ws, self.ID_DAG, "getBlockDagInfo")
@@ -482,7 +474,7 @@ class NodeRpc:
             }
 
 
-@st.cache_resource
+@cached()
 def start_node() -> NodeRpc:
     return NodeRpc()
 
@@ -535,7 +527,7 @@ def latest_release(repo: str):
     return result
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@cached(300)
 def local_version(log_path, kind: str, override: str):
     """Local version: 1) environment variable, 2) start of the log (64 KB only), 3) folder name."""
     if override:
@@ -672,7 +664,7 @@ def parse_miner_api(d):
         return None
 
 
-@st.cache_data(ttl=4, show_spinner=False)
+@cached(4)
 def fetch_miner_api(url: str):
     """Local miner API. Understands both miners:
     - Suprnova fork, mmpOS format (keryx-miner-supr --api-bind 127.0.0.1:4067, path /mmpos).
@@ -696,11 +688,11 @@ def fetch_miner_api(url: str):
     return None
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@cached(30)
 def fetch_pool_stats(url_tpl: str, address: str):
     """Optional pool API (JSON). Returns (dict | None, info). Field names are guesses -> tolerant."""
     if not url_tpl:
-        return None, "No pool API URL entered (sidebar)."
+        return None, "No pool API URL entered (settings)."
     url = url_tpl.replace("{address}", urllib.parse.quote(address, safe=""))
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})

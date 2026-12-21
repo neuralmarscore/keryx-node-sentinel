@@ -3,11 +3,17 @@
 A local dashboard for Keryx miners (solo and pool): mining, node, wallet, AI tiers, price and history in one interface.
 *Unofficial community tool, still in development – feedback welcome.*
 
-**Starts like a PC:** KERYX NODE OS boot, lock screen, automatic sign-in – then your desktop.
-
-![KERYX NODE OS start-up](docs/node-os.gif)
+![The Keryx Node Sentinel dashboard: rigs in 3D, hashrate, temperatures and earnings](docs/screenshot.png)
 
 🧮 **[KRX earnings calculator (web page)](docs/calculator/index.html)** – tier reward, holder bracket, service bond and pool fee, with the known KRX pools. Online: **[neuralmarscore.github.io/keryx-node-sentinel/calculator](https://neuralmarscore.github.io/keryx-node-sentinel/calculator/)**
+
+| Earnings & pools | GPUs |
+|---|---|
+| ![Earnings calculator](docs/images/earnings.jpg) | ![One card per graphics card](docs/images/gpus.jpg) |
+| **Farm** | **Settings & info** |
+| ![All rigs in one table](docs/images/farm.jpg) | ![Settings](docs/images/settings.jpg) |
+
+<sub>Pictures with example data.</sub>
 
 📖 **[Wiki / user guide](docs/wiki/Home.md)** – installation, first start, every tab explained, farm setup, Discord alerts, FAQ · **[Deutsch](docs/wiki/de/Home.md)**
 
@@ -22,33 +28,37 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 
 ## Features
 
-- **Languages:** English, Deutsch, Русский and 中文 – pick yours at the top of the start menu. All texts, alerts and the diagnosis switch over, and the diagnosis AI answers in the chosen language. The first start follows your system language. Technical terms such as hashrate, node and wallet stay as they are. Translations live in `i18n.py` – corrections from native speakers are welcome
+- **Languages:** English, Deutsch, Русский and 中文 – pick yours in the menu at the bottom left. All texts, alerts and the diagnosis switch over, and the diagnosis AI answers in the chosen language. The first start follows your system language. Technical terms such as hashrate, node and wallet stay as they are. Translations live in `i18n.py` – corrections from native speakers are welcome
+- **Live, every second:** the values come over one open connection and count up smoothly, without the page reloading. Your cards stand in a 3D rack: the fans turn and the colour shows the temperature; drag to look around
 - **Mining & Rig:** hashrate, blocks, escrow, GPU temperature/VRAM/power, RAM, history (15 min to 24 h, stored in SQLite)
 - **GPUs tab:** one row per card with status, hashrate, temperature, fan, power, kH/s per watt, VRAM and load, plus temperature and hashrate charts per card. Works for 1 to many cards; the cards on the first tab show the hottest GPU, average VRAM and total power
-- **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed under "Advanced: miner API" in the start menu. Without the API, hashrate comes from the miner log as before
+- **Miner API (optional):** start `keryx-miner` with `--api-bind 127.0.0.1:4067` and the Sentinel reads the live hashrate per GPU and the real miner version from its local API (`/mmpos`, mmpOS JSON format). The URL can be changed in the settings under "Miner & node". Without the API, hashrate comes from the miner log as before
 - **GPU support:** NVIDIA cards on Windows and Linux (driver installed). AMD cards on Linux (amdgpu driver: temperature, power, fan, VRAM, load). AMD on Windows: hashrate per card via the miner API, sensors show "n/a" because AMD has no simple open interface there. Without any GPU sensors everything else keeps working
 - **Earnings & pools tab:** an earnings calculator that counts what simple calculators leave out: your AI tier reward (T0 25 % … T8 1200 % from First Contact on, T0 45 % … T7 540 % before), the holder reward bracket, the 20 % service bond that comes back after about 22 h, the pool fee and AI inference rewards. Live values are filled in, every value can be changed to see "what if", and a table shows every tier at your hashrate. Below it the known KRX pools (Suprnova, NeuroPool, NushyPool, Nodvexa, Cryo Pool, KeryxPool, CommunistPool) with fee, payout, minimum payout, expected KRX per day and a ping test; one click makes a pool yours. "Expected vs. received" shows your luck in %, and each pool's live holder bracket is shown when you enter its mining address. All cards and tables use the same per-block formula, so the numbers match everywhere
-- **Farm tab:** watch several rigs from one PC. Enter your other rigs in the start menu under "Farm" (one per line, `Rig-2 = 192.168.1.21:4067`) and start their miners with `--api-bind 0.0.0.0:4067`. You get rigs online, farm hashrate, GPUs, shares, a farm estimate per day and a farm hashrate chart. Only do this inside your home network and never forward port 4067 in your router
+- **Farm tab:** watch several rigs from one PC. Enter your other rigs in the settings under "Farm: other rigs" (one per line, `Rig-2 = 192.168.1.21:4067`) and start their miners with `--api-bind 0.0.0.0:4067`. You get rigs online, farm hashrate, GPUs, shares, a farm estimate per day and a farm hashrate chart. Only do this inside your home network and never forward port 4067 in your router
 - **Alerts per card and per rig:** with several GPUs the webhook names the card that gets too hot or stops hashing; with a farm it reports a rig that stops answering or drops to 0 MH/s, and says when it is back
 - **Report a problem:** one click opens a GitHub issue with version, system info, diagnosis and (after a crash) the error message filled in, anonymized. You see everything before you send it. Developer on Discord: `raran88`
 - **Diagnosis:** a rule-based check (miner/node down, GPU heat, hashrate drop, few peers, orphans, reject rate …) always runs on the SETTINGS & INFO tab. Optionally a language model explains it: point it to a local [Ollama](https://ollama.com) (default `http://localhost:11434`, e.g. `qwen3:8b`) or any OpenAI-compatible endpoint. You can also type your own question (e.g. “Was last night stable?”): the model then gets the last 24 hours of history (2-hour averages) and your wallet change as context. Only anonymized facts are sent; with a local model nothing leaves your PC. One-click setup for Ollama and a model: run `setup-ai.bat` (Windows) or `setup-ai.sh` (Linux) – optional, not needed for the rest. A model on the mining GPU competes with the miner – run it on the CPU or another PC
 - **Solo and pool:** in pool mode shares, reject rate and an optional pool API
-- **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log. The node address can be changed in the start menu under "Node" (e.g. a node on another PC in your home network). No own node, e.g. when pool mining? Tick "I don't run my own node" there – the node warning disappears and network data comes from keryx-labs.com
-- **Start file for the miner:** in the start menu under "Start file for the miner" you pick the miner folder, AI tier, worker (pool) or node (solo), and the Sentinel writes `start-miner.bat` (Windows) or `start-miner.sh` (Linux) into that folder. It starts your miner (official or Suprnova fork) with the right options, including the stats API the dashboard reads, and starts it again if it stops. The miner itself is not downloaded or changed
+- **Node:** connection via JSON wRPC (port 24110), DAA score, balance; peers, blocks/s and orphans from the node log. The node address can be changed in the settings under "Miner & node" (e.g. a node on another PC in your home network). No own node, e.g. when pool mining? Tick "I don't run my own node" there – the node warning disappears and network data comes from keryx-labs.com
+- **Start file for the miner:** in the settings under "Start file for the miner" you pick the miner folder, AI tier, worker (pool) or node (solo), and the Sentinel writes `start-miner.bat` (Windows) or `start-miner.sh` (Linux) into that folder. It starts your miner (official or Suprnova fork) with the right options, including the stats API the dashboard reads, and starts it again if it stops. The miner itself is not downloaded or changed
 - **One-click update (standalone program):** when a new Sentinel release is out, the update banner gets an "Update now" button. It downloads the zip for your system from the GitHub release and only installs it if it matches the release's **signed** checksum list (Ed25519 signature made offline by the maintainer, public key built into the program; a hacked GitHub account alone cannot ship an update). Anything that does not match is deleted and nothing changes. Then it replaces the program files and restarts – your settings and history stay. Running from source? Use `git pull` as before
-- **Start-up like a PC:** a KERYX NODE OS boot screen, a lock screen with clock and date and an automatic sign-in lead to the desktop – once per start, click or press any key to skip
-- **Desktop look:** tabs live in a taskbar at the bottom with a clock tray, the settings open as a start menu from the start button, panels have window title bars, and the dashboard runs in its own window. The small animations pause by themselves after 20 s without mouse or keyboard, so a dashboard left open on a mining rig costs next to no GPU time; "Power saving look" in the start menu switches them and the window glow off completely. How often the open window redraws is adjustable too (3–60 s, default 5 s); recording and alerts run in the background either way, so on a single-GPU rig you can also simply close the window
-- **Open on your phone (HTTPS):** the start menu shows the dashboard address in your home network with a QR code – watch everything from your phone, tablet or laptop in the same Wi-Fi while the window on the mining PC stays closed. Other devices connect encrypted over `https://<PC>:8443`; the dashboard itself only listens on the PC. The browser warns once because a home network has no official certificate – compare the fingerprint shown in the start menu and continue
+- **Start-up like a PC:** a KERYX NODE OS boot screen, a lock screen with clock and date and an automatic sign-in lead to the desktop – once per start, click or press any key to skip. Not shown when the animation is switched off
+
+  ![KERYX NODE OS start-up](docs/node-os.gif)
+
+- **Desktop look:** tabs live in a taskbar at the bottom with a clock tray, the start button at the bottom left opens a small menu, and the dashboard runs in its own window. The small animations pause by themselves after 20 s without mouse or keyboard, so a dashboard left open on a mining rig costs next to no GPU time; the "Animation" switch in the menu turns them off completely. While the window is hidden or minimized it reads nothing at all; recording and alerts run in the background either way, so on a single-GPU rig you can also simply close the window
+- **Open on your phone (HTTPS):** the settings show the dashboard address in your home network with a QR code – watch everything from your phone, tablet or laptop in the same Wi-Fi while the window on the mining PC stays closed. Other devices connect encrypted over `https://<PC>:8443`; the dashboard itself only listens on the PC. The browser warns once because a home network has no official certificate – compare the fingerprint shown in the settings and continue
 - **Farm control for Keryx Mining OS rigs:** pair a rig once with the code from its screen, then restart/stop/start its miner, reboot it, set power limit, core/memory clock and fans per card, save overclock profiles for several rigs and read its command log – all from the FARM tab. End-to-end encrypted (TLS 1.3 straight to the rig, its certificate pinned) and every command signed with this PC's Ed25519 key; no shell, the rig checks every value. New overclocks run on trial and are undone automatically unless you keep them. Locked behind a control password. See [Farm control](docs/wiki/Farm.md#5-farm-control-keryx-mining-os-rigs)
 - **Watchdog on Mining OS rigs:** a miner that hangs at 0 H/s is restarted, a rig whose driver lost a GPU is rebooted (with limits), and you get told
 - **Alerts on your phone and by e-mail:** push messages through the free ntfy app (Android/iPhone, scan a QR code to subscribe), e-mail through your own mail provider (SMTP), and Discord/Slack as before
 - **Trends & projection:** from your recorded history the Sentinel computes the hashrate and GPU-temperature trend over 24 h and projects your earnings from the *measured* wallet change (per day, 30 days, time to your goal). Trends feed the diagnosis too ("hashrate sinking", "temperature creeping up"). No AI involved, just statistics
 - **Charts:** hashrate and power draw over the selected range (15 min – 24 h) and a 7-day wallet balance curve, all from the local history
 - **Wallet:** balance straight from the node or an API, value in your chosen currency; measured balance change over 24 h / 7 d (real earnings, not only an estimate)
-- **Miner holder reward & inference service:** your reward bracket (5 % … 100 %), holding ratio (balance ÷ 24 h gross production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the bracket ladder, and the 24 h split of your rewards into wallet, escrow, burned and inference – live from the keryx-labs.com explorer, with a local estimate as fallback. Below it your inference service standing: answered and paid requests, misses in a row, strikes and pending burns. Pool miners: enter the pool's mining address in the start menu to see the pool's bracket and standing (a pool below 100 % burns part of every block, which all its miners feel). Switch off with the wallet lookup in the start menu (Privacy)
-- **Alerts:** optional Discord/Slack webhook. Messages when the miner or node stops, the GPU exceeds 85 °C, or the hashrate drops (last 10 min vs. the 24 h before, threshold adjustable). Problems must persist ~1 min, repeat hourly, and a "resolved" message follows. Runs in a background thread, no browser needed (Streamlit must be running)
-- **Efficiency & costs:** kH/s per watt, GPU power cost per day/month and net profit per day (set your electricity price in the start menu)
-- **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP via the start menu
+- **Miner holder reward & inference service:** your reward bracket (5 % … 100 %), holding ratio (balance ÷ 24 h gross production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the bracket ladder, and the 24 h split of your rewards into wallet, escrow, burned and inference – live from the keryx-labs.com explorer, with a local estimate as fallback. Below it your inference service standing: answered and paid requests, misses in a row, strikes and pending burns. Pool miners: enter the pool's mining address in the settings to see the pool's bracket and standing (a pool below 100 % burns part of every block, which all its miners feel). Switch off with the wallet lookup in the settings (Privacy)
+- **Alerts:** optional Discord/Slack webhook. Messages when the miner or node stops, the GPU exceeds 85 °C, or the hashrate drops (last 10 min vs. the 24 h before, threshold adjustable). Problems must persist ~1 min, repeat hourly, and a "resolved" message follows. Runs in a background thread, no browser needed (the Sentinel must be running)
+- **Efficiency & costs:** kH/s per watt, GPU power cost per day/month and net profit per day (set your electricity price in the settings)
+- **Price & currency:** CoinPaprika (fallback: nonkyc); show balances and earnings in USD (default), EUR or GBP
 - **AI request history:** every AI inference your miner completes is stored with its time (never its content): requests in the last hour, 24 h and 7 days, requests per hour as a chart, and a diagnosis hint when no request came in for hours
 - **Every AI request timed:** the moment a request reaches your miner the Sentinel follows it through the log, to about a second: time waiting, time on the GPU, time until the network accepted the answer, and the total. Averages, median, fastest and slowest, how long mining paused for AI, KRX earned per request, audit challenges answered, a chart and a table of the last requests. Failed deliveries and missed audits show up in the diagnosis
 - **GATEWAY tab:** status of your local keryx-gateway (online, response time, API key OK), its models with live price per request and how many miners serve each one, and your own requests through it: count and KRX spent today (with your daily limit as a bar), answer times and a short log. Plus step-by-step setup. Only the free routes `/healthz` and `/v1/models` are read
@@ -81,19 +91,19 @@ Manual:
 
 ```
 pip install -r requirements.txt
-streamlit run app.py
+python run_sentinel.py
 ```
 
-The browser opens at http://localhost:8501. If `streamlit` is not found, use `python -m streamlit run app.py`.
+The dashboard opens at http://localhost:8501. `python app.py` starts it without opening a window, for a rig without a screen.
 
-Keep `app.py`, `i18n.py`, the `sentinel/` and `assets/` folders and `.streamlit/config.toml` together in the same folder. Your settings (`sentinel_state.json`) and history (`keryx_data.db`) are created next to `app.py` and are not copied when you reinstall into another folder.
+Keep all files and folders of the download together. Your settings (`sentinel_state.json`) and history (`keryx_data.db`) are created next to `run_sentinel.py` and are not copied when you reinstall into another folder.
 
 ## Setup
 
-1. Open the start menu (K button at the bottom left), pick your language and enter your **wallet address** (`keryx:...`).
+1. Pick your language in the menu at the bottom left, open the **SETTINGS & INFO** tab and enter your **wallet address** (`keryx:...`).
 2. Pick your **miner build** (Suprnova fork or official) and enter its version (e.g. 0.18.4 for the fork, 0.6.3 for the official miner) so the update check and the diagnosis compare against the right releases. **First Contact** (mainnet DAA 189,350,000, about 26 December 2026, 14:00 UTC) needs node **v1.7.0 or newer**, older nodes are disconnected, and the miner release made for it (check your miner's release page). The Sentinel (0.32.0+) switches tiers, prices and holder brackets by itself at that DAA score.
 3. If the logs are not found, set their paths via environment variables (see below).
-4. The node must run with wRPC enabled (`ws://127.0.0.1:24110`) and, for the balance, with the UTXO index. Node on another PC or no own node at all: set it in the start menu under "Node".
+4. The node must run with wRPC enabled (`ws://127.0.0.1:24110`) and, for the balance, with the UTXO index. Node on another PC or no own node at all: set it in the settings under "Miner & node".
 
 Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_data.db`. Do not share either file.
 
@@ -103,24 +113,26 @@ Your inputs are stored locally in `sentinel_state.json`, the history in `keryx_d
 |---|---|
 | `KERYX_WALLET` | default wallet address |
 | `KERYX_MINER_LOG` / `KERYX_NODE_LOG` | path to `keryx-miner.log` / `keryx.log` |
-| `KERYX_NODE_WS` | default wRPC address of the node (`ws://127.0.0.1:24110`); can also be changed in the start menu under "Node" |
+| `KERYX_NODE_WS` | default wRPC address of the node (`ws://127.0.0.1:24110`); can also be changed in the settings under "Miner & node" |
 | `KERYX_OFFLINE` | `1` switches off all online lookups (price, Keryx network data, wallet balance, update check), see [PRIVACY.md](PRIVACY.md) |
 | `KERYX_MINER_VERSION` / `KERYX_NODE_VERSION` | local versions for the update radar |
 | `KERYX_MINER_REPO` / `KERYX_NODE_REPO` | GitHub repos for the update radar |
 | `KERYX_POOL_API` | pool API URL, `{address}` is replaced |
 | `KERYX_PAPRIKA_URL` / `KERYX_PRICE_URL` / `KERYX_FX_URL` | price and exchange-rate sources (`{code}` in the FX URL is the target currency) |
 | `KERYX_PROVIDERS_URL` | AI providers endpoint (default `https://keryx-labs.com/api/v1/ai/providers`) |
-| `KERYX_WEBHOOK` | Discord/Slack webhook URL for alerts (or enter it in the start menu) |
+| `KERYX_WEBHOOK` | Discord/Slack webhook URL for alerts (or enter it in the settings) |
 | `KERYX_AI_URL` | URL of the AI gateway for the “Ask Keryx AI” tab |
+| `KERYX_PORT` | port of the dashboard on this PC (default `8501`) |
+| `KERYX_BROWSER_TAB` / `KERYX_NO_WINDOW` | `1` opens a normal browser tab / opens nothing |
 | `KERYX_DB` | path of the history database |
 
-Linux/macOS: `KERYX_NODE_LOG=/path/keryx.log streamlit run app.py`
+Linux/macOS: `KERYX_NODE_LOG=/path/keryx.log python run_sentinel.py`
 
-Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; streamlit run app.py`
+Windows (PowerShell): `$env:KERYX_NODE_LOG="D:\path\keryx.log"; python run_sentinel.py`
 
 ## Pool mining
 
-Switch the mining mode in the start menu to **Pool** and pick your pool under **Your pool**: server and fee are filled in (for pools that do not publish their server in a readable form, copy it from the pool website). The **Earnings & pools** tab compares all pools and measures their ping from your PC. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Shares and the reject rate are read from the miner log.
+Switch the mining mode in the settings to **Pool** and pick your pool under **Your pool**: server and fee are filled in (for pools that do not publish their server in a readable form, copy it from the pool website). The **Earnings & pools** tab compares all pools and measures their ping from your PC. You can paste your pool login (`keryx:ADDRESS.worker`) as the wallet address; the worker name is ignored. Shares and the reject rate are read from the miner log.
 
 ## Known limitations
 
@@ -135,7 +147,7 @@ This is an early community beta. What has been tested and what has not:
 - **History and alerts** only work while the Sentinel is running.
 - **Ask Keryx AI** was tested against a simulated keryx-gateway; real paid requests depend on your gateway wallet.
 
-Found a problem? Please open an issue and, if you can, attach the anonymized support export (start menu → Support export), or use the **🐞 Report a problem on GitHub** button in the tool. Developer on Discord: `raran88`.
+Found a problem? Please open an issue and, if you can, attach the anonymized support export (SETTINGS & INFO → Support export), or use the **🐞 Report a problem on GitHub** button in the tool. Developer on Discord: `raran88`.
 
 ## Diagnostics
 
@@ -146,12 +158,15 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 - Network hashrate and network share are estimates (formula unverified for Keryx).
 - The per-request price draft comes from the Keryx Discord and is not an official tariff.
 - Price data: Powered by [CoinPaprika](https://coinpaprika.com/coin/krx-keryx).
-- The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the start menu) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
-- Warnings and history only work while Streamlit is running.
+- The optional gateway field in the AI tab sends your question as a JSON POST (template editable in the settings) and reads `answer`/`text`/OpenAI-style `choices` plus `sources`/`citations`. The format is a guess until the official API exists. The bearer token is never saved to disk.
+- Warnings and history only work while the Sentinel is running.
 
 ## Project layout (for contributors)
 
-- `app.py` – the dashboard itself: start menu and the tabs
+- `run_sentinel.py` – starts the server and opens the window; `app.py` – the same without a window
+- `sentinel/web/` – the dashboard: `server.py` (FastAPI, live values over a WebSocket), one Python file per group of tabs, and `static/` with the page itself (plain HTML, CSS and JavaScript modules, no build step, no outside requests)
+- `sentinel/service.py` – what runs in the background: history, alerts, farm, HTTPS for phones
+- `streamlit/` – not the Streamlit package: a tiny stand-in so that Keryx Mining OS rigs up to 0.5, which still start the Sentinel with the old command, get the new dashboard
 - `sentinel/core.py` – configuration, language switch `T()`, privacy switches, saved settings, `APP_VERSION`
 - `sentinel/sources.py` – price, keryx-labs.com explorer and live stream, node wRPC, GitHub releases, miner and pool APIs
 - `sentinel/hardware.py` – GPU sensors (NVIDIA, AMD on Linux)
@@ -161,9 +176,8 @@ Found a problem? Please open an issue and, if you can, attach the anonymized sup
 - `sentinel/notify.py` – push (ntfy) and e-mail alerts
 - `sentinel/pools.py` – known KRX pools and the ping test
 - `sentinel/calc.py` – earnings calculator (tier reward, holder bracket, service bond, pool fee)
-- `sentinel/earnings.py` – the Earnings & pools tab
+- `sentinel/holder.py` – holder reward bracket
 - `tests/` – tests (`python -m unittest discover -s tests`)
-- `sentinel/ui.py` – CSS, cards, panels, tables, charts, header
 - `sentinel/assist.py` – Ask Keryx AI client, issue link, anonymizer, rule-based diagnosis and diagnosis AI
 - `i18n.py` – all translations (English is the source text)
 
@@ -190,7 +204,7 @@ Forks are welcome (MIT, see [License](#license)). The one-click update only inst
 
 ## Privacy
 
-Everything runs on your computer: no account, no telemetry, no private keys. The few online lookups (price, Keryx network data, wallet balance, update check) are listed in [PRIVACY.md](PRIVACY.md) and can each be switched off in the start menu. See also the [code signing policy](CODE_SIGNING_POLICY.md).
+Everything runs on your computer: no account, no telemetry, no private keys. The few online lookups (price, Keryx network data, wallet balance, update check) are listed in [PRIVACY.md](PRIVACY.md) and can each be switched off in the settings. See also the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 

@@ -57,7 +57,7 @@ export function createFarm(kit) {
       ["Rig", "Status", "Hashrate", "GPUs", "Accepted", "Rejected", "Miner", "Last answer"], rows.map(r => ({ cells: [r.local ? T(r.name) : `${r.secure ? "🔒 " : ""}${r.name}`,
         el("span", {}, kit.led(r.state), " ", T(r.status)), r.mhs == null ? "–" : `${num(r.mhs, 2)} MH/s`, r.gpus || "–", r.accepted == null ? "–" : num(r.accepted), r.rejected == null ? "–" : num(r.rejected),
         r.version || "–", r.age == null ? "–" : T("{n} s ago", { n: r.age })] })))] : [el("p", { className: "mute" }, T("Asking the rigs …"))]));
-    $("farm-hint").textContent = f.rigs.some(r => !r.local) ? "" : T("Add your other rigs in the start menu under 🏭 Farm. On each rig start the miner with --api-bind 0.0.0.0:4067; the Sentinel then asks it every 15 s over your home network. Only inside your home network – never forward port 4067.");
+    $("farm-hint").textContent = f.rigs.some(r => !r.local) ? "" : T("Add your other rigs in the settings under Farm. On each rig start the miner with --api-bind 0.0.0.0:4067; the Sentinel then asks it every 15 s over your home network. Only inside your home network – never forward port 4067.");
     control(f.control);
     history.tick();
     charts();

@@ -20,7 +20,7 @@ Test it from the Sentinel PC in a browser: `http://192.168.1.21:4067/mmpos` (use
 
 ## 2. In the Sentinel: enter the rigs
 
-Start menu → **🏭 Farm: other rigs** → one rig per line:
+**SETTINGS & INFO** → **Farm: other rigs** → one rig per line:
 
 ```
 Rig-2 = 192.168.1.21:4067
@@ -57,9 +57,9 @@ With [alerts](Alerts.md) (phone, e-mail or Discord) you also get a message when 
 
 Rigs that run [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) 0.3.0 or newer can be steered from here, not only watched.
 
-**Once: control password.** Start menu → **🛡 Farm control** → set a control password (8+ characters). Anyone in your home network can open the dashboard, only you can steer the rigs. After a restart of the Sentinel (or on another device) you unlock it with the password.
+**Once: control password.** In the **FARM** tab, under **Farm control**, set a control password (8+ characters). Anyone in your home network can open the dashboard, only you can steer the rigs. After a restart of the Sentinel (or on another device) you unlock it with the password.
 
-**Pair a rig.** The rig's screen shows a line **Control** with its address and a pairing code like `K7M2Q-XP9RT` (new every 10 minutes; over SSH: `sudo keryx-control code`). In **🛡 Farm control** enter the address (e.g. `192.168.1.21`) and the code, press **Pair**. The rig now appears in the RIGS list with a 🔒 and gets a **FARM CONTROL** panel:
+**Pair a rig.** The rig's screen shows a line **Control** with its address and a pairing code like `K7M2Q-XP9RT` (new every 10 minutes; over SSH: `sudo keryx-control code`). Under **Farm control** enter the address (e.g. `192.168.1.21`) and the code, press **Pair**. The rig now appears in the RIGS list with a 🔒 and gets a **FARM CONTROL** panel:
 
 | What | How |
 |---|---|
@@ -72,7 +72,7 @@ Rigs that run [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-o
 
 **How it is protected.** TLS 1.3 straight from this PC to the rig, no server in between; the rig's certificate is pinned at pairing. Pairing proves both sides know the code and saw the same certificate, so someone in between is noticed. Every command (also status requests) is signed with this PC's Ed25519 key over the rig's fingerprint, a growing counter, the command and its values: changed or replayed commands are refused. There is no shell: the rig only knows this fixed list and checks every value against what the card allows.
 
-Remove a pairing: **Forget** in the start menu, or on the rig `sudo keryx-control unpair <name>`. Undo all overclocks on the rig: `sudo keryx-control reset-oc`. Never forward port 4443 in your router.
+Remove a pairing: **Forget** in the FARM tab, or on the rig `sudo keryx-control unpair <name>`. Undo all overclocks on the rig: `sudo keryx-control reset-oc`. Never forward port 4443 in your router.
 
 ## Limits
 

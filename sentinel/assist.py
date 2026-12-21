@@ -4,7 +4,6 @@ from sentinel.core import *  # noqa: F401,F403
 from sentinel.sources import *  # noqa: F401,F403
 from sentinel.hardware import *  # noqa: F401,F403
 from sentinel.monitor import *  # noqa: F401,F403
-from sentinel.ui import *  # noqa: F401,F403
 import sentinel.core as core
 
 
@@ -125,11 +124,6 @@ def ask_ai(url: str, token: str, body_tpl: str, question: str, tier: str, ctx: s
     return {"answer": ans, "sources": srcs or _extract_sources(d), "raw": raw[:500], "receipt": receipt, "secs": secs, "code": 200}
 
 
-def md_safe(text: str) -> str:
-    return text.replace("[", "(").replace("]", ")").replace("\n", " ").strip()
-
-
-
 # --- 8b. SUPPORT EXPORT (anonymized, created locally only) ---
 RE_ADDR = re.compile(r"keryx(?:test|dev)?:[a-z0-9]{20,}", re.I)
 RE_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
@@ -161,7 +155,7 @@ DEV_DISCORD = "raran88"
 def issue_url(error: str = "", findings=(), extra=None) -> str:
     """Link to a new GitHub issue with the error and anonymized system info filled in. Nothing is sent until the user submits it."""
     info = {"Sentinel": f"v{APP_VERSION} ({'standalone' if getattr(sys, 'frozen', False) else 'Python ' + platform.python_version()})",
-            "OS": platform.platform(terse=True), "Language": core.LANG}
+            "OS": platform.platform(terse=True), "Language": core.lang()}
     info.update(extra or {})
     body = ["**What happened?**", "<!-- What did you do, what did you expect, what happened instead? -->", ""]
     if error:
@@ -169,7 +163,7 @@ def issue_url(error: str = "", findings=(), extra=None) -> str:
     body += ["**System**"] + [f"- {k}: {anonymize(str(v))}" for k, v in info.items()]
     if findings:
         body += ["", "**Diagnosis**"] + [f"- {anonymize(t)}" for _, t, _ in findings]
-    body += ["", "_If you can, attach the support ZIP (start menu → Support export, anonymized). "
+    body += ["", "_If you can, attach the support ZIP (tab Settings & Info → Support export, anonymized). "
                  "Never post your private key or seed phrase – nobody needs it._", f"_Developer on Discord: {DEV_DISCORD}_"]
     title = "Bug: " + (anonymize(error.strip().splitlines()[-1])[:90] if error else "")
     q = urllib.parse.urlencode({"title": title, "body": "\n".join(body)[:6000], "labels": "bug"})
@@ -308,7 +302,7 @@ def diagnose(f: dict):
     return out
 
 
-@st.cache_data(ttl=15, show_spinner=False)
+@cached(15)
 def llm_reachable(url: str) -> bool:
     """True if something answers at the endpoint (any HTTP answer counts, also 401/404)."""
     url = (url or "").strip().rstrip("/")
@@ -371,7 +365,7 @@ def llm_explain(url: str, model: str, token: str, facts: str, question: str = ""
         return {"error": T("URL must start with http:// or https://")}
     if not url.endswith("/chat/completions"):
         url += "/v1/chat/completions"
-    lang_hint = {"de": "German", "ru": "Russian", "zh": "Simplified Chinese"}.get(core.LANG)
+    lang_hint = {"de": "German", "ru": "Russian", "zh": "Simplified Chinese"}.get(core.lang())
     system = LLM_SYSTEM.replace("in plain English", "in plain " + lang_hint) + f" Answer in {lang_hint}." if lang_hint else LLM_SYSTEM
     msgs = [{"role": "system", "content": system},
             {"role": "user", "content": "Facts:\n" + facts + ("\n\nUser question: " + question[:500] if question else "")}]

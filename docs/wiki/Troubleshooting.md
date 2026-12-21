@@ -16,8 +16,8 @@ Normal. After a start the miner first downloads its AI model (minutes, up to ~28
 
 The node must run with wRPC enabled on port 24110 (`ws://127.0.0.1:24110`). For the balance from the node it also needs the UTXO index. Check with `wrpc_test.py` (Python version).
 
-- **Node on another PC:** enter its address in the start menu under "Node" (e.g. `ws://192.168.1.20:24110`) and start that node with `--rpclisten-json=0.0.0.0:24110`. Only inside your home network – never forward this port in your router.
-- **No own node** (e.g. pool mining): tick "I don't run my own node" under "Node". The warning disappears; network data then comes from keryx-labs.com.
+- **Node on another PC:** enter its address in **SETTINGS & INFO** → **Miner & node** (e.g. `ws://192.168.1.20:24110`) and start that node with `--rpclisten-json=0.0.0.0:24110`. Only inside your home network – never forward this port in your router.
+- **No own node** (e.g. pool mining): tick "I don't run my own node" there. The warning disappears; network data then comes from keryx-labs.com.
 
 ## GPU values show “n/a”
 
@@ -54,7 +54,7 @@ Click **🐞 Report a problem on GitHub** right below it. The error and system i
 
 ## Where is my data?
 
-`sentinel_state.json` (settings) and `keryx_data.db` (history) next to the program. Do not share them. For support use the anonymized ZIP: start menu → **Support export**.
+`sentinel_state.json` (settings) and `keryx_data.db` (history) next to the program. Do not share them. For support use the anonymized ZIP: **SETTINGS & INFO** → **Support export**.
 
 ## Still stuck?
 

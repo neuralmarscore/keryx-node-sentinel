@@ -4,7 +4,7 @@ from sentinel.core import *  # noqa: F401,F403
 
 
 # --- 5. HARDWARE ---
-@st.cache_resource
+@cached()
 def init_nvml():
     """List of NVML handles for all NVIDIA GPUs (empty if there is none / no driver)."""
     if pynvml is None:
@@ -173,7 +173,7 @@ def get_gpu_stats():
     return gpu_totals(gpu_readings())
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@cached(600)
 def get_gpu_info():
     """(name, VRAM in GiB) of the GPU with the most VRAM, or None. Names of several GPUs are joined for the header."""
     gpus = gpu_readings()

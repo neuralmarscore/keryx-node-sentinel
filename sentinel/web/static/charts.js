@@ -79,7 +79,7 @@ export function drawChart(node, c) {
   hover(node);
 }
 
-const clock = (c, t) => new Date(t * 1000).toLocaleTimeString(c.lang, { hour: "2-digit", minute: "2-digit", ...(c.to - c.from <= 900 ? { second: "2-digit" } : {}) });
+const clock = (c, t) => new Date(t * 1000).toLocaleString(c.lang, { ...(c.to - c.from > 100000 ? { day: "2-digit", month: "2-digit" } : {}), hour: "2-digit", minute: "2-digit", ...(c.to - c.from <= 900 ? { second: "2-digit" } : {}) });
 const label = (c, s, i) => (s.values[i] == null ? "–" : `${c.num(s.values[i], s.digits)} ${s.unit}`);
 
 function hover(node) {

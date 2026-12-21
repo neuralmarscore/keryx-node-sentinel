@@ -1,14 +1,14 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """Values of the MINING & RIG tab: network, wallet, earnings, holder reward, inference service and the recorded history.
 
-It only sends numbers and English texts; the page formats and translates them. Nothing is written: the history comes
-read-only from keryx_data.db, which the normal Sentinel records."""
+It only sends numbers and English texts; the page formats and translates them. The history is read from keryx_data.db, which
+sentinel/service.py records."""
 import os
 import sqlite3
 import time
 from pathlib import Path
 
-from sentinel import calc, core, monitor, pools, sources, ui
+from sentinel import calc, core, holder, monitor, pools, service, sources, updater
 
 HISTORY = {900: 10, 3600: 15, 21600: 90, 86400: 360}     # selectable range -> seconds per point (recorded every 5 s)
 HISTORY_GPU = {900: 30, 3600: 60, 21600: 180, 86400: 600}       # recorded every 30 s
@@ -76,14 +76,11 @@ def _last_good(key, value, fallback):
 
 
 class Settings:
-    """The saved settings this tab needs, read again every time so a change in the normal Sentinel counts at once."""
+    """The saved settings this tab needs, read again every time so a change counts at once."""
 
     def __init__(self):
         s = core.load_state()
-        for k in core.ONLINE:      # the privacy switches count here too
-            core.ONLINE[k] = bool(s.get(f"online_{k}", True)) and not core._OFF
-        addr = str(s.get("address", core.WALLET_ADDRESS)).split(".", 1)[0]      # "address.worker" is a pool login
-        self.address = addr if sources.address_to_pubkey_hex(addr) else ""
+        self.address = service.address()
         self.pool = s.get("mode") == "Pool"
         self.pool_api, self.pool_fee = s.get("pool_api", ""), float(s.get("pool_fee") or 0) if self.pool else 0.0
         self.pool_id = s.get("pool_id") or (pools.find(s.get("ms_pool_server"))[0] or {}).get("id") or pools.OTHER
@@ -98,33 +95,23 @@ class Settings:
         self.miner_version = s.get("miner_version", "")
 
 
-def _connections(cfg: Settings):
-    """Live stream and own node. The first call starts their threads."""
-    feed, node = sources.start_feed(), sources.start_node()
-    feed.set_address(cfg.address)
-    node.configure(cfg.node_ws, cfg.own_node)
-    node.set_address(cfg.address)
-    return feed.snapshot(), node.snapshot()
-
-
 def _net_mhs(difficulty, bps) -> float:
     return difficulty * 2 * bps / 1e6 if difficulty and bps else 0.0
 
 
 def network() -> dict:
     """Quick values for every tick, nothing is fetched here."""
-    cfg = Settings()
-    net, nd = _connections(cfg)
+    own_node = not core.load_state().get("no_node", False)
+    net, nd = service.connections()
     diff = nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"]
-    core.set_era(max(nd["daa"] or 0, net["daa"] or 0) or None)  # First Contact: tiers and holder brackets switch at the DAA score
     return {"daa": (nd["daa"] if nd["fresh"] else net["daa"]) or None, "difficulty": diff or None, "mhs": _net_mhs(diff, net["bps"]) or None,
-            "bpm": net["bps"] * 60 or None, "feed": net["connected"], "own_node": cfg.own_node, "node": nd["fresh"],
+            "bpm": net["bps"] * 60 or None, "feed": net["connected"], "own_node": own_node, "node": nd["fresh"],
             "source": "own node (wRPC)" if nd["fresh"] else "live stream keryx-labs.com"}
 
 
 def _holder(cfg: Settings, api, wallet_krx, gross_day):
     """Holder reward bracket: from the explorer when it knows the address, otherwise estimated from balance and production."""
-    ladder = ui.HOLDER_LADDER
+    ladder = core.HOLDER_LADDER
     if api:
         idx = max(i for i, (_, pct, _) in enumerate(ladder) if api["pct"] >= pct or i == 0)
         nxt = ladder[idx + 1] if idx + 1 < len(ladder) and api["next_need"] is not None else None
@@ -137,7 +124,7 @@ def _holder(cfg: Settings, api, wallet_krx, gross_day):
     w24 = history.wallet_stats(cfg.address, 86400)
     measured = bool(w24 and w24["full"] and w24["received"] > 0)
     production = w24["received"] if measured else gross_day
-    h = ui.holder_reward(wallet_krx, production)
+    h = holder.holder_reward(wallet_krx, production)
     return h and {"pct": h["pct"], "index": h["bracket"], "ratio": h["ratio"], "production": production, "live": False,
                   "source": "measured, last 24 h" if measured else "estimate from hashrate",
                   "next_pct": h["next"][1] if h["next"] else None, "next_ratio": h["next"][0] if h["next"] else None,
@@ -146,9 +133,9 @@ def _holder(cfg: Settings, api, wallet_krx, gross_day):
 
 def details(live: dict) -> dict:
     """The slower values, about every 5 s in a worker thread. `live` is the current snapshot() of the server.
-    The formulas are the ones of the normal Sentinel (app.py), so both show the same numbers."""
+    Wallet balance and expected earnings are recorded on the way, for the wallet history and the luck view."""
     cfg, on = Settings(), core.ONLINE
-    net, nd = _connections(cfg)
+    net, nd = service.connections()
     log = monitor.get_miner_stats(sources.miner_log_file)
     api = sources.fetch_miner_api(core.load_state().get("miner_api", sources.MINER_API_DEFAULT)) or {}
     node_log = monitor.get_node_log_stats(sources.node_log_file) if cfg.own_node else {"ok": False}
@@ -180,17 +167,30 @@ def details(live: dict) -> dict:
     if reward:
         holder_pct = reward["pct"]
     else:
-        holder_pct = 100 if cfg.pool else (ui.holder_reward(wallet or 0.0, gross_day) or {}).get("pct", 100)
-    tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card, like the normal Sentinel
+        holder_pct = 100 if cfg.pool else (holder.holder_reward(wallet or 0.0, gross_day) or {}).get("pct", 100)
+    tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card
     per_block = calc.per_block(core.TIER_INFO[tier or "T2"][4], holder_pct, subsidy, cfg.pool_fee)
     krx_day = blocks_day * per_block
+
+    if service.recorder:
+        if balance is not None:
+            service.recorder.record_balance(cfg.address, balance)
+        if krx_day > 0:
+            service.recorder.record_expect(cfg.address, krx_day)
 
     era = core.first_contact_active()       # from then on the prices are fixed in USD
     watts = history.averages(3600)[1] or live["watt"]
     cost = watts * 24 / 1000 * cfg.kwh if watts and cfg.kwh > 0 else None
-    service = sources.fetch_service_status(reward_addr, on["wallet"]) if reward_addr.startswith("keryx:") else None
+    standing = sources.fetch_service_status(reward_addr, on["wallet"]) if reward_addr.startswith("keryx:") else None
     hot = max((g["temp"] or 0 for g in live["gpus"]), default=0)
     miner_ver = api.get("version") or cfg.miner_version
+    # older nodes are disconnected at First Contact
+    node_ver = sources.local_version(sources.node_log_file, "node", os.getenv("KERYX_NODE_VERSION", "")) if cfg.own_node else None
+    node_old = bool(sources.parse_ver(node_ver) and sources.parse_ver(node_ver) < core.FIRST_CONTACT_NODE)
+    alerts = [[text, kw] for _, text, kw in monitor.health_checks(nd["fresh"], hot, bool(live["gpus"]), cfg.own_node)]
+    if era and node_old:
+        alerts.append(["Your node v{v} is too old: since First Contact the network disconnects nodes older than 1.7.0. Update it now.", {"v": node_ver}])
+    daa = max(nd["daa"] or 0, net["daa"] or 0)
     news = [{"name": r["name"], "local": r["local"], "new": r["rel"]["tag"],
              "url": r["rel"]["url"] if r["rel"]["url"].startswith("https://github.com/") else ""}
             for r in sources.radar_entries(miner_ver, cfg.official) if r["newer"]]
@@ -205,8 +205,10 @@ def details(live: dict) -> dict:
                   "shares_ok": log["shares_ok"], "shares_bad": log["shares_bad"], "ai_requests": log["ai_requests"]},
         "node_log": {k: node_log[k] for k in ("out_peers", "out_max", "blocks_s", "tpb", "orphans")} if node_log["ok"] else None,
         "holder": _holder(cfg, reward, wallet, gross_day), "holder_address": bool(reward_addr),
-        "service": service if service and service["is_miner"] else None,
-        "tier": tier, "alerts": [[text, kw] for _, text, kw in monitor.health_checks(nd["fresh"], hot, bool(live["gpus"]), cfg.own_node)],
-        "updates": news, "ladder": [list(x) for x in ui.HOLDER_LADDER],
+        "service": standing if standing and standing["is_miner"] else None,
+        "tier": tier, "alerts": alerts,
+        "updates": news, "self_update": updater.can_self_update(), "ladder": [list(x) for x in core.HOLDER_LADDER],
+        "upgrade": None if era else {"daa": core.FIRST_CONTACT_DAA, "node": node_ver, "node_old": node_old, "own_node": cfg.own_node,
+                                     "at": time.time() + (core.FIRST_CONTACT_DAA - daa) / calc.BPS_DEFAULT if daa else core.FIRST_CONTACT_ETA},
         "first_contact": era, "tiers": [{"tier": t[0], "model": t[2], "vram": t[3], "reward": t[4],
                                          "price": core.INFERENCE_USD[t[0]][0] / usd if era and usd else t[5]} for t in core.INFERENCE_TIERS]}

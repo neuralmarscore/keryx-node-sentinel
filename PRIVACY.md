@@ -18,7 +18,7 @@ Delete these files to remove all stored data.
 
 ## Connections the Sentinel makes on its own
 
-You can switch each of these off in the start menu under **Privacy: online lookups**. Starting the program with the environment variable `KERYX_OFFLINE=1` switches all of them off.
+You can switch each of these off in the SETTINGS & INFO tab under **Privacy: online lookups**. Starting the program with the environment variable `KERYX_OFFLINE=1` switches all of them off.
 
 | Lookup | Server | What is sent | Default |
 | --- | --- | --- | --- |

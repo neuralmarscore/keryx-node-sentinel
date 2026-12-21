@@ -2,7 +2,7 @@
 
 [← Wiki-Start](Home.md) · [🇬🇧 English](../Tabs.md)
 
-Die Reiter sitzen in der Taskleiste unten. In kleinen Fenstern wird bei den nicht gewählten Reitern nur das Symbol gezeigt. Unten rechts siehst du, ob Node oder Live-Stream verbunden sind (grün = System aktiv, orange = eingeschränkt), und die Uhrzeit.
+Die Reiter sitzen in der Taskleiste unten. Auf kleinen Bildschirmen zeigen die Reiter nur ihr Symbol. Unten rechts siehst du den Zustand (grün = Mining läuft und alle Karten sind OK, orange = eingeschränkt, rot = keine Verbindung zum Sentinel) und die Uhrzeit. Alle Live-Werte kommen jede Sekunde neu.
 
 ## MINING & RIG
 
@@ -14,7 +14,7 @@ Dein Rig auf einen Blick.
 - **Miner-Statistik:** Hashrate, Blöcke (Solo) oder Shares und Ablehnungsrate (Pool), KI-Anfragen.
 - **Diagramme:** Temperatur/VRAM/RAM, Hashrate und Stromverbrauch über den gewählten Zeitraum.
 - **Ertragsschätzung:** KRX und Geld pro Block und pro Tag.
-- **Miner Holder Reward:** deine Klammer (5–100 %), Haltequote (Guthaben ÷ Tagesproduktion, 240× = volle Belohnung seit First Contact, vorher 120×), fehlende KRX bis zur nächsten Klammer, die letzten 24 h aufgeteilt in Wallet, Escrow, verbrannt und Inferenz, und die Klammerleiter. Live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie im Startmenü einträgst.
+- **Miner Holder Reward:** deine Klammer (5–100 %), Haltequote (Guthaben ÷ Tagesproduktion, 240× = volle Belohnung seit First Contact, vorher 120×), fehlende KRX bis zur nächsten Klammer, die letzten 24 h aufgeteilt in Wallet, Escrow, verbrannt und Inferenz, und die Klammerleiter. Live von keryx-labs.com; im Pool-Modus für die Mining-Adresse des Pools, wenn du sie in den Einstellungen einträgst.
 
 ## ERTRAG & POOLS
 
@@ -54,7 +54,7 @@ Alles zu deinem lokalen [keryx-gateway](https://github.com/Keryx-Labs/keryx-gate
 
 - **Status:** online oder nicht, Antwortzeit der Statusabfrage, ob der API-Schlüssel passt, Zahl der Modelle und der günstigste Preis.
 - **Modelle und Preise:** live von deinem Gateway (`/v1/models`): jeder Tier mit Modell, Preis pro Anfrage in KRX und deiner Währung und wie viele Miner ihn bedienen. Dein eigener Tier ist markiert.
-- **Deine Anfragen über das Gateway:** Anfragen und ausgegebene KRX heute (UTC, wie das Tageslimit des Gateways), der Anteil an deinem Tageslimit als Balken (Limit im Startmenü → 🧠 KI-Gateway eintragen), Antwortzeiten und die letzten 10 Anfragen.
+- **Deine Anfragen über das Gateway:** Anfragen und ausgegebene KRX heute (UTC, wie das Tageslimit des Gateways), der Anteil an deinem Tageslimit als Balken (Limit im selben Reiter eintragen), Antwortzeiten und die letzten 10 Anfragen.
 - **Einrichtung** in fünf Schritten.
 
 Der Sentinel liest nur `/healthz` und `/v1/models`, das kostet nichts. Bezahlte Anfragen gehen nur aus KERYX-KI FRAGEN raus.
@@ -65,12 +65,13 @@ Stell der Keryx-KI direkt aus dem Sentinel Fragen. Jede Antwort ist eine bezahlt
 
 1. Lade keryx-gateway von seiner [Release-Seite](https://github.com/Keryx-Labs/keryx-gateway/releases) herunter.
 2. Leg mit `keryx-agent init` die Wallet an, schick etwas KRX an die angezeigte Adresse, wähle einen API-Schlüssel (`KERYX_GATEWAY_API_KEY`) und starte `keryx-gateway`.
-3. Startmenü → **🧠 KI-Gateway**: URL `http://127.0.0.1:8788`, dein API-Schlüssel, Format **OpenAI-kompatibel**, Modell **auto**.
+3. Trag im Reiter **GATEWAY** die URL `http://127.0.0.1:8788` und deinen API-Schlüssel ein. Anfrage-Format (**OpenAI-kompatibel**) und Modell (**auto**) stimmen schon; du findest sie unter EINSTELLUNGEN & INFO → **KI-Anfragen & Diagnose**.
 
 Wähle ein Tier mit Chat-Modell (seit First Contact T2 und T4–T8, vorher T2–T7) und frag los. Unter jeder Antwort siehst du die echten Kosten in KRX, die Anfrage-Transaktion und den Block. Quellen aus der Websuche des Gateways werden ebenfalls angezeigt. Stellst du dieselbe Frage innerhalb von 10 Minuten nochmal, kommt die gespeicherte Antwort, ohne doppelt zu bezahlen. Ausgabegrenzen stellst du im Gateway ein (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
 
 ## EINSTELLUNGEN & INFO
 
+- **Einstellungen:** Wallet, Miner und Node, Start-Datei für den Miner, Farm, Alarme, KI, Datenschutz und die Adresse fürs Handy. Jede Änderung wird sofort gespeichert.
 - **Diagnose:** eine regelbasierte Prüfung, die immer läuft (Miner/Node aus, Hitze, Hashrate-Einbruch, wenige Peers, verwaiste Blöcke, Ablehnungsrate, alte Miner-Version, Trends …). Optional stellst du der [Diagnose-KI](Diagnosis-AI.md) eine Frage.
 - **Prognose & Meilenstein**, **Netzwerk-Details**, **Wallet-Verlauf** (echte, gemessene Änderung), **Trends & Hochrechnung**, **Node**-Details aus dem Node-Log.
 - **Datenquellen:** woher jeder Wert kommt und ob es funktioniert.

@@ -2,7 +2,7 @@
 
 [← Wiki home](Home.md) · [🇩🇪 Deutsch](de/Tabs.md)
 
-The tabs sit in the taskbar at the bottom. On small windows only the icon of the inactive tabs is shown. The tray at the bottom right shows whether the node or live stream is connected (green = system active, orange = limited) and the time.
+The tabs sit in the taskbar at the bottom. On small screens the tabs show their icons only. The tray at the bottom right shows the state (green = mining and all cards OK, orange = limited, red = no connection to the Sentinel) and the time. All live values update every second.
 
 ## MINING & RIG
 
@@ -14,7 +14,7 @@ Your rig at a glance.
 - **Miner statistics:** hashrate, blocks (solo) or shares and reject rate (pool), AI requests.
 - **Charts:** temperature/VRAM/RAM, hashrate and power over the chosen history range.
 - **Earnings estimate:** KRX and money per block and per day.
-- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the start menu.
+- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the settings.
 
 ## EARNINGS & POOLS
 
@@ -52,7 +52,7 @@ Everything about your local [keryx-gateway](https://github.com/Keryx-Labs/keryx-
 
 - **Status:** online or not, response time of the health check, whether the API key is accepted, number of models and the cheapest price.
 - **Models and prices:** live from your gateway (`/v1/models`): every tier with its model, price per request in KRX and your currency, and how many miners serve it. Your own tier is highlighted.
-- **Your requests through the gateway:** requests and KRX spent today (UTC, like the gateway's daily limit), the share of your daily limit as a bar (enter the limit in the start menu → 🧠 AI gateway), answer times and the last 10 requests.
+- **Your requests through the gateway:** requests and KRX spent today (UTC, like the gateway's daily limit), the share of your daily limit as a bar (enter the limit in the same tab), answer times and the last 10 requests.
 - **Setup** in five steps.
 
 The Sentinel only reads `/healthz` and `/v1/models`, which cost nothing. Paid requests are only sent from ASK KERYX AI.
@@ -63,12 +63,13 @@ Ask the Keryx AI directly from the Sentinel. Every answer is a paid request on t
 
 1. Download keryx-gateway from its [releases](https://github.com/Keryx-Labs/keryx-gateway/releases).
 2. Create its wallet with `keryx-agent init`, send some KRX to the address it prints, choose an API key (`KERYX_GATEWAY_API_KEY`) and start `keryx-gateway`.
-3. Start menu → **🧠 AI gateway**: URL `http://127.0.0.1:8788`, your API key, format **OpenAI-compatible**, model **auto**.
+3. In the **GATEWAY** tab enter the URL `http://127.0.0.1:8788` and your API key. The request format (**OpenAI-compatible**) and model (**auto**) are already right; they are in SETTINGS & INFO → **AI requests & diagnosis**.
 
 Pick a tier with a chat model (T2 and T4–T8 since First Contact, T2–T7 before) and ask. Under each answer you see the real cost in KRX, the request transaction and the block. Sources from the gateway's web search are listed too. Asking the same question again within 10 minutes returns the saved answer instead of paying twice. Spending limits are set in the gateway (`KERYX_GATEWAY_MAX_COST_SOMPI`, `KERYX_GATEWAY_DAILY_LIMIT_SOMPI`).
 
 ## SETTINGS & INFO
 
+- **Settings:** wallet, miner and node, start file for the miner, farm, alerts, AI, privacy and the address for your phone. Every change is saved at once.
 - **Diagnosis:** a rule-based check that always runs (miner/node down, heat, hashrate drop, few peers, orphans, reject rate, old miner version, trends …). Optionally ask the [Diagnosis AI](Diagnosis-AI.md) a question.
 - **Forecast & milestone**, **network details**, **wallet history** (real, measured balance change), **trends & projection**, **node** details from the node log.
 - **Data sources:** where each value comes from and whether it works.

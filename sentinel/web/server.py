@@ -1,6 +1,6 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
-"""FastAPI server of the new dashboard. It shows values from the sentinel/*.py modules and records no history,
-so it can run at the same time as the Streamlit app. Settings only change when a button of the page is pressed.
+"""FastAPI server of the dashboard. It shows values from the sentinel/*.py modules; sentinel/service.py does the work that
+goes on without an open window.
 
     /              the page (static/index.html)
     /api/health    is the server up?
@@ -11,6 +11,8 @@ so it can run at the same time as the Streamlit app. Settings only change when a
     /api/calc, /api/pool...   earnings calculator and pools (earnings.py)
     /api/farm...   all rigs and farm control (farm.py)
     /api/ai, /api/gateway, /api/ask   AI requests, keryx-gateway and paid questions (ai.py)
+    /api/settings, /api/startfile, /api/alerts..., /api/update   (settings.py)
+    /api/info, /api/explain, /api/export   diagnosis, data sources and support (info.py)
     /ws            the live values every second"""
 import asyncio
 import ipaddress
@@ -18,16 +20,18 @@ import logging
 import os
 import socket
 import time
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 import psutil
+import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
-from sentinel import core, hardware, monitor, sources
-from sentinel.web import ai, earnings, farm, mining
+from sentinel import core, hardware, monitor, service, sources, updater
+from sentinel.web import ai, earnings, farm, info, mining, settings
 
-PORT = int(os.getenv("KERYX_WEB_PORT", "8510"))
+PORT = int(os.getenv("KERYX_PORT", "8501"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TICK = 1.0          # seconds between two live updates
 DETAILS = 5.0       # seconds between two readings of the slower values (wallet, earnings, holder reward)
@@ -82,6 +86,8 @@ class Guard:
             await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"text/plain")]})
             return await send({"type": "http.response.body", "body": b"Forbidden"})
 
+        core.set_page_lang(head.get(b"x-lang"))       # language of this window for sentences that the server writes
+
         async def send_with_headers(msg):
             if msg["type"] == "http.response.start":
                 msg["headers"] = [*msg.get("headers", []), *HEADERS]
@@ -92,8 +98,7 @@ class Guard:
 # --- live values ---
 def snapshot() -> dict:
     """Everything the page shows live. Blocking (sensors, miner API), so it runs in a worker thread."""
-    st = core.load_state()
-    api = sources.fetch_miner_api(st.get("miner_api", sources.MINER_API_DEFAULT))
+    api = service.miner_api()
     log = None if api else monitor.get_miner_stats(sources.miner_log_file)
     # a log that has not been written for 5 minutes belongs to a stopped miner: its last hashrate is not live
     age = monitor.file_age(sources.miner_log_file) if log and log["ok"] else None
@@ -120,7 +125,7 @@ def snapshot() -> dict:
 
 
 def reading() -> dict:
-    return {**snapshot(), "net": mining.network()}
+    return {**snapshot(), "net": mining.network(), "version": core.APP_VERSION, "update": updater.status()}
 
 
 class Live:
@@ -154,10 +159,16 @@ class Live:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Keryx Node Sentinel", version=core.APP_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def background(_):
+        await asyncio.to_thread(service.start)
+        yield
+
+    app = FastAPI(title="Keryx Node Sentinel", lifespan=background, version=core.APP_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(Guard)
     live = Live()
 
+    @app.get("/_stcore/health", include_in_schema=False)     # a window left open by Sentinel 0.32 or older waits for this and then reloads
     @app.get("/api/health")
     async def health():
         return {"ok": True, "version": core.APP_VERSION}
@@ -167,7 +178,7 @@ def create_app() -> FastAPI:
         st = core.load_state()
         lang = st.get("lang") or core._default_lang()
         return {"version": core.APP_VERSION, "langs": core.LANGS, "lang": lang if lang in core.LANGS else "en",
-                "still": bool(st.get("still", False)), "classic_port": int(os.getenv("KERYX_PORT", "8501"))}
+                "still": bool(st.get("still", False)), "privacy_ack": bool(st.get("privacy_ack"))}
 
     @app.get("/api/i18n/{lang}")
     def translations(lang: str):
@@ -189,6 +200,8 @@ def create_app() -> FastAPI:
     app.include_router(earnings.router(live.last))
     app.include_router(farm.router(live.last))
     app.include_router(ai.router(live.last))
+    app.include_router(info.router(live.last))
+    app.include_router(settings.router())
 
     @app.websocket("/ws")
     async def live_stream(ws: WebSocket):
@@ -207,4 +220,13 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+def serve(host: str = "127.0.0.1", port: int = PORT) -> bool:
+    """Runs the dashboard until it is stopped. False if the port is taken, usually by a Sentinel that is already running:
+    then nothing is started, so the history is never recorded twice."""
+    try:
+        sock = socket.create_server((host, port), backlog=100)
+    except OSError:
+        return False
+    uvicorn.Server(uvicorn.Config(create_app(), log_level="warning", proxy_headers=False, server_header=False,
+                                  timeout_graceful_shutdown=3)).run(sockets=[sock])
+    return True

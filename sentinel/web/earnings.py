@@ -1,11 +1,11 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """Earnings calculator and pool list of the EARNINGS & POOLS tab. The page sends the values of its form, the formulas stay in
-sentinel/calc.py, so the new page, the normal Sentinel and the tests count the same."""
+sentinel/calc.py, so the page and the tests count the same."""
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from sentinel import calc, core, minerstart, pools, sources
-from sentinel.earnings import first_contact_match
+from sentinel.holder import first_contact_match
 from sentinel.web import mining
 
 

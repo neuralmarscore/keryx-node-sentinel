@@ -21,7 +21,7 @@ import time
 
 from sentinel.signing import ed25519_public, ed25519_sign
 
-# same folder as the other settings (sentinel.core.HOME_DIR), without importing Streamlit here
+# same folder as the other settings (sentinel.core.HOME_DIR)
 HOME_DIR = os.getenv("KERYX_HOME") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROTO = "keryx-control-v1"
 PORT = 4443

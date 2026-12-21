@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from html import unescape
 from unittest import mock
 
 HOME = tempfile.mkdtemp(prefix="sentinel-web-test-")
@@ -19,11 +20,11 @@ try:
     from fastapi.testclient import TestClient
     from starlette.websockets import WebSocketDisconnect
 except ImportError as e:
-    raise unittest.SkipTest(f"pip install -r requirements-web.txt httpx2 ({e})")
+    raise unittest.SkipTest(f"pip install -r requirements.txt httpx2 ({e})")
 
-from sentinel.web import ai, earnings, farm, mining, server  # noqa: E402
+from sentinel.web import ai, earnings, farm, info, mining, server, settings  # noqa: E402
 
-BASE = "http://localhost:8510"
+BASE = "http://localhost:8501"
 CARD = {"index": 0, "name": "NVIDIA GeForce RTX 5060 Ti", "temp": 58.0, "vram_pct": 80.0, "vram_gib": 16.0, "power": 165.0,
         "bus": 1, "fan": 55.0, "util": 99.0, "vendor": "NVIDIA"}
 
@@ -41,13 +42,13 @@ class Server(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("NODE SENTINEL", r.text)
         self.assertIn("default-src 'self'", r.headers["content-security-policy"])
-        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "kit.js", "mining.js", "gpus.js", "earnings.js", "farm.js", "ai.js", "gateway.js", "markdown.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
+        for f in ("app.js", "rig3d.js", "style.css", "favicon.svg", "icons.svg", "charts.js", "dom.js", "kit.js", "mining.js", "gpus.js", "earnings.js", "farm.js", "ai.js", "gateway.js", "info.js", "settings.js", "markdown.js", "vendor/three.min.js", "fonts/rajdhani-latin-600-normal.woff2"):
             self.assertEqual(self.client.get("/" + f).status_code, 200, f)
 
     def test_config_does_not_give_away_settings(self):
         with mock.patch.object(server.core, "load_state", return_value={"address": "keryx:secret", "webhook_url": "x", "lang": "de"}):
             c = self.client.get("/api/config").json()
-        self.assertEqual(set(c), {"version", "langs", "lang", "still", "classic_port"})
+        self.assertEqual(set(c), {"version", "langs", "lang", "still", "privacy_ack"})
         self.assertEqual(c["lang"], "de")
 
     def test_translations(self):
@@ -58,19 +59,19 @@ class Server(unittest.TestCase):
     def test_only_this_pc_and_no_foreign_websites(self):
         for host in ("evil.example", "localhost.evil.example", "127.0.0.1.evil.example", socket.gethostname() + ".evil.example"):
             self.assertEqual(self.client.get("/api/live", headers={"host": host}).status_code, 403, host)
-        for host in ("127.0.0.1:8510", "192.168.1.20:8443", "[::1]:8510", socket.gethostname()):
+        for host in ("127.0.0.1:8501", "192.168.1.20:8443", "[::1]:8501", socket.gethostname()):
             self.assertEqual(self.client.get("/api/health", headers={"host": host}).status_code, 200, host)
         self.assertEqual(self.client.get("/api/health", headers={"origin": "https://evil.example"}).status_code, 403)
 
     def test_live_stream(self):
         with mock.patch.object(server, "reading", return_value={"mhs": 1.9}) as snap, \
              mock.patch.object(server.mining, "details", side_effect=ValueError("broken")), self.assertLogs("sentinel.web"):
-            with self.client.websocket_connect("/ws", headers={"host": "localhost:8510", "origin": BASE}) as ws:
+            with self.client.websocket_connect("/ws", headers={"host": "localhost:8501", "origin": BASE}) as ws:
                 for _ in range(2):      # an error in the slower values does not stop the live values
                     self.assertEqual(ws.receive_json(), {"mhs": 1.9, "details": None})
             self.assertGreaterEqual(snap.call_count, 2)
             with self.assertRaises(WebSocketDisconnect):
-                with self.client.websocket_connect("/ws", headers={"host": "localhost:8510", "origin": "https://evil.example"}):
+                with self.client.websocket_connect("/ws", headers={"host": "localhost:8501", "origin": "https://evil.example"}):
                     pass
 
 
@@ -172,7 +173,9 @@ class Details(unittest.TestCase):
     def test_privacy_switch_counts(self):
         asked = []
         with mock.patch.object(mining.core, "_OFF", False):
-            self.take({"address": WALLET, "online_wallet": False}, asked=asked)
+            with mock.patch.dict(mining.core.ONLINE), mock.patch.object(mining.core, "load_state", return_value={"online_wallet": False}):
+                mining.service.configure()
+                self.take({"address": WALLET, "online_wallet": False}, asked=asked)
         self.assertEqual(asked, [(WALLET, False)])
 
     def test_no_address(self):
@@ -450,18 +453,18 @@ class PageTexts(unittest.TestCase):
     def test_every_text_of_the_page_is_translated(self):
         read = self.read
         js, html = read("app.js"), read("index.html")
-        texts = {t.replace("&amp;amp;", "&amp;") for t in re.findall(r'data-t="([^"]+)"', html)}
-        tabs = re.findall(r'\["\w+", "([^"]+)", "\w+", \d\]', js)
+        texts = {unescape(t) for t in re.findall(r'data-t="([^"]+)"', html)}
+        tabs = re.findall(r'\["\w+", "([^"]+)", "\w+"\]', js)
         cards = re.findall(r'^  \["([^"]+)", "\w+", "([^"]+)", \d,', js, re.M)
         self.assertEqual((len(tabs), len(cards)), (8, 6))
         texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway"):
+        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway", "info", "settings"):
             tab = re.sub(r"^\s*//.*$|/\*.*?\*/", "", read(name + ".js"), flags=re.M)
             texts |= {t.replace("\\n", "\n") for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
-                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad)$", t)}
-        for part in (farm, earnings, ai):       # what the server answers when something is wrong
+                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|/egg off|Language / .*|Sentinel|QR|F:.*|Rig-2 = .*|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad)$", t)}
+        for part in (farm, earnings, ai, info, settings):       # what the server answers when something is wrong
             with open(part.__file__, encoding="utf-8") as f:
                 texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool")}
         texts |= {p["note"] for p in earnings.pools.POOLS if p.get("note")}
@@ -471,7 +474,7 @@ class PageTexts(unittest.TestCase):
     def test_every_icon_exists(self):
         have = set(re.findall(r'<symbol id="(\w+)"', self.read("icons.svg")))
         js = self.read("app.js")
-        used = set(re.findall(r'\["\w+", "[^"]+", "(\w+)", \d\]', js)) | set(re.findall(r'^  \["[^"]+", "(\w+)", "[^"]+", \d,', js, re.M))
+        used = set(re.findall(r'\["\w+", "[^"]+", "(\w+)"\]', js + self.read("settings.js"))) | set(re.findall(r'^  \["[^"]+", "(\w+)", "[^"]+", \d,', js, re.M))
         self.assertGreater(len(used), 8)
         self.assertEqual(used - have, set())
 

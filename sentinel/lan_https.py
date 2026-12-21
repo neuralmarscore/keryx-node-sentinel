@@ -1,13 +1,13 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """HTTPS for phones and other devices in your home network.
 
-The dashboard itself (Streamlit) only listens on this PC (http://localhost:8501), so the window on this PC works as
+The dashboard itself only listens on this PC (http://localhost:8501), so the window on this PC works as
 before. Other devices reach it through this small HTTPS gateway on port 8443: every byte between the phone and this PC
 is encrypted with TLS. A home network has no official certificate, so the gateway makes its own the first time
 (https/cert.pem next to the settings). Browsers warn once ("not secure" / "not private"); compare the fingerprint
 shown in Sentinel under "Open on your phone", accept it, and the connection is encrypted from then on.
 
-Started by the launchers (start.bat, start.sh, the packaged program, Keryx Mining OS) next to Streamlit:
+Started by the launchers (start.bat, start.sh, the packaged program, Keryx Mining OS) next to the dashboard:
     python -m sentinel.lan_https            (runs until stopped)"""
 import datetime
 import hashlib
@@ -90,6 +90,18 @@ def fingerprint():
 def url():
     ip = lan_ip()
     return f"https://{ip}:{HTTPS_PORT}" if ip else None
+
+
+def qr_svg(text: str) -> str:
+    """QR code as SVG (green on dark, like the dashboard). Empty if the segno package is missing."""
+    try:
+        import segno
+    except ImportError:
+        return ""
+    import io
+    buf = io.BytesIO()
+    segno.make(text, error="m").save(buf, kind="svg", scale=6, border=2, dark="#3dff5f", light="#02140a", xmldecl=False, svgns=True)
+    return buf.getvalue().decode("utf-8")
 
 
 def _pump(src, dst):

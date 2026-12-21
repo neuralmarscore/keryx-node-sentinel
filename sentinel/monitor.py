@@ -137,7 +137,7 @@ def get_node_log_stats(path):
     return out
 
 
-@st.cache_data(ttl=10, show_spinner=False)
+@cached(10)
 def running_process_names():
     names = set()
     for p in psutil.process_iter(["name"]):
@@ -553,7 +553,7 @@ class Alerter:
     GRACE_SEK = 90                 # after start: give node/miner time to show up
 
     def __init__(self, state_fn, rec):
-        self.state_fn = state_fn   # () -> (node_fresh, gpu_temp, have_gpu)
+        self.state_fn = state_fn   # () -> (node_fresh, gpu_temp, have_gpu, own_node)
         self.rec = rec
         self.url = ""
         self.drop_pct = 30.0
@@ -675,8 +675,7 @@ class Alerter:
         return out
 
     def _check(self):
-        fresh, temp, have_gpu = self.state_fn()
-        items = health_items(fresh, temp, have_gpu)
+        items = health_items(*self.state_fn())
         extra = self.card_and_rig_items()
         if any(k.startswith("hot:") for k, _ in extra):   # the per-card message says which card is hot
             items = [i for i in items if i[0] != "hot"]
@@ -749,8 +748,12 @@ def parse_rigs(text: str):
             continue
         if not re.match(r"https?://", url, re.I):
             url = "http://" + url
-        u = urllib.parse.urlparse(url)
-        if u.port is None and u.hostname:   # keryx-miner's default API port
+        try:
+            u = urllib.parse.urlparse(url)
+            no_port = u.port is None and u.hostname
+        except ValueError:                  # a port above 65535 or a broken IPv6 address
+            continue
+        if no_port:   # keryx-miner's default API port
             url = url.replace(u.netloc, f"{u.netloc}:4067", 1)
         if urllib.parse.urlparse(url).path in ("", "/"):
             url = url.rstrip("/") + "/mmpos"
@@ -814,7 +817,7 @@ class FarmPoller:
         return name, url, local, data
 
     def _loop(self):
-        time.sleep(3)   # let the first page run call configure() before the first round
+        time.sleep(3)   # configure() comes first
         while True:
             try:
                 with self.lock:

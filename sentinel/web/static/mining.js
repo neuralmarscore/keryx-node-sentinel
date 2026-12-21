@@ -12,6 +12,8 @@ const CHARTS = [   // id, title, series: [name, column, unit, digits, colour], f
   ["c-perf", "PERFORMANCE CHART", [["GPU Temp", "temp", "°C", 0, GREEN], ["VRAM Usage %", "vram", "%", 0, BLUE], ["System RAM %", "ram", "%", 0, PINK]], [0, 100]],
   ["c-net", "LIVE NETWORK", [["Blocks/min", "bpm", "", 0, GREEN]]],
 ];
+const PROGRESS = { downloading: "Downloading update {tag} … {pct} %", unpacking: "Checking and unpacking update {tag} …", error: "Update failed, your current version keeps running: {err}",
+  restarting: "Update {tag} is ready. The Sentinel restarts now – this window reloads by itself in a few seconds." };
 // Standing, strikes and answered requests of the address. `id` is the panel; it also stands in the AI tab.
 export function serviceFacts({ T, num, facts }, id, m) {
   const s = m?.service;
@@ -25,7 +27,10 @@ export function serviceFacts({ T, num, facts }, id, m) {
       : "Serving: no open miss. Struck: missed a request assigned to its tier. Suspended: the miner cut of its blocks is burned until the suspension ends.", state],
     ["INFERENCES ANSWERED", s.answered == null ? "–" : num(s.answered), "Requests this address answered, first or not. Each valid answer clears strikes."],
     ["PAID ANSWERS", s.paid == null ? "–" : num(s.paid), "Answers that were paid an inference reward (counted about 12 h after the request)"],
-    ["MISSES IN A ROW", s.misses == null ? "–" : `${num(s.misses)} · ${T("{n} strikes logged", { n: s.strikes })}`],
+    ["MISSES IN A ROW", s.misses == null ? "–" : `${num(s.misses)} · ${T("{n} strikes logged", { n: s.strikes })}`, m.first_contact
+      ? "1st miss burns 10 % of the pending escrow claims (at least 20), 2nd burns all pending claims, 3rd suspends. Counted per tier. Answering a request resets it to 0."
+      : "1st miss burns a few escrow claims, 2nd burns all pending claims, 3rd suspends. Answering any request resets it to 0."],
+    ...(s.last_strike == null || s.suspended_until != null ? [] : [["Struck", T("Last strike at DAA {d}. Answering the next request resets the misses to 0.", { d: num(s.last_strike) }), "", "warn"]]),
     ...(s.suspended_until == null ? [] : [["Suspended", T("Suspended until DAA {d}: the miner cut of your blocks is burned until then.", { d: num(s.suspended_until) }), "", "bad"]]),
     ...(s.burns ? [["BURNED", T("{n} escrow claims sentenced to burn ({k} KRX)", { n: s.burns, k: num(s.burned, 2) }), "", "bad"]] : []),
   ] });
@@ -42,7 +47,7 @@ export function createMining(kit, past) {
     facts("p-wallet", {
       lead: ["wallet", krx(w?.krx), w?.krx == null ? T("Source: {src}", { src: T("unknown") }) : `≈ ${money(w.krx * m.price.fiat)} · ${T("Source: {src}", { src: T(w.source) })}`],
       rows: [
-        m?.pool ? ["POOL PENDING", krx(w.pending), "Not yet paid out (per pool API). Unknown without an API URL in the start menu."] : ["ESCROW", krx(w?.escrow), "Share not yet released (bond)"],
+        m?.pool ? ["POOL PENDING", krx(w.pending), "Not yet paid out (per pool API). Unknown without an API URL in the settings."] : ["ESCROW", krx(w?.escrow), "Share not yet released (bond)"],
         ["KRX price", m ? small(m.price.fiat) + (!m.price.live ? `  (${T("not live")})` : m.price.change == null ? "" : `  (${m.price.change > 0 ? "+" : ""}${num(m.price.change, 1)} %)`) : "–"],
         ["DAA SCORE", net.daa ? num(net.daa) : "–", net.source],
         ["NETWORK DIFF", net.difficulty ? `${num(net.difficulty / 1e6, 2)} M` : "–"],
@@ -87,7 +92,7 @@ export function createMining(kit, past) {
       if (!h) {
         return [el("p", { className: "mute" }, T(!pool ? "Needs your wallet balance and a hashrate or 24 h of wallet history."
           : address ? "keryx-labs.com reports no mining in the last 24 h for this pool address, or the lookup is switched off."
-            : "In pool mode the bracket belongs to the pool's mining address. Enter it in the start menu (Pool) to see how much of each block your pool keeps."))];
+            : "In pool mode the bracket belongs to the pool's mining address. Enter it in the settings (Wallet & mining) to see how much of each block your pool keeps."))];
       }
       const steps = el("ol", { className: "ladder" }, ...ladder.map(([need, pct], i) => {
         const li = el("li", { className: i === h.index ? "me" : i < h.index ? "done" : "", title: `${i ? `≥ ${need}×` : `< ${ladder[1][0]}×`}: ${pct} %` },
@@ -120,7 +125,7 @@ export function createMining(kit, past) {
       cells: [t.tier, t.model, `${t.vram} GB`, `${t.reward} %`, `${num(t.price, c[2] ? 3 : t.price * 10 % 1 ? 2 : 1)} KRX`] })))]));
   }
 
-  // --- charts: the live values of this page, or the history that the normal Sentinel records ---
+  // --- charts: the live values of this page, or the history that the Sentinel records ---
   function charts() {
     const now = Date.now() / 1000, range = history.range, recorded = history.data, col = name => (range ? recorded?.[name] || [] : past.map(p => p[name === "t" ? "time" : name]));
     const t = col("t"), to = range ? now : t.at(-1) ?? now, from = range ? now - range : Math.min(to - 60, t[0] ?? to);
@@ -155,11 +160,19 @@ export function createMining(kit, past) {
       history.tick();
       charts();
     },
-    notes(m) {        // warnings and updates, above every tab
-      put($("notes"), m && [m.alerts, m.updates], c => (!c ? [] : [
-        ...c[0].map(([text, vars]) => el("p", { className: "lost" }, `${T("WARNING")}: ${T(text, vars)}`)),
-        ...c[1].map(u => el("p", { className: "news" }, `${T("UPDATE AVAILABLE")}: ${T("{name}: local v{local} → new {new}", u)} `,
-          ...(u.url ? [el("a", { href: u.url, target: "_blank", rel: "noopener" }, T("Open release"))] : []))),
+    notes({ details: m, update: u }) {        // warnings, updates and the network upgrade, above every tab
+      const own = m?.self_update && m.updates.find(x => x.name === "Sentinel"), up = m?.upgrade;
+      const when = up && new Date(Math.round(up.at / 600) * 6e5).toLocaleString(language(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      put($("notes"), m && [m.alerts, m.updates, u, own?.new, up && { ...up, at: 0 }, when], () => (!m ? [] : [
+        ...m.alerts.map(([text, vars]) => el("p", { className: "lost" }, `${T("WARNING")}: ${T(text, vars)}`)),
+        ...m.updates.map(x => el("p", { className: "news" }, `${T("UPDATE AVAILABLE")}: ${T("{name}: local v{local} → new {new}", x)} `,
+          ...(x.url ? [el("a", { href: x.url, target: "_blank", rel: "noopener" }, T("Open release"))] : []),
+          ...(x === own && ["idle", "error"].includes(u.state) ? [kit.button(T("Update now to {tag}", { tag: own.new }), e => { e.target.disabled = true; kit.post("/api/update").catch(() => { e.target.disabled = false; }); },
+            { title: T("Downloads the new version from GitHub, checks it, replaces the program and restarts it. Settings and history stay.") })] : []))),
+        ...(u && PROGRESS[u.state] ? [el("p", { className: u.state === "error" ? "lost" : "news" }, T(PROGRESS[u.state], { tag: u.tag, pct: u.pct, err: u.error }))] : []),
+        ...(!up ? [] : [el("p", { className: "news" }, el("b", {}, T("FIRST CONTACT: NETWORK UPGRADE")), " · ", T("Active from DAA {d}, about {t}. New tiers, tier rewards and holder brackets; the Sentinel switches by itself.", { d: num(up.daa), t: when }), " ",
+          ...(!up.own_node ? [] : [T(up.node_old ? "Your node is v{v}: update it to v1.7.0 or newer before that, older nodes are disconnected." : up.node ? "Your node v{v} is ready."
+            : "Your node must be v1.7.0 or newer by then, older nodes are disconnected.", { v: up.node }), " "]), T("Your miner needs its First Contact release too."))]),
       ]));
     },
   };

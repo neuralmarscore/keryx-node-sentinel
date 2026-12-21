@@ -21,11 +21,12 @@ import urllib.request
 import zipfile
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 import psutil
-import streamlit as st
-import streamlit.components.v1 as components
+
+from sentinel.cache import cached
 
 try:
     import websocket  # pip install websocket-client
@@ -62,8 +63,6 @@ SERVED_API_URL = os.getenv("KERYX_SERVED_API", "https://keryx-labs.com/api/v1/ad
 BALANCE_UNIT = os.getenv("KERYX_BALANCE_UNIT", "auto").lower()
 
 DEFAULT_GOAL = 2_000_000
-DEFAULT_REWARD = 2.2283
-REFRESH_SEK = 5   # default redraw interval of the open window; changeable in the start menu
 LOG_TAIL_BYTES = 120 * 1024
 FALLBACK_KRX_USD = 0.00041
 FALLBACK_FX = {"USD": 1.0, "EUR": 0.94, "GBP": 0.79}  # units of currency per 1 USD (only used if the live rate is unavailable)
@@ -206,20 +205,32 @@ def _default_lang() -> str:
     return "en"
 
 
-LANG = "en"   # set by the language picker in app.py through set_lang(); read it as core.LANG from other modules
+LANG = "en"   # language of alerts and other background texts, set through set_lang()
+_PAGE_LANG = ContextVar("page_lang", default=None)      # language of the browser window that asks right now
 
 
 def set_lang(code: str) -> None:
     global LANG
     LANG = code if code in LANGS else "en"
+
+
+def set_page_lang(code: str | None) -> None:
+    """Only for the running web request: every window can have its own language."""
+    _PAGE_LANG.set(code if code in LANGS else None)
+
+
+def lang() -> str:
+    return _PAGE_LANG.get() or LANG
+
+
 _I18N_MISS = os.environ.get("KERYX_I18N_MISS", "")
 
 
 def T(text: str, **kw) -> str:
     """Translated text (falls back to English). Placeholders like {n} are filled after translating."""
     out = text
-    if LANG != "en" and text:
-        out = TR.get(text, {}).get(LANG) or text
+    if lang() != "en" and text:
+        out = TR.get(text, {}).get(lang()) or text
         if _I18N_MISS and text not in TR:   # developer aid: KERYX_I18N_MISS=file lists untranslated texts
             with open(_I18N_MISS, "a", encoding="utf-8") as f:
                 f.write(repr(text) + "\n")
@@ -233,7 +244,7 @@ _INFO_PREFIXES = ("No JSON response from ", "No JSON response: ", "Unexpected fo
 def tr_info(text: str) -> str:
     """Status texts from the data sources: whole fixed texts are translated, and for texts with a value behind a fixed
     start ("No JSON response from https://…") only the fixed start, so no English is left in another language."""
-    if not text or LANG == "en":
+    if not text or lang() == "en":
         return text or ""
     if text in TR:
         return T(text)
@@ -243,12 +254,12 @@ def tr_info(text: str) -> str:
     return text
 
 
-# Online lookups the Sentinel makes on its own (see PRIVACY.md). Each can be switched off in the start menu;
+# Online lookups the Sentinel makes on its own (see PRIVACY.md). Each can be switched off in the settings;
 # KERYX_OFFLINE=1 switches all of them off. Connections you configure yourself (pool, webhook, AI) are not listed here.
 _OFF = os.getenv("KERYX_OFFLINE", "") == "1"
 ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF}
 
-APP_VERSION = "0.32.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.33.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 
 # Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it)
 HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR
@@ -258,28 +269,43 @@ HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR
 STATE_FILE = os.path.join(HOME_DIR, "sentinel_state.json")
 
 
-def load_state() -> dict:
+_STATE_LOCK = threading.Lock()       # also for reading: Windows cannot swap a file that is open
+
+
+def _read_state() -> dict:
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
             d = json.load(f)
             return d if isinstance(d, dict) else {}
-    except Exception:
+    except (FileNotFoundError, ValueError):
         return {}
 
 
-def save_state(**updates) -> None:
-    state = load_state()
-    if all(state.get(k) == v for k, v in updates.items()):
-        return
-    state.update(updates)
-    try:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
-    except OSError:
-        pass
+def load_state() -> dict:
+    with _STATE_LOCK:
+        try:
+            return _read_state()
+        except OSError:
+            return {}
 
 
-_ps0 = load_state()   # privacy switches apply from the very first start, before the start menu is drawn
+def save_state(**updates) -> bool:
+    """Saves settings. False if the file cannot be read or written; the old settings then stay as they are."""
+    with _STATE_LOCK:
+        try:
+            state = _read_state()
+            if all(k in state and state[k] == v for k, v in updates.items()):
+                return True
+            state.update(updates)
+            with open(STATE_FILE + ".tmp", "w", encoding="utf-8") as f:       # first a new file, then swap: a power cut
+                json.dump(state, f, indent=2)                                 # never leaves half a settings file
+            os.replace(STATE_FILE + ".tmp", STATE_FILE)
+        except OSError:
+            return False
+        return True
+
+
+_ps0 = load_state()   # privacy switches apply from the very first start, before the settings page is opened
 for _k in ONLINE:
     ONLINE[_k] = bool(_ps0.get(f"online_{_k}", True)) and not _OFF
 

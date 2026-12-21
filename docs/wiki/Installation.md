@@ -32,12 +32,12 @@ Manual:
 
 ```
 pip install -r requirements.txt
-streamlit run app.py
+python run_sentinel.py
 ```
 
 ## Updating
 
-When a new version is out, the dashboard shows **UPDATE AVAILABLE** at the top. Download the new ZIP and unpack it **into the same folder** (overwrite the old files). Your settings and history stay.
+When a new version is out, the dashboard shows **UPDATE AVAILABLE** at the top. In the ready-made program press **Update now**. Or do it by hand: download the new ZIP and unpack it **into the same folder** (overwrite the old files). Your settings and history stay.
 
 ## What the Sentinel needs
 
