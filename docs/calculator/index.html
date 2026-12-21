@@ -4,12 +4,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KRX earnings calculator</title>
+<title>Keryx (KRX) Earnings Calculator – mining rewards, AI tiers &amp; pools</title>
 <meta name="description" content="Community earnings calculator for Keryx (KRX) mining: AI tier reward, holder bracket, service bond, pool fee and the known KRX pools. English and German.">
 <meta name="author" content="RaRan88">
 <meta name="copyright" content="© 2026 RaRan88">
 <meta name="theme-color" content="#090604">
-<meta property="og:title" content="KRX earnings calculator">
+<meta property="og:title" content="Keryx (KRX) Earnings Calculator">
+<link rel="canonical" href="https://neuralmarscore.github.io/keryx-node-sentinel/calculator/">
+<link rel="alternate" hreflang="en" href="https://neuralmarscore.github.io/keryx-node-sentinel/calculator/">
+<meta property="og:url" content="https://neuralmarscore.github.io/keryx-node-sentinel/calculator/">
+<meta property="og:image" content="https://neuralmarscore.github.io/keryx-node-sentinel/calculator/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="keywords" content="Keryx, KRX, Keryx calculator, KRX calculator, KRX mining calculator, Keryx mining, Proof of Model, AI mining, KRX pools, Keryx earnings">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Keryx (KRX) Earnings Calculator","url":"https://neuralmarscore.github.io/keryx-node-sentinel/calculator/","applicationCategory":"FinanceApplication","operatingSystem":"Any","inLanguage":["en","de"],"description":"Community calculator for Keryx (KRX) mining: AI tier reward, holder bracket, service bond, pool fee and the known KRX pools.","author":{"@type":"Person","name":"RaRan88"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <meta property="og:description" content="What a Keryx (KRX) miner really gets per day: tier reward, holder bracket, service bond, pool fee. Community tool.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23fff3c4'/%3E%3Cstop offset='.45' stop-color='%23ffc043'/%3E%3Cstop offset='1' stop-color='%23ff6a1f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4 56 18v28L32 60 8 46V18Z' fill='%23140d06' stroke='url%28%23g%29' stroke-width='5' stroke-linejoin='round'/%3E%3Cg fill='url%28%23g%29'%3E%3Crect x='18' y='34' width='7' height='13' rx='2'/%3E%3Crect x='28.5' y='27' width='7' height='20' rx='2'/%3E%3Crect x='39' y='19' width='7' height='28' rx='2'/%3E%3C/g%3E%3C/svg%3E">
@@ -291,7 +299,7 @@ function draw(){
 }
 function setLang(l){L=l;document.documentElement.lang=l;for(const b of["en","de"])$("l-"+b).setAttribute("aria-pressed",String(b===l));
   document.querySelectorAll("[data-t]").forEach(n=>{const s=TX[l][n.dataset.t];if(typeof s==="string")n.textContent=s});
-  document.title=l==="de"?"KRX-Ertragsrechner":"KRX earnings calculator";document.querySelector("h1").textContent=document.title;
+  document.title=l==="de"?"Keryx (KRX) Ertragsrechner – Mining-Ertrag, KI-Stufen & Pools":"Keryx (KRX) Earnings Calculator – mining rewards, AI tiers & pools";document.querySelector("h1").textContent=l==="de"?"KRX-Ertragsrechner":"KRX earnings calculator";
   poolOptions();draw();if(typeof srcLine==="function")srcLine();try{localStorage.setItem("krx-lang",l)}catch(e){}}
 $("pool").addEventListener("change",()=>{const p=POOLS[+$("pool").value];if(p&&p.fee!=null)$("fee").value=p.fee;if($("pool").value==="solo")$("fee").value=0;draw()});
 const KEYS=["mhs","net","tier","hold","held","inf","pool","fee","price","sub","watt","kwh","bond"],DEF={};
