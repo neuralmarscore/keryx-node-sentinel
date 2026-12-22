@@ -171,7 +171,7 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
       <div><label for="pool" data-t="pool">Pool</label><select id="pool"></select></div>
       <div><label for="fee" data-t="fee">Pool fee (%)</label><input id="fee" type="number" min="0" max="100" step="0.1" value="0"></div>
       <div><label for="price" data-t="price">KRX price (USD)</label><input id="price" type="number" min="0" step="any" value="0.00041" aria-describedby="psrc"><small class="hint" id="psrc" style="display:block;margin-top:4px"></small></div>
-      <div><label for="sub" data-t="subsidy">Block subsidy (KRX)</label><input id="sub" type="number" min="0" step="any" value="4.8808"></div>
+      <div><label for="sub" data-t="subsidy">Block subsidy (KRX)</label><input id="sub" type="number" min="0" step="any" value="4.88082855"></div>
       <div><label for="watt" data-t="watt">GPU power (W)</label><input id="watt" type="number" min="0" step="1" value="0"></div>
       <div><label for="kwh" data-t="kwh">Electricity (USD per kWh)</label><input id="kwh" type="number" min="0" step="0.01" value="0"></div>
       <label class="chk"><input id="bond" type="checkbox" checked> <span data-t="bond">Count the 20 % service bond that comes back after about 22 h</span></label>
@@ -193,6 +193,10 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
     <p class="note" id="notes"></p>
   </div>
 </section>
+
+<h2 data-t="h-block">What you get per block</h2>
+<div class="panel scroll reveal"><table class="stack" id="block"></table>
+<p class="note" data-t="blocknote">When you mine solo, the amount that arrives right away is the one your wallet and the block explorer show for a block. The block subsidy above is the whole block, before anything is taken off.</p></div>
 
 <h2 id="s-tiers" data-t="h-tiers">Every tier at your hashrate</h2>
 <div class="panel reveal"><div class="bars" id="tiers"></div>
@@ -237,7 +241,7 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
 // "First Contact" network upgrade (keryx-node v1.7.0): new tiers, rewards and holder brackets from DAA 189,350,000, expected 26 Dec 2026 14:00 UTC
 const FC_TIME=Date.UTC(2026,11,26,14);
 // KRX per block: 5.4 at the start, a little less every month, half after 48 months (keryx-node, coinbase.rs). The DAA score is estimated from the date.
-const subsidyNow=()=>+(5.4*2**(-Math.max(Math.floor((189350000+(Date.now()-FC_TIME)/100)/26298000),0)/48)).toFixed(4);
+const subsidyNow=()=>+(5.4*2**(-Math.max(Math.floor((189350000+(Date.now()-FC_TIME)/100)/26298000),0)/48)).toFixed(8);
 const RULES={old:{tiers:[["T0","Kev-4B",8,45],["T1","GLiDE-9B",12,60],["T2","Gemma-4-26B-A4B",16,75],["T3","Inkling-2-Mini",24,85],["T4","Qwen3.8-27B TURBO",32,95],["T5","Ling-3.2-air",80,250],["T6","GLM-5.3-Flash",96,280],["T7","DeepSeek-V4.1-Flash",141,540]],
   ladder:[[0,5],[10,10],[20,20],[30,30],[40,40],[50,50],[60,60],[70,70],[80,80],[90,85],[100,90],[110,95],[120,100]]},
  fc:{tiers:[["T0","Kev-4B",8,25],["T1","GLiDE-9B",12,40],["T2","Gemma-4-26B-A4B",16,55],["T3","Cerno-27B",24,60],["T4","Inkling-2-Mini",32,95],["T5","Qwen4-35B-A3B",48,200],["T6","Ling-3.2-air",80,350],["T7","GLM-5.3-Flash",96,400],["T8","DeepSeek-V4.1-Flash",141,1200]],
@@ -265,6 +269,8 @@ const TX={
   solo:"Solo (eigene Node)",perday:"KRX pro Tag",kept:"Miner-Anteil behalten",bondb:"Kaution zurück",burned:"Verbrannt",dev:"Forschung & Entwicklung",feeb:"Pool-Gebühr",infb:"KI-Inferenz",blocks:(b,p)=>`Etwa ${b} Blöcke pro Tag, ${p} % des Netzwerks.`,prob:k=>`Eine neue Auszahlungsadresse läuft etwa 14 h auf Probe zum T0-Satz: einmalig etwa ${k} KRX weniger.`,power:(c,n)=>`Strom ${c} pro Tag, netto ${n} pro Tag.`,
   th:["Pool","Server","Gebühr","Auszahlung","Mindestauszahlung","KRX / Tag","Hinweis"],web:"siehe Webseite",
   how:["75 % Miner-Anteil, skaliert mit der KI-Stufe ({t0} bis {t1}) und der Holder-Stufe (5 % bis 100 %). Was wegskaliert wird, wird verbrannt oder geht in die Stufen-Reserve.","20 % Service-Kaution (Escrow), etwa 22 h gesperrt und zurückgezahlt, wenn der Miner keine Strikes hat.","5 % Forschung und Entwicklung.","Transaktionsgebühren werden komplett verbrannt.","Holder-Stufe: gehaltene KRX im Vergleich zu deiner Tagesproduktion. {full}-mal die Tagesproduktion behält 100 %.","Neue Auszahlungsadressen laufen etwa 14 h auf Probe zum T0-Satz.","Block-Subvention 5,4 KRX bei 10 Blöcken pro Sekunde im ersten Jahr (bis Mai 2027), danach wird sie langsam kleiner."]}};
+Object.assign(TX.en,{"h-block":"What you get per block",blocknote:"When you mine solo, the amount that arrives right away is the one your wallet and the block explorer show for a block. The block subsidy above is the whole block, before anything is taken off.",bcalc:"Calculation",bkrx:"KRX per block",bfull:"Whole block (block subsidy)",bnow:"Arrives right away",bbond:"Service bond, comes back after about 22 h",bsum:"You get per block"});
+Object.assign(TX.de,{"h-block":"Was du pro Block bekommst",blocknote:"Wenn du solo minst, ist der Betrag, der sofort ankommt, der, den dein Wallet und der Block-Explorer für einen Block anzeigen. Die Block-Subsidy oben ist der ganze Block, bevor etwas abgezogen wird.",bcalc:"Rechnung",bkrx:"KRX pro Block",bfull:"Ganzer Block (Block-Subsidy)",bnow:"Kommt sofort an",bbond:"Service-Kaution, kommt nach etwa 22 h zurück",bsum:"Du bekommst pro Block"});
 let L="en";
 Object.assign(TX.en,{rules:"Reward rules","r-old":"Before First Contact","r-fc":"From First Contact (26 Dec 2026)",eyebrow:"Keryx · Proof of Model · AI mining",cta1:"Calculate my earnings",cta2:"Compare pools","nav-calc":"Calculator","nav-tiers":"Tiers","nav-pools":"Pools","nav-how":"Block split",rlabel:"Your estimate",chip2:"Holder bracket up to 100 %",chip3:"7 pools compared"});
 Object.assign(TX.de,{rules:"Belohnungsregeln","r-old":"Vor First Contact","r-fc":"Ab First Contact (26. Dez. 2026)",eyebrow:"Keryx · Proof of Model · KI-Mining",cta1:"Meinen Ertrag berechnen",cta2:"Pools vergleichen","nav-calc":"Rechner","nav-tiers":"Stufen","nav-pools":"Pools","nav-how":"Block-Aufteilung",rlabel:"Deine Schätzung",chip2:"Holder-Stufe bis 100 %",chip3:"7 Pools im Vergleich"});
@@ -298,6 +304,8 @@ function draw(){
   $("mo").textContent=`${fmt(e.total*30,0)} KRX\n${usd(e.total*30*price)}`;
   $("keep").textContent=e.gross?`${fmt(e.total/e.gross*100,0)} %`:"–";
   const parts=[[T.kept,e.miner,"keep"],[T.infb,v("inf"),"bond"],[T.bondb,e.bond,"bond"],[T.burned,e.burned,"burn"],[T.dev,e.dev,"dev"],[T.feeb,e.fee,"fee"]].filter(p=>p[1]>0);
+  {const s=v("sub"),now=s*.75*tier[3]/100*hold/100,bd=$("bond").checked?s*.2:0,fe=(now+bd)*fee/100,sum=now+bd-fe;
+  $("block").innerHTML=`<thead><tr><th></th><th>${esc(T.bcalc)}</th><th class="n">${esc(T.bkrx)}</th></tr></thead><tbody>`+[[T.bfull,"100 %",s],[T.bnow,`75 % × ${tier[3]} % (${tier[0]}) × ${hold} % (${T.hold})`,now],bd&&[T.bbond,"20 %",bd],fe&&[T.feeb,`${fee} %`,-fe],[T.bsum,s?`${fmt(sum/s*100,1)} %`:"–",sum]].filter(Boolean).map((r,i,a)=>`<tr class="${i===a.length-1?"me":""}"><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td class="n">${fmt(r[2],8)}</td></tr>`).join("")+"</tbody>"}
   const mx=Math.max(...parts.map(p=>p[1]),1e-12);
   $("split").innerHTML=parts.map(([t,x,c])=>`<div class="bar"><span class="t">${esc(t)}</span><span class="tr"><span class="f ${c}" style="display:block;width:${x/mx*100}%"></span></span><span class="v">${fmt(x)}</span></div>`).join("");
   const w=v("watt"),k=v("kwh"),pc=w*24/1000*k;
