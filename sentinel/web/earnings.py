@@ -61,9 +61,12 @@ def calculate(q: Question, live: dict) -> dict:
     def est(tier_pct, holder_pct, fee=None):
         return calc.estimate(q.mhs, q.net, tier_pct, holder_pct, q.subsidy, bps, (q.fee if q.pool else 0.0) if fee is None else fee,
                              q.escrow, q.inference, fiat, watts, cfg.kwh)
+
+    def block(tier_pct, holder_pct):
+        return calc.block_parts(tier_pct, holder_pct, q.subsidy, q.fee if q.pool else 0.0, q.escrow)
     tier_pct, t0 = core.TIER_INFO[q.tier][4], core.TIER_INFO["T0"][4]
     now, known = est(tier_pct, q.holder), _brackets(cfg)
-    out = {"now": now, "probation": calc.probation_loss(now["blocks"], tier_pct, q.holder, t0, q.subsidy) * (1 - (q.fee if q.pool else 0) / 100),
+    out = {"now": now, "block": block(tier_pct, q.holder), "probation": calc.probation_loss(now["blocks"], tier_pct, q.holder, t0, q.subsidy) * (1 - (q.fee if q.pool else 0) / 100),
            "tiers": [{"tier": t[0], "model": t[2], "vram": t[3], "reward": t[4], **{k: est(t[4], q.holder)[k] for k in ("total", "fiat")}}
                      for t in core.INFERENCE_TIERS],
            "pools": {p["id"]: {"bracket": known.get(p["id"]), "krx_day": None if p["fee"] is None else
@@ -73,7 +76,7 @@ def calculate(q: Question, live: dict) -> dict:
         h = d.get("holder") or {}
         vram = max((g["vram_gib"] or 0 for g in live.get("gpus") or []), default=0) if q.tier == d.get("tier") else None
         t, pct = first_contact_match(q.tier, q.holder, vram, h.get("ratio") if q.holder == h.get("pct") else None)
-        out["first_contact"] = {"tier": t[0], "model": t[2], "reward": t[4], "holder": pct, **{k: est(t[4], pct)[k] for k in ("total", "fiat")}}
+        out["first_contact"] = {"tier": t[0], "model": t[2], "reward": t[4], "holder": pct, "block": block(t[4], pct), **{k: est(t[4], pct)[k] for k in ("total", "fiat")}}
     return out
 
 

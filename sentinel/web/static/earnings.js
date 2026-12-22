@@ -86,7 +86,22 @@ export function createEarnings(kit) {
         ...(e.power ? [["POWER COST / DAY", money(e.power), "Only the GPU power draw is counted, not the rest of the PC."], ["NET / DAY", money(e.net), "Estimated earnings per day minus GPU power cost.", e.net < 0 ? "bad" : ""]] : []),
       ],
     });
-    split(e, q); tiers(q); contact(e, q); luck(); poolTable();
+    block(q); split(e, q); tiers(q); contact(e, q); luck(); poolTable();
+  }
+
+  function block(q) {         // one block step by step, before the network upgrade also with the new tables
+    const b = result.block, f = result.first_contact, now = live.details.tiers.find(t => t.tier === q.tier);
+    const share = (tier, reward, holder) => `75 % × ${reward} % (${tier}) × ${holder} % (${T("Holder bracket")})`;
+    kit.put($("calc-block"), [b, f?.block, q.tier, q.holder, q.fee], () => {
+      const row = (name, how, key, sign = 1, me = false) => ({ me, cells: [el("span", {}, T(name), el("small", {}, how)), num(sign * b[key], 8), ...(f ? [num(sign * f.block[key], 8)] : [])] });
+      const part = x => `${num(x.subsidy ? x.total / x.subsidy * 100 : 0, 1)} %`;
+      return [kit.table(["", f ? "Now" : "KRX per block", ...(f ? ["From First Contact"] : [])], [
+        row("Whole block (block subsidy)", `${100} %`, "subsidy"),
+        row("Arrives right away", el("span", {}, share(q.tier, now.reward, q.holder), ...(f ? [el("br"), `${T("From First Contact")}: ${share(f.tier, f.reward, f.holder)}`] : [])), "instant"),
+        ...(q.escrow ? [row("Service bond, comes back after about 22 h", `${20} %`, "bond")] : []),
+        ...(q.pool && q.fee ? [row("Pool fee", `${num(q.fee, q.fee % 1 ? 1 : 0)} %`, "fee", -1)] : []),
+        row("You get per block", f ? `${part(b)} → ${part(f.block)}` : part(b), "total", 1, true)], 1)];
+    });
   }
 
   function split(e, q) {

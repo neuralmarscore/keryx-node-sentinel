@@ -95,11 +95,19 @@ class Calculator(unittest.TestCase):
 
     def test_subsidy_follows_the_schedule_of_the_node(self):
         month = calc.MONTH_DAA
-        for daa, krx in ((1, 5.4), (month - 1, 5.4), (month, 5.3226), (7 * month, 4.8808), (189_350_000, 4.8808), (48 * month, 2.7)):
-            self.assertAlmostEqual(calc.block_subsidy(daa), krx, places=4, msg=daa)
+        for daa, krx in ((1, 5.4), (month - 1, 5.4), (month, 5.32258128), (7 * month, 4.88082855), (189_350_000, 4.88082855), (48 * month, 2.7)):
+            self.assertAlmostEqual(calc.block_subsidy(daa), krx, places=8, msg=daa)
         eta = calc.core.FIRST_CONTACT_ETA
-        self.assertEqual(calc.block_subsidy(None, eta), 4.8808)                    # without a DAA score the date decides
-        self.assertEqual(calc.block_subsidy(None, eta + 30 * 86400), 4.8109)
+        self.assertEqual(calc.block_subsidy(None, eta), 4.88082855)                    # without a DAA score the date decides
+        self.assertEqual(calc.block_subsidy(None, eta + 30 * 86400), 4.81085308)
+
+    def test_one_block_matches_a_real_payout(self):
+        b = calc.block_parts(60, 100, calc.block_subsidy(185_740_041))     # solo, T1, full bracket: the explorer shows +2.19637285
+        self.assertEqual((round(b["instant"], 8), round(b["bond"], 8)), (2.19637285, 0.97616571))
+        self.assertAlmostEqual(b["total"], b["instant"] + b["bond"])
+        p = calc.block_parts(60, 100, 5.0, 1.0)
+        self.assertAlmostEqual(p["total"], (p["instant"] + p["bond"]) * .99)
+        self.assertAlmostEqual(p["fee"], (p["instant"] + p["bond"]) * .01)
 
     def test_holder_bracket_and_pool_fee(self):
         full = calc.estimate(10, 1000, 75, 100)

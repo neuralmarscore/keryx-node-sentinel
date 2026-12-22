@@ -33,7 +33,8 @@ def block_subsidy(daa=None, now=None) -> float:
     if not daa:
         daa = core.FIRST_CONTACT_DAA + ((time.time() if now is None else now) - core.FIRST_CONTACT_ETA) * BPS_DEFAULT
     month = max(int(daa // MONTH_DAA), 0)
-    return round(SUBSIDY_START * 2 ** (-month / HALVING_MONTHS), 4)
+    per_second = int(SUBSIDY_START * 1e9 * 2 ** (-month / HALVING_MONTHS))    # whole units of 0.00000001 KRX, as the node counts
+    return -(-per_second // 10) / 1e8
 
 
 def estimate(my_mhs: float, net_mhs: float, tier_pct: float, holder_pct: float, subsidy: float = SUBSIDY_START,
@@ -68,6 +69,14 @@ def per_block(tier_pct: float, holder_pct: float, subsidy: float = SUBSIDY_START
     """KRX that reach you per block found (or per block-equivalent of shares in a pool)."""
     return (subsidy * MINER_SHARE * tier_pct / 100 * holder_pct / 100
             + (subsidy * ESCROW_SHARE if escrow_back else 0.0)) * (1 - pool_fee / 100)
+
+
+def block_parts(tier_pct: float, holder_pct: float, subsidy: float, pool_fee: float = 0.0, escrow_back: bool = True) -> dict:
+    """One block step by step: whole subsidy, what arrives right away, service bond, pool fee, total."""
+    instant = subsidy * MINER_SHARE * tier_pct / 100 * holder_pct / 100
+    bond = subsidy * ESCROW_SHARE if escrow_back else 0.0
+    return {"subsidy": subsidy, "instant": instant, "bond": bond, "fee": (instant + bond) * pool_fee / 100,
+            "total": per_block(tier_pct, holder_pct, subsidy, pool_fee, escrow_back)}
 
 
 def probation_loss(blocks_day: float, tier_pct: float, holder_pct: float, t0_pct: float, subsidy: float = SUBSIDY_START) -> float:

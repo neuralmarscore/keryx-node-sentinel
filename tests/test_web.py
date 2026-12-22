@@ -168,8 +168,8 @@ class Details(unittest.TestCase):
         after, _ = self.take(state, daa=core.FIRST_CONTACT_DAA)
         self.assertEqual((after["first_contact"], after["tiers"][0]["reward"], after["ladder"][-1][0]), (True, 25, 240))
         self.assertAlmostEqual(after["tiers"][0]["price"], core.INFERENCE_USD["T0"][0] / 0.001)     # at the live KRX price
-        self.assertEqual(after["subsidy"], 4.8808)
-        self.assertAlmostEqual(after["earn"]["per_block"], 4.8808 * (0.75 * core.TIER_INFO["T3"][4] / 100 * after["holder"]["pct"] / 100 + 0.2))
+        self.assertEqual(after["subsidy"], 4.88082855)
+        self.assertAlmostEqual(after["earn"]["per_block"], 4.88082855 * (0.75 * core.TIER_INFO["T3"][4] / 100 * after["holder"]["pct"] / 100 + 0.2))
 
     def test_privacy_switch_counts(self):
         asked = []

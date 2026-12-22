@@ -19,6 +19,7 @@ Your rig at a glance.
 ## EARNINGS & POOLS
 
 - **Earnings calculator:** what you can expect per day, week and month, in KRX and your currency. It counts your AI tier reward, the holder reward bracket, the 20 % service bond that comes back after about 22 h, the pool fee and AI inference rewards. Your live values are filled in; change any of them to see "what if" ("Fill in my live values again" brings them back).
+- **What you get per block:** one block step by step: the whole subsidy, what arrives in your wallet right away (the amount the block explorer shows), the service bond, the pool fee and the total. Before the upgrade also with the First Contact values.
 - **Where the KRX go:** the whole subsidy of your blocks split into what you keep, the bond, what is burned, research & development and the pool fee.
 - **After First Contact** (only shown before the upgrade): your tier, tier reward and holder bracket now and from the upgrade on, with the same hashrate and the same KRX.
 - **Every tier at your hashrate:** what each tier would pay with the same hashrate.

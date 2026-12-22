@@ -211,7 +211,7 @@ h1{font:800 clamp(21px,3vw,42px)/1.1 var(--head);letter-spacing:.04em;background
 .tbl em,.tile em{padding:1px 8px;font-style:normal;font-weight:700;font-size:13px;color:#021207;background:var(--neon);border-radius:4px}
 .tbl .led{display:inline-block;margin-right:6px}
 .tbl .dot{display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:3px}
-#calc-split tbody th{white-space:normal;color:#d5eadb}#calc-split .me th{color:var(--neon)}
+#calc-split tbody th,#calc-block tbody th{white-space:normal;color:#d5eadb}#calc-block small{display:block;font-weight:500;font-size:15px;color:var(--mute)}#calc-split .me th,#calc-block .me th{color:var(--neon)}
 input:not([type=checkbox]),.panel select{width:100%;min-height:44px;padding:0 12px;font:600 17px var(--text);color:var(--ink);background:#04110a;border:1px solid var(--line);border-radius:8px}
 input:not([type=checkbox]):hover,.panel select:hover{border-color:rgba(61,255,95,.5)}
 input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--neon)}
