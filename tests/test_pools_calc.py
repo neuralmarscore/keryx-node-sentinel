@@ -93,6 +93,14 @@ class Calculator(unittest.TestCase):
         # gross = kept + burned + dev
         self.assertAlmostEqual(e["gross"], e["miner"] + e["escrow"] + e["burned"] + e["dev"])
 
+    def test_subsidy_follows_the_schedule_of_the_node(self):
+        month = calc.MONTH_DAA
+        for daa, krx in ((1, 5.4), (month - 1, 5.4), (month, 5.3226), (7 * month, 4.8808), (189_350_000, 4.8808), (48 * month, 2.7)):
+            self.assertAlmostEqual(calc.block_subsidy(daa), krx, places=4, msg=daa)
+        eta = calc.core.FIRST_CONTACT_ETA
+        self.assertEqual(calc.block_subsidy(None, eta), 4.8808)                    # without a DAA score the date decides
+        self.assertEqual(calc.block_subsidy(None, eta + 30 * 86400), 4.8109)
+
     def test_holder_bracket_and_pool_fee(self):
         full = calc.estimate(10, 1000, 75, 100)
         half = calc.estimate(10, 1000, 75, 50)

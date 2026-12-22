@@ -171,7 +171,7 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
       <div><label for="pool" data-t="pool">Pool</label><select id="pool"></select></div>
       <div><label for="fee" data-t="fee">Pool fee (%)</label><input id="fee" type="number" min="0" max="100" step="0.1" value="0"></div>
       <div><label for="price" data-t="price">KRX price (USD)</label><input id="price" type="number" min="0" step="any" value="0.00041" aria-describedby="psrc"><small class="hint" id="psrc" style="display:block;margin-top:4px"></small></div>
-      <div><label for="sub" data-t="subsidy">Block subsidy (KRX)</label><input id="sub" type="number" min="0" step="0.01" value="5.4"></div>
+      <div><label for="sub" data-t="subsidy">Block subsidy (KRX)</label><input id="sub" type="number" min="0" step="any" value="4.8808"></div>
       <div><label for="watt" data-t="watt">GPU power (W)</label><input id="watt" type="number" min="0" step="1" value="0"></div>
       <div><label for="kwh" data-t="kwh">Electricity (USD per kWh)</label><input id="kwh" type="number" min="0" step="0.01" value="0"></div>
       <label class="chk"><input id="bond" type="checkbox" checked> <span data-t="bond">Count the 20 % service bond that comes back after about 22 h</span></label>
@@ -236,6 +236,8 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
 {
 // "First Contact" network upgrade (keryx-node v1.7.0): new tiers, rewards and holder brackets from DAA 189,350,000, expected 26 Dec 2026 14:00 UTC
 const FC_TIME=Date.UTC(2026,11,26,14);
+// KRX per block: 5.4 at the start, a little less every month, half after 48 months (keryx-node, coinbase.rs). The DAA score is estimated from the date.
+const subsidyNow=()=>+(5.4*2**(-Math.max(Math.floor((189350000+(Date.now()-FC_TIME)/100)/26298000),0)/48)).toFixed(4);
 const RULES={old:{tiers:[["T0","Kev-4B",8,45],["T1","GLiDE-9B",12,60],["T2","Gemma-4-26B-A4B",16,75],["T3","Inkling-2-Mini",24,85],["T4","Qwen3.8-27B TURBO",32,95],["T5","Ling-3.2-air",80,250],["T6","GLM-5.3-Flash",96,280],["T7","DeepSeek-V4.1-Flash",141,540]],
   ladder:[[0,5],[10,10],[20,20],[30,30],[40,40],[50,50],[60,60],[70,70],[80,80],[90,85],[100,90],[110,95],[120,100]]},
  fc:{tiers:[["T0","Kev-4B",8,25],["T1","GLiDE-9B",12,40],["T2","Gemma-4-26B-A4B",16,55],["T3","Cerno-27B",24,60],["T4","Inkling-2-Mini",32,95],["T5","Qwen4-35B-A3B",48,200],["T6","Ling-3.2-air",80,350],["T7","GLM-5.3-Flash",96,400],["T8","DeepSeek-V4.1-Flash",141,1200]],
@@ -313,6 +315,7 @@ function setLang(l){L=l;document.documentElement.lang=l;for(const b of["en","de"
   document.title=l==="de"?"Keryx (KRX) Ertragsrechner – Mining-Ertrag, KI-Stufen & Pools":"Keryx (KRX) Earnings Calculator – mining rewards, AI tiers & pools";document.querySelector("h1").textContent=l==="de"?"KRX-Ertragsrechner":"KRX earnings calculator";
   poolOptions();draw();if(typeof srcLine==="function")srcLine();try{localStorage.setItem("krx-lang",l)}catch(e){}}
 $("pool").addEventListener("change",()=>{const p=POOLS[+$("pool").value];if(p&&p.fee!=null)$("fee").value=p.fee;if($("pool").value==="solo")$("fee").value=0;draw()});
+$("sub").value=subsidyNow();
 const KEYS=["rules","mhs","net","tier","hold","held","inf","pool","fee","price","sub","watt","kwh","bond"],DEF={};
 KEYS.forEach(k=>DEF[k]=$(k).type==="checkbox"?$(k).checked:$(k).value);
 const getv=k=>$(k).type==="checkbox"?($(k).checked?"1":"0"):$(k).value;

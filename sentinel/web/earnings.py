@@ -17,7 +17,7 @@ class Question(BaseModel):
     holder: float = Field(ge=0, le=100, allow_inf_nan=False)
     pool: bool = False
     fee: float = Field(0, ge=0, le=100, allow_inf_nan=False)
-    subsidy: float = Field(calc.SUBSIDY_DEFAULT, ge=0, le=1e6, allow_inf_nan=False)
+    subsidy: float = Field(default_factory=calc.block_subsidy, ge=0, le=1e6, allow_inf_nan=False)
     inference: float = Field(0, ge=0, le=1e9, allow_inf_nan=False)
     escrow: bool = True
 
