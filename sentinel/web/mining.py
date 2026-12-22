@@ -159,7 +159,8 @@ def details(live: dict) -> dict:
     net_mhs = _net_mhs(diff, net["bps"])
     share = mhs / net_mhs if mhs and net_mhs else 0.0
     blocks_day = share * net["bps"] * 86400 if cfg.pool else 86400 / log["sec_per_block"] if log["sec_per_block"] > 0 else 0.0
-    subsidy = calc.SUBSIDY_DEFAULT
+    daa = max(nd["daa"] or 0, net["daa"] or 0)
+    subsidy = calc.block_subsidy(daa)
     gross_day = blocks_day * subsidy * calc.MINER_SHARE
     reward_addr = cfg.pool_addr if cfg.pool else cfg.address
     reward = sources.fetch_holder_reward(reward_addr, on["wallet"]) if reward_addr.startswith("keryx:") else None
@@ -190,13 +191,13 @@ def details(live: dict) -> dict:
     alerts = [[text, kw] for _, text, kw in monitor.health_checks(nd["fresh"], hot, bool(live["gpus"]), cfg.own_node)]
     if era and node_old:
         alerts.append(["Your node v{v} is too old: since First Contact the network disconnects nodes older than 1.7.0. Update it now.", {"v": node_ver}])
-    daa = max(nd["daa"] or 0, net["daa"] or 0)
     news = [{"name": r["name"], "local": r["local"], "new": r["rel"]["tag"],
              "url": r["rel"]["url"] if r["rel"]["url"].startswith("https://github.com/") else ""}
             for r in sources.radar_entries(miner_ver, cfg.official) if r["newer"]]
     return {
         "currency": cfg.currency, "pool": cfg.pool, "pool_id": cfg.pool_id, "pool_fee": cfg.pool_fee, "kwh": cfg.kwh, "price": {"fiat": fiat, "usd": usd, "live": bool(price_src), "change": change},
         "wallet": {"krx": wallet, "source": wallet_src, "escrow": escrow, "pending": pending},
+        "subsidy": subsidy,
         "earn": {"krx_day": krx_day or None, "fiat_day": krx_day * fiat or None, "per_block": per_block, "fiat_block": per_block * fiat,
                  "blocks_day": blocks_day or None, "share": share or None, "watts": watts, "cost_day": cost,
                  "net_day": krx_day * fiat - cost if krx_day and cost is not None else None},

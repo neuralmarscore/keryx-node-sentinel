@@ -14,7 +14,7 @@ export function createEarnings(kit) {
     if (!d) return null;
     const pct = h?.pct ?? 100, steps = d.ladder.map(l => l[1]);
     return { mhs: +(live.mhs || 0).toFixed(3), net: Math.round(live.net.mhs || 0), tier: d.tier || "T2", holder: steps.filter(p => p <= pct + 1e-9).at(-1) ?? steps[0],
-      pool: d.pool, fee: d.pool_fee, subsidy: 5.4, inference: +(h?.income?.inference || 0).toFixed(2), escrow: true };
+      pool: d.pool, fee: d.pool_fee, subsidy: d.subsidy, inference: +(h?.income?.inference || 0).toFixed(2), escrow: true };
   };
   const question = () => ({ ...defaults(), ...own });
 
@@ -30,7 +30,7 @@ export function createEarnings(kit) {
         kit.field(T("Mining mode"), kit.select("pool", [["", T("Solo")], ["1", T("Pool")]], q.pool ? "1" : "")),
         kit.field(T("Pool fee (%)"), n("fee", "any", 100)),
         kit.field(T("Network hashrate (MH/s)"), n("net", "any"), "Live from the network. More miners on the network mean less for each one."),
-        kit.field(T("Block subsidy (KRX)"), n("subsidy", "any"), "5.4 KRX per block in year 1 (until May 2027), then it slowly gets smaller (keryx-labs.com/emission)."),
+        kit.field(T("Block subsidy (KRX)"), n("subsidy", "any"), "The whole subsidy of a block, before tier, bracket and bond are taken off, not the amount that arrives in your wallet. It gets a little smaller every month."),
         kit.field(T("AI inference (KRX / day)"), n("inference", "any"), "Extra rewards for answering AI requests. Filled in from keryx-labs.com when known."),
         kit.field(T("Count the service bond (20 %) that comes back after about 22 h"), el("input", { type: "checkbox", name: "escrow", checked: q.escrow }), "The escrow is paid back if your miner has no strikes. Switch off to see only the instant part."),
         kit.button("Fill in my live values again", () => { own = {}; follow(); ask(true); }, { className: "btn quiet", id: "calc-reset" }),

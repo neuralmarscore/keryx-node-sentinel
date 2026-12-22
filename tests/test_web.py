@@ -168,7 +168,8 @@ class Details(unittest.TestCase):
         after, _ = self.take(state, daa=core.FIRST_CONTACT_DAA)
         self.assertEqual((after["first_contact"], after["tiers"][0]["reward"], after["ladder"][-1][0]), (True, 25, 240))
         self.assertAlmostEqual(after["tiers"][0]["price"], core.INFERENCE_USD["T0"][0] / 0.001)     # at the live KRX price
-        self.assertAlmostEqual(after["earn"]["per_block"], 5.4 * 0.75 * core.TIER_INFO["T3"][4] / 100 * after["holder"]["pct"] / 100 + 5.4 * 0.2)
+        self.assertEqual(after["subsidy"], 4.8808)
+        self.assertAlmostEqual(after["earn"]["per_block"], 4.8808 * (0.75 * core.TIER_INFO["T3"][4] / 100 * after["holder"]["pct"] / 100 + 0.2))
 
     def test_privacy_switch_counts(self):
         asked = []
@@ -206,7 +207,7 @@ OWN = {"x-sentinel": "1"}         # what the page sends along with every change
 
 class Earnings(unittest.TestCase):
     """Calculator and pool list."""
-    ASK = {"mhs": 2.0, "net": 20000.0, "tier": "T3", "holder": 60, "pool": True, "fee": 1.0, "inference": 5.0}
+    ASK = {"mhs": 2.0, "net": 20000.0, "tier": "T3", "holder": 60, "pool": True, "fee": 1.0, "inference": 5.0, "subsidy": 5.4}
     LIVE = {"net": {"bpm": 600.0}, "gpus": [{"vram_gib": 24.0}], "details": {"tier": "T3", "price": {"fiat": 0.001}, "earn": {"watts": 200.0},
                                                                           "holder": {"pct": 60, "ratio": 63.0}}}
 
