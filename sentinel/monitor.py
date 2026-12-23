@@ -1,5 +1,6 @@
 # Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
 """Log parsers, SQLite history (Recorder), webhook alerts (Alerter) and the farm poller."""
+from sentinel import sources
 from sentinel.core import *  # noqa: F401,F403
 from sentinel.sources import *  # noqa: F401,F403
 from sentinel.hardware import *  # noqa: F401,F403
@@ -160,12 +161,12 @@ def health_checks(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: boo
     names = running_process_names()
     alerts = []
     miner_proc = any("keryx-miner" in n or n.startswith("keryx_miner") for n in names)
-    age = file_age(miner_log_file)
+    age = file_age(sources.miner_log_file)
     if not miner_proc and (age is None or age > 300):
         alerts.append(("miner", "Miner is not running (no process, log unchanged for {m} min.).", {"m": f"{age / 60:.0f}"}) if age
                       else ("miner", "Miner is not running (no process, no log found).", {}))
     node_proc = any(n.startswith("keryx") and "miner" not in n for n in names)
-    age = file_age(node_log_file)
+    age = file_age(sources.node_log_file)
     if own_node and not nd_fresh and not node_proc and (age is None or age > 300):
         alerts.append(("node", "Node is not running (no wRPC response, no process, log is old).", {}))
     if have_gpu and gpu_temp >= 85:
@@ -274,7 +275,7 @@ class Recorder:
     def poll_ai_requests(self):
         """Writes every completed AI inference from the miner log into ai_req (time only, never any content).
         Reads only the new part of the log each time; on the first run it back-fills lines that carry their own time."""
-        path = miner_log_file
+        path = sources.miner_log_file
         if not path or not os.path.exists(path):
             return
         size = os.path.getsize(path)

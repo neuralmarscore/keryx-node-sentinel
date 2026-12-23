@@ -6,11 +6,11 @@ The **Data sources** list at the bottom of **SETTINGS & INFO** shows for every v
 
 ## “Miner log not found” / hashrate shows –
 
-The Sentinel looks for `keryx-miner.log` in the usual places. If your log is elsewhere, set the environment variable `KERYX_MINER_LOG` to its full path. Easier: start the miner with `--api-bind 127.0.0.1:4067` – then the hashrate comes from the miner API.
+The Sentinel finds `keryx-miner.log` and the node's `keryx.log` by itself while the miner and the node run on the same PC, also after an update into a new folder. If that does not work, set the environment variable `KERYX_MINER_LOG` to its full path. Easier: start the miner with `--api-bind 127.0.0.1:4067` – then the hashrate comes from the miner API.
 
 ## Hashrate shows 0 right after starting the miner
 
-Normal. After a start the miner first downloads its AI model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing.
+Normal. After a start the miner first downloads its AI model (minutes to hours, from a few GB up to more than 100 GB for the top tier) and shows 0 hash/s while preparing.
 
 ## “Node not reachable via wRPC”
 
@@ -21,7 +21,7 @@ The node must run with wRPC enabled on port 24110 (`ws://127.0.0.1:24110`). For 
 
 ## GPU values show “n/a”
 
-- NVIDIA: install or update the NVIDIA driver.
+- NVIDIA: install or update the NVIDIA driver. The official keryx-miner needs driver 595 or newer.
 - AMD under Linux: needs the normal `amdgpu` driver; values come from `/sys/class/drm`.
 - AMD under Windows: not supported for sensors (no simple open interface). The hashrate per card still comes via the miner API.
 

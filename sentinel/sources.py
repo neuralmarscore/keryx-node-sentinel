@@ -724,20 +724,84 @@ def fetch_pool_stats(url_tpl: str, address: str):
     return res, f"OK ({', '.join(k + '=' + str(v) for k, v in res.items() if v is not None)})"
 
 
-def find_file(filename: str, extra_paths):
-    for path in [os.path.join(os.getcwd(), filename), *extra_paths]:
-        if path and os.path.exists(path):
-            return path
-    return None
+# --- LOG FILES of the miner and the own node: found through the running programs, so a new version in a new folder needs no setup ---
+LOG_FRESH_S = 300        # a log that was not written for this long belongs to a stopped program
+_LOG_CHECK_S = 15
 
 
-miner_log_file = find_file("keryx-miner.log", [
-    os.getenv("KERYX_MINER_LOG", ""),
-    r"F:\keryx-miner-supr-windows-nvidia-pom\keryx-miner.log",
-])
-node_log_file = find_file("keryx.log", [
-    os.getenv("KERYX_NODE_LOG", ""),
-    r"F:\keryx-node-v1.6.9-PoM-win64-amd64\keryx.log",
-])
+def _option(args: list, *names) -> str:
+    """Value of a command line option, written as "--name value" or "--name=value"; "" if it is not set."""
+    for i, a in enumerate(args):
+        name, eq, value = a.partition("=")
+        if name in names:
+            return value if eq else args[i + 1] if i + 1 < len(args) else ""
+    return ""
+
+
+def _node_logs(args: list, cwd: str, exe_dir: str) -> list:
+    if "--nologfiles" in args:
+        return []
+    path = lambda p: os.path.normpath(os.path.join(cwd, os.path.expanduser(p)))  # noqa: E731 – an absolute p wins
+    log_dir, app_dir = _option(args, "--logdir"), _option(args, "--appdir", "-b")
+    if log_dir:
+        return [os.path.join(path(log_dir), "keryx.log")]
+    if not app_dir:
+        app_dir = os.path.join(os.getenv("LOCALAPPDATA", ""), "keryx-labs") if os.name == "nt" else "~/.keryx-labs"
+    # the last one helps if the node runs as administrator and Windows hides its command line
+    return [os.path.join(path(app_dir), "keryx-mainnet", "logs", "keryx.log"), os.path.join(exe_dir, "keryx.log")]
+
+
+def _miner_logs(args: list, cwd: str, exe_dir: str) -> list:
+    return [os.path.join(cwd, _option(args, "--plain-log-file") or "keryx-miner.log"), os.path.join(exe_dir, "keryx-miner.log")]
+
+
+def running_logs() -> dict:
+    """Possible log files of the running node and miner programs: {"node": [...], "miner": [...]}."""
+    out = {"node": [], "miner": []}
+
+    def ask(fn, default):
+        try:
+            return fn() or default
+        except (psutil.Error, OSError):      # belongs to another user or has just ended
+            return default
+    for p in psutil.process_iter(["name"]):
+        name = (p.info["name"] or "").lower()
+        kind = "miner" if name.startswith(("keryx-miner", "keryx_miner")) else "node" if name.startswith("keryxd") else None
+        if kind:
+            exe_dir = os.path.dirname(ask(p.exe, ""))
+            args, cwd = ask(p.cmdline, []), ask(p.cwd, exe_dir)
+            if cwd or exe_dir:
+                out[kind] += (_miner_logs if kind == "miner" else _node_logs)(args, cwd, exe_dir)
+    return out
+
+
+def pick_log(current, candidates):
+    """The log that is being written: the current one as long as it is, then the first candidate that is, then the newest file."""
+    age = {}
+    for path in [current, *candidates]:
+        try:
+            if path and os.path.isfile(path):
+                age[path] = time.time() - os.path.getmtime(path)
+        except OSError:
+            pass
+    return next((p for p in age if age[p] <= LOG_FRESH_S), min(age, key=age.get, default=None))
+
+
+miner_log_file = node_log_file = None
+_logs_checked = 0.0
+
+
+def refresh_logs(force: bool = False) -> None:
+    """Looks for the log files again. Called all the time by the background service, so read them as sources.node_log_file."""
+    global miner_log_file, node_log_file, _logs_checked
+    if not force and time.time() - _logs_checked < _LOG_CHECK_S:
+        return
+    _logs_checked = time.time()
+    found, here = running_logs(), os.getcwd()
+    miner_log_file = pick_log(miner_log_file, [os.getenv("KERYX_MINER_LOG", ""), *found["miner"], os.path.join(here, "keryx-miner.log")])
+    node_log_file = pick_log(node_log_file, [os.getenv("KERYX_NODE_LOG", ""), *found["node"], os.path.join(here, "keryx.log")])
+
+
+refresh_logs(force=True)
 
 

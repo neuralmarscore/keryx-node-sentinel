@@ -243,7 +243,7 @@ def diagnose(f: dict):
     if not f.get("miner_down"):
         if f.get("mhs_now") == 0 and f.get("miner_log_ok"):
             add("warn", T("Hashrate reads 0"), T("The miner process runs, but the log shows no hashrate. After a start it downloads its AI model first "
-                        "(minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node."))
+                        "(minutes to hours, from a few GB up to more than 100 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node."))
         elif now is not None and base and nb >= 720 and base > 0.05:
             drop = (1 - now / base) * 100
             if drop >= 30:

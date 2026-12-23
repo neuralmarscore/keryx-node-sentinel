@@ -167,7 +167,7 @@ Switch the mining mode in the settings to **Pool** and pick your pool under **Yo
 | Variable | Meaning |
 |---|---|
 | `KERYX_WALLET` | default wallet address |
-| `KERYX_MINER_LOG` / `KERYX_NODE_LOG` | path to `keryx-miner.log` / `keryx.log` |
+| `KERYX_MINER_LOG` / `KERYX_NODE_LOG` | path to `keryx-miner.log` / `keryx.log`; only needed if the Sentinel does not find the logs of the running miner and node itself |
 | `KERYX_NODE_WS` | default wRPC address of the node (`ws://127.0.0.1:24110`); can also be changed in the settings under "Miner & node" |
 | `KERYX_OFFLINE` | `1` switches off all online lookups (price, Keryx network data, wallet balance, update check), see [PRIVACY.md](PRIVACY.md) |
 | `KERYX_MINER_VERSION` / `KERYX_NODE_VERSION` | local versions for the update radar |
