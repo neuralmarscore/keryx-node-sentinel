@@ -80,10 +80,10 @@ def _sources(r: Reading) -> list:
     def row(ok, text, *links, soft=True):
         out.append(["ok" if ok else "warn" if soft else "bad", text, list(links)])
     row(sources.miner_log_file, T("Miner log: {p}", p=sources.miner_log_file) if sources.miner_log_file
-        else T("Miner log not found (set the path via the KERYX_MINER_LOG environment variable)"), soft=bool(r.api))
+        else T("Miner log not found. The Sentinel finds it by itself while the miner runs (or set the path via KERYX_MINER_LOG)."), soft=bool(r.api))
     if cfg.own_node:
         row(sources.node_log_file, T("Node log: {p}", p=sources.node_log_file) if sources.node_log_file
-            else T("Node log not found (set the path via the KERYX_NODE_LOG environment variable)"), soft=r.node["fresh"])
+            else T("Node log not found. The Sentinel finds it by itself while the node runs (or set the path via KERYX_NODE_LOG)."), soft=r.node["fresh"])
     price = d["price"]
     src, usd = sources.fetch_krx_quote(on["price"])[1], f"{price['usd']:.6f}"
     row(price["live"], (T("KRX price live ({src}): {v} USD", src=src, v=usd) + (f" ({price['change']:+.2f} % / 24 h)" if price["change"] is not None else ""))

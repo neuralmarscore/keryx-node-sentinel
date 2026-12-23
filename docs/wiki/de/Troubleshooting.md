@@ -6,7 +6,7 @@ Die Liste **Datenquellen** ganz unten unter **EINSTELLUNGEN & INFO** zeigt für 
 
 ## „Miner-Log nicht gefunden“ / Hashrate zeigt –
 
-Der Sentinel sucht `keryx-miner.log` an den üblichen Orten. Liegt dein Log woanders, setz die Umgebungsvariable `KERYX_MINER_LOG` auf den vollen Pfad. Einfacher: Starte den Miner mit `--api-bind 127.0.0.1:4067` – dann kommt die Hashrate aus der Miner-API.
+Der Sentinel findet `keryx-miner.log` und das `keryx.log` der Node selbst, solange Miner und Node auf demselben PC laufen, auch nach einem Update in einen neuen Ordner. Klappt das nicht, setz die Umgebungsvariable `KERYX_MINER_LOG` auf den vollen Pfad. Einfacher: Starte den Miner mit `--api-bind 127.0.0.1:4067` – dann kommt die Hashrate aus der Miner-API.
 
 ## Hashrate zeigt direkt nach dem Miner-Start 0
 

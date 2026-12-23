@@ -6,7 +6,7 @@ The **Data sources** list at the bottom of **SETTINGS & INFO** shows for every v
 
 ## “Miner log not found” / hashrate shows –
 
-The Sentinel looks for `keryx-miner.log` in the usual places. If your log is elsewhere, set the environment variable `KERYX_MINER_LOG` to its full path. Easier: start the miner with `--api-bind 127.0.0.1:4067` – then the hashrate comes from the miner API.
+The Sentinel finds `keryx-miner.log` and the node's `keryx.log` by itself while the miner and the node run on the same PC, also after an update into a new folder. If that does not work, set the environment variable `KERYX_MINER_LOG` to its full path. Easier: start the miner with `--api-bind 127.0.0.1:4067` – then the hashrate comes from the miner API.
 
 ## Hashrate shows 0 right after starting the miner
 

@@ -51,6 +51,7 @@ def _cards():
 
 
 def _sample():
+    sources.refresh_logs()          # finds the logs of a miner or node that was started or updated in the meantime
     temp, vram, watts = hardware.gpu_totals(hardware.gpu_readings()) or (0.0, 0.0, 0.0)
     rig, net = local_rig(), connections()[0]
     return temp, vram, psutil.virtual_memory().percent, net["bps"] * 60, rig["total_mhs"] if rig else 0.0, watts

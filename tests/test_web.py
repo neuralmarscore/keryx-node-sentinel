@@ -428,7 +428,7 @@ class Ai(unittest.TestCase):
         c.close()
         log = os.path.join(tempfile.mkdtemp(), "miner.log")
         open(log, "w").close()
-        with mock.patch.object(mining.monitor, "miner_log_file", log):
+        with mock.patch.object(mining.sources, "miner_log_file", log):
             o = ai.overview(live)
         self.assertEqual((o["recorded"]["h24"], o["timing"]["ok"], o["per_request"], o["running"]), (3, 3, 2.0, None))
         self.assertAlmostEqual(o["jobs"][0]["gpu"], 20.0, places=3)

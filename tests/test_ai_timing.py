@@ -105,10 +105,11 @@ class TrackerTests(unittest.TestCase):
 
 class RecorderTests(unittest.TestCase):
     def test_log_is_read_once_a_second_and_stored(self):
-        from sentinel import monitor
+        from sentinel import monitor, sources
         log = os.path.join(HOME, "keryx-miner.log")
         open(log, "w").write("[INFO] old line before the start\n")
-        monitor.miner_log_file = log
+        sources.miner_log_file = log
+        self.addCleanup(setattr, sources, "miner_log_file", None)
         rec = monitor.Recorder.__new__(monitor.Recorder)
         rec._lock, rec.error, rec._ai_pos, rec._last_bal = threading.Lock(), "", None, {}
         rec.ai_track = InferenceTracker()
