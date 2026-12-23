@@ -259,7 +259,7 @@ def tr_info(text: str) -> str:
 _OFF = os.getenv("KERYX_OFFLINE", "") == "1"
 ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF}
 
-APP_VERSION = "0.33.1"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.33.2"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 
 # Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it)
 HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR

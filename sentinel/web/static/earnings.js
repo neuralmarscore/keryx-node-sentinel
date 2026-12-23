@@ -100,7 +100,8 @@ export function createEarnings(kit) {
         row("Arrives right away", el("span", {}, share(q.tier, now.reward, q.holder), ...(f ? [el("br"), `${T("From First Contact")}: ${share(f.tier, f.reward, f.holder)}`] : [])), "instant"),
         ...(q.escrow ? [row("Service bond, comes back after about 22 h", `${20} %`, "bond")] : []),
         ...(q.pool && q.fee ? [row("Pool fee", `${num(q.fee, q.fee % 1 ? 1 : 0)} %`, "fee", -1)] : []),
-        row("You get per block", f ? `${part(b)} → ${part(f.block)}` : part(b), "total", 1, true)], 1)];
+        row("You get per block", f ? `${part(b)} → ${part(f.block)}` : part(b), "total", 1, true)], 1),
+        ...(Math.max(now.reward, f ? f.reward : 0) > 100 ? [el("p", { className: "hint" }, T("Tiers above 100 % get their bonus from the tier reserve. This calculation assumes the full bonus; if the reserve runs short, you get less."))] : [])];
     });
   }
 

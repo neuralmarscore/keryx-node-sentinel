@@ -10,7 +10,7 @@ The Sentinel looks for `keryx-miner.log` in the usual places. If your log is els
 
 ## Hashrate shows 0 right after starting the miner
 
-Normal. After a start the miner first downloads its AI model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing.
+Normal. After a start the miner first downloads its AI model (minutes to hours, from a few GB up to more than 100 GB for the top tier) and shows 0 hash/s while preparing.
 
 ## “Node not reachable via wRPC”
 
@@ -21,7 +21,7 @@ The node must run with wRPC enabled on port 24110 (`ws://127.0.0.1:24110`). For 
 
 ## GPU values show “n/a”
 
-- NVIDIA: install or update the NVIDIA driver.
+- NVIDIA: install or update the NVIDIA driver. The official keryx-miner needs driver 595 or newer.
 - AMD under Linux: needs the normal `amdgpu` driver; values come from `/sys/class/drm`.
 - AMD under Windows: not supported for sensors (no simple open interface). The hashrate per card still comes via the miner API.
 

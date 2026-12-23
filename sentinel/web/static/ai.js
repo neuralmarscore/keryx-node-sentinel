@@ -157,7 +157,9 @@ export function createAi(kit) {
         ["ok", "Each request goes to 3 miners of its tier, drawn at random. If none answers in time, 3 more are drawn."],
         ["ok", "Every tier reads up to 64k tokens and answers with up to 4,096 tokens."]]
         : [["ok", "100 % of transaction fees are burned. Every request costs at least its tier price plus 0.3 KRX network fee."]]),
-      ["ok", "After the first start the miner downloads its model (minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing."],
+      ["warn", "With the First Contact models, tier 5 (--ultra) also needs about 24 GB of free system RAM and tier 8 (--very-max) about 120 GB, on top of the VRAM."],
+      ["ok", "The official keryx-miner needs NVIDIA driver 595 or newer. Volta (V100) and Pascal (GTX 10xx) cards are not supported."],
+      ["ok", "After the first start the miner downloads its model (minutes to hours, from a few GB up to more than 100 GB for the top tier) and shows 0 hash/s while preparing."],
     ].map(([state, text, vars]) => el("p", { className: "status" }, kit.led(state), T(text, vars))));
   }
 

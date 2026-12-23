@@ -243,7 +243,7 @@ def diagnose(f: dict):
     if not f.get("miner_down"):
         if f.get("mhs_now") == 0 and f.get("miner_log_ok"):
             add("warn", T("Hashrate reads 0"), T("The miner process runs, but the log shows no hashrate. After a start it downloads its AI model first "
-                        "(minutes, up to ~28 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node."))
+                        "(minutes to hours, from a few GB up to more than 100 GB for the top tier) and shows 0 hash/s while preparing. If it stays at 0, check the miner window and the node."))
         elif now is not None and base and nb >= 720 and base > 0.05:
             drop = (1 - now / base) * 100
             if drop >= 30:
@@ -292,7 +292,12 @@ def diagnose(f: dict):
             what=T("the official keryx-miner v0.6.3 or newer") if f.get("official_miner") else "keryx-miner-supr v0.18.0 " + T("or newer")))
     # last releases without the First Contact tiers; whatever comes after them has to support the upgrade
     last_old = (0, 6, 4) if f.get("official_miner") else (0, 18, 5)
-    if first_contact_active() and mv and need <= mv <= last_old:
+    if first_contact_active() and f.get("official_miner") and mv == last_old:
+        # the source of the v0.6.5 release still carries the number 0.6.4, so the number alone does not prove an old miner
+        add("warn", T("Check your miner version"), T("Your miner reports v{v}. The old release v{v} does not know the First Contact tiers, so its blocks can be rejected. "
+                                                     "Release v0.6.5 may still report the old number: if you installed v0.6.5, everything is fine. If not, update now.",
+                                                     v=".".join(map(str, mv))))
+    elif first_contact_active() and mv and need <= mv <= last_old:
         add("bad", T("Miner version too old"), T("v{v} does not know the First Contact tiers, so its blocks can be rejected. Install the newest miner release.",
                                                  v=".".join(map(str, mv))))
     if f.get("recorder_error"):
