@@ -741,7 +741,7 @@ def _option(args: list, *names) -> str:
 def _node_logs(args: list, cwd: str, exe_dir: str) -> list:
     if "--nologfiles" in args:
         return []
-    path = lambda p: os.path.normpath(os.path.join(cwd, p.replace("~", os.path.expanduser("~"))))  # noqa: E731 – an absolute p wins
+    path = lambda p: os.path.normpath(os.path.join(cwd, os.path.expanduser(p)))  # noqa: E731 – an absolute p wins
     log_dir, app_dir = _option(args, "--logdir"), _option(args, "--appdir", "-b")
     if log_dir:
         return [os.path.join(path(log_dir), "keryx.log")]

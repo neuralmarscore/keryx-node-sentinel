@@ -55,6 +55,10 @@ class Logs(unittest.TestCase):
         log = self.log("data/keryx-mainnet/logs")
         self.assertEqual(self.refresh(self.program("keryxd", "node", "--appdir", os.path.join(self.dir, "data")))[0], log)
 
+    def test_windows_short_folder_names(self):
+        log = self.log("RUNNER~1/logs")        # "~" stands for the home folder only at the start
+        self.assertEqual(self.refresh(self.program("keryxd.exe", "node", "--logdir", os.path.dirname(log)))[0], log)
+
     def test_node_started_as_administrator(self):
         log = self.log("node")
         self.assertEqual(self.refresh(self.program("keryxd.exe", "node", hidden=True))[0], log)
