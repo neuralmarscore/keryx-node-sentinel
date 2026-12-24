@@ -292,7 +292,11 @@ def diagnose(f: dict):
             what=T("the official keryx-miner v0.6.3 or newer") if f.get("official_miner") else "keryx-miner-supr v0.18.0 " + T("or newer")))
     # last releases without the First Contact tiers; whatever comes after them has to support the upgrade
     last_old = (0, 6, 4) if f.get("official_miner") else (0, 18, 5)
-    if first_contact_active() and mv and need <= mv <= last_old:
+    if first_contact_active() and f.get("official_miner") and mv == last_old:
+        # the first Linux package of v0.6.5 was built from the public source, which still carries the number 0.6.4
+        add("warn", T("Check your miner version"), T("Your miner reports v{v}. The real v{v} does not know the First Contact tiers, so its blocks can be rejected. The first Linux package of v0.6.5 "
+                                                     "reports v{v} too: it knows the new tiers, but is slower. If you are not sure, download the newest release again.", v=".".join(map(str, mv))))
+    elif first_contact_active() and mv and need <= mv <= last_old:
         add("bad", T("Miner version too old"), T("v{v} does not know the First Contact tiers, so its blocks can be rejected. Install the newest miner release.",
                                                  v=".".join(map(str, mv))))
     if f.get("recorder_error"):
