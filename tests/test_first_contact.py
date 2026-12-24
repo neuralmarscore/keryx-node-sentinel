@@ -89,7 +89,12 @@ class FirstContact(unittest.TestCase):
         old = lambda v, official: any(t == "Miner version too old" for _, t, _ in diagnose({"miner_version": v, "official_miner": official}))  # noqa: E731
         self.assertFalse(old((0, 6, 4), True))
         core.set_era(AFTER)
-        self.assertTrue(old((0, 6, 4), True))
+        self.assertTrue(old((0, 6, 3), True))
+        # the first Linux package of v0.6.5 reports 0.6.4, so this number is a question and not "too old"
+        titles = lambda v: [t for _, t, _ in diagnose({"miner_version": v, "official_miner": True})]  # noqa: E731
+        self.assertFalse(old((0, 6, 4), True))
+        self.assertIn("Check your miner version", titles((0, 6, 4)))
+        self.assertNotIn("Check your miner version", titles((0, 6, 5)))
         self.assertFalse(old((0, 7, 0), True))
         self.assertTrue(old((0, 18, 5), False))
         self.assertFalse(old((0, 19, 0), False))
