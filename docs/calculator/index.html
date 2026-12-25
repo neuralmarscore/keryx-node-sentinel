@@ -103,7 +103,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--neon);outline-offse
 .bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:15px}
 @media(max-width:480px){.bar{grid-template-columns:minmax(0,1fr) 6em}.bar .t{grid-column:1/-1}}
 .bar .tr{height:12px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}.bar .f{height:100%;border-radius:99px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
-.bar .v{text-align:end;font-variant-numeric:tabular-nums;font-weight:700}
+.bar .f{display:block}.bar .v{text-align:end;font-variant-numeric:tabular-nums;font-weight:700}
 .keep{background:linear-gradient(90deg,#e09a12,var(--neon));box-shadow:0 0 12px rgba(255,192,67,.5)}.bond{background:linear-gradient(90deg,#1a8fd6,#38c8ff)}.burn{background:linear-gradient(90deg,#c4135a,var(--pink))}.dev{background:#7d8a86}.fee{background:linear-gradient(90deg,#c99300,var(--gold))}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:16px}
@@ -120,6 +120,34 @@ a{color:var(--neon)}
 #how li{counter-increment:h;padding:14px 14px 14px 52px;position:relative;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.2)}
 #how li:before{content:counter(h);position:absolute;left:14px;top:13px;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:800 13px Orbitron;color:#1a0e00;background:linear-gradient(135deg,var(--neon),var(--cyan))}
 .src{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}@media(max-width:760px){.src{grid-template-columns:minmax(0,1fr)}}.src h3{font:700 19px Rajdhani,sans-serif;margin:0 0 6px;color:var(--ink)}.src ul{margin:0;padding-inline-start:20px}.src li{margin:6px 0}
+.full{grid-column:1/-1}
+.lbl{display:block;font-weight:700;font-size:13.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--mute);margin-bottom:5px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid var(--line2);border-radius:12px;background:rgba(0,0,0,.3)}
+.seg button{flex:1 1 9em;font:700 15px Rajdhani,sans-serif;padding:9px 12px;min-height:42px;border:0;border-radius:9px;background:none;color:var(--mute);cursor:pointer;transition:background .2s,color .2s}
+.seg button:hover{color:var(--ink)}.seg button[aria-checked=true]{color:#1a0e00;background:linear-gradient(135deg,var(--neon),var(--cyan));box-shadow:0 0 16px rgba(255,192,67,.3)}
+.fields .hm-held,.fields .hm-wallet{display:none}body[data-hm=held] .fields .hm-held,body[data-hm=wallet] .fields .hm-wallet{display:block}
+select:disabled{opacity:1;cursor:default;border-style:dashed;background-image:none}
+.addrrow{display:flex;gap:8px}.addrrow input{flex:1;font-size:14px}.addrrow button{flex:none;font:700 15px Rajdhani,sans-serif;padding:0 16px;min-height:46px;border:0;border-radius:11px;color:#1a0e00;background:linear-gradient(135deg,var(--neon),var(--cyan));cursor:pointer}
+@media(max-width:480px){.addrrow{flex-direction:column}}
+.addrrow button:disabled{opacity:.6;cursor:wait}
+.kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:0}@media(max-width:760px){.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis small{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}
+.full100{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:16px 18px;margin:0 0 16px;border-radius:16px;border:1px solid var(--line2);background:radial-gradient(500px 160px at 0% 0%,rgba(255,192,67,.16),transparent 70%),rgba(0,0,0,.25)}
+.full100 .n{font:800 clamp(26px,4vw,40px)/1 Orbitron,sans-serif;background:linear-gradient(100deg,#fff,var(--neon) 60%,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.full100 .t{flex:1 1 20em;color:var(--mute);font-size:15px}.full100 .t b{color:var(--ink)}
+.meter{flex:1 1 100%;height:10px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e09a12,var(--neon));box-shadow:0 0 12px rgba(255,192,67,.5);transition:width .5s}
+td.ok{color:#7be08f}td.up{color:#7be08f}td.dn{color:var(--pink,#ff4f86)}
+.hcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:20px}@media(max-width:860px){.hcols{grid-template-columns:minmax(0,1fr)}}
+.panel h3{font:700 19px Rajdhani,sans-serif;margin:0 0 10px;color:var(--ink)}
+.tips{margin:0;padding:0;list-style:none;display:grid;gap:8px}.tips li{padding:10px 12px 10px 38px;position:relative;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.2);font-size:15px}
+.tips li:before{content:"";position:absolute;left:14px;top:16px;width:9px;height:9px;border-radius:50%;background:var(--neon);box-shadow:0 0 8px var(--neon)}.tips li.w:before{background:#ff7a2f;box-shadow:0 0 8px #ff7a2f}.tips li.g:before{background:#7be08f;box-shadow:0 0 8px #7be08f}
+.tips b{color:var(--ink)}
+.live{margin-top:20px;padding:16px 18px;border-radius:16px;border:1px solid rgba(80,200,255,.35);background:rgba(10,30,40,.25)}
+.live h3 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#4fe08b;box-shadow:0 0 10px #4fe08b;margin-inline-end:8px;animation:blink 1.6s infinite}
+.live .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.live .row button{font:700 15px Rajdhani,sans-serif;padding:8px 14px;min-height:42px;background:rgba(255,255,255,.04);color:var(--ink);border:1px solid var(--line2);border-radius:10px;cursor:pointer}
+.live .row button:hover{border-color:var(--neon)}
+details.rules{margin-top:20px;border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:rgba(0,0,0,.18)}details.rules summary{cursor:pointer;font-weight:700;color:var(--ink)}details.rules ul{margin:10px 0 0;padding-inline-start:20px;color:var(--mute);font-size:15px}details.rules li{margin:6px 0}
+@media(max-width:600px){#ladder th:nth-child(2),#ladder td:nth-child(2),#ladder th:nth-child(6),#ladder td:nth-child(6){display:none}#ladder td,#ladder th{padding:8px 5px}}
 .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}.reveal.in{opacity:1;transform:none}
 #sticky{display:none}
 @media(max-width:860px){#sticky{display:block;position:fixed;inset-inline:10px;bottom:10px;z-index:15;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:rgba(20,13,6,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--neon);border-radius:16px;font:800 18px/1.2 Orbitron,sans-serif;color:var(--neon);text-align:center;cursor:pointer;width:auto;box-shadow:0 10px 40px rgba(0,0,0,.5)}#sticky[hidden]{display:none}.wrap{padding-bottom:90px}}
@@ -142,7 +170,7 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
 <path class="lspark" d="M19 30 29 23l7 3 10-9" fill="none" stroke="#fff6d6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <circle class="ldot" cx="46" cy="17" r="2.6" fill="#fff"/><circle cx="46" cy="17" r="5" fill="#ffc043" filter="url(#lgl)" opacity=".8"/>
 </svg><span class="wm"><b>KRX</b><small>Earnings&nbsp;Calculator</small></span></a>
-  <nav class="nav" aria-label="Sections"><a href="#calc" data-t="nav-calc">Calculator</a><a href="#s-tiers" data-t="nav-tiers">Tiers</a><a href="#s-pools" data-t="nav-pools">Pools</a><a href="#s-how" data-t="nav-how">Block split</a></nav>
+  <nav class="nav" aria-label="Sections"><a href="#calc" data-t="nav-calc">Calculator</a><a href="#s-holder" data-t="nav-holder">Holder</a><a href="#s-tiers" data-t="nav-tiers">Tiers</a><a href="#s-pools" data-t="nav-pools">Pools</a><a href="#s-how" data-t="nav-how">Block split</a></nav>
   <div class="lang" role="group" aria-label="Language"><button id="l-en" aria-pressed="true">EN</button><button id="l-de" aria-pressed="false">DE</button></div>
 </div></div>
 <div class="wrap" id="top">
@@ -165,8 +193,13 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
       <div><label for="net" data-t="net">Network hashrate (MH/s)</label><input id="net" type="number" min="0" step="any" value="28000"></div>
       <div><label for="rules" data-t="rules">Reward rules</label><select id="rules"><option value="old" data-t="r-old">Before First Contact</option><option value="fc" data-t="r-fc">From First Contact (26 Dec 2026)</option></select></div>
       <div><label for="tier" data-t="tier">AI tier (by VRAM)</label><select id="tier"></select></div>
+      <div class="full"><span class="lbl" id="hmode-l" data-t="hmode">Holder bracket from</span><input type="hidden" id="hmode" value="manual">
+        <div class="seg" role="radiogroup" aria-labelledby="hmode-l"><button type="button" role="radio" data-m="manual" data-t="hm-manual">Pick it myself</button><button type="button" role="radio" data-m="held" data-t="hm-held">KRX I hold</button><button type="button" role="radio" data-m="wallet" data-t="hm-wallet">My wallet address (live)</button></div></div>
       <div><label for="hold" data-t="hold">Holder bracket</label><select id="hold"></select></div>
-      <div><label for="held" data-t="held">KRX you hold (optional)</label><input id="held" type="number" min="0" step="any" placeholder="0"></div>
+      <div class="hm-held"><label for="held" data-t="held">KRX you hold</label><input id="held" type="number" min="0" step="any" placeholder="0"></div>
+      <div class="hm-wallet full"><label for="addr" data-t="addr">Wallet address (your payout address, or the pool's)</label>
+        <div class="addrrow"><input id="addr" type="text" spellcheck="false" autocomplete="off" placeholder="keryx:qr…"><button type="button" id="addrgo" data-t="addrgo">Load from the chain</button></div>
+        <small class="hint" id="addrst" role="status" style="display:block;margin-top:4px"></small></div>
       <div><label for="inf" data-t="inf">AI inference reward (KRX per day)</label><input id="inf" type="number" min="0" step="any" value="0"></div>
       <div><label for="pool" data-t="pool">Pool</label><select id="pool"></select></div>
       <div><label for="fee" data-t="fee">Pool fee (%)</label><input id="fee" type="number" min="0" max="100" step="0.1" value="0"></div>
@@ -193,6 +226,17 @@ footer{margin-top:50px;font-size:14px;color:var(--mute);border-top:1px solid var
     <p class="note" id="notes"></p>
   </div>
 </section>
+
+<h2 id="s-holder" data-t="h-holder">Holder reward, exactly</h2>
+<div class="panel reveal" id="holder">
+  <div class="kpis k4" id="hkpis"></div>
+  <div class="full100" id="h100"></div>
+  <div class="scroll"><table id="ladder"></table></div>
+  <div class="hcols"><div><h3 data-t="h-plan">If you keep what you mine</h3><div class="bars" id="plan"></div><p class="note" id="plannote"></p></div>
+  <div><h3 data-t="h-tips">Analysis for your values</h3><ul class="tips" id="tips"></ul></div></div>
+  <div class="live" id="livebox" hidden></div>
+  <details class="rules"><summary data-t="h-rules">The exact rules (from the keryx-node source)</summary><ul id="rulelist"></ul></details>
+</div>
 
 <h2 data-t="h-block">What you get per block</h2>
 <div class="panel scroll reveal"><table class="stack" id="block"></table>
@@ -272,8 +316,8 @@ const TX={
 Object.assign(TX.en,{"h-block":"What you get per block",blocknote:"When you mine solo, the amount that arrives right away is the one your wallet and the block explorer show for a block. The block subsidy above is the whole block, before anything is taken off.",bcalc:"Calculation",bkrx:"KRX per block",bfull:"Whole block (block subsidy)",bnow:"Arrives right away",bbond:"Service bond, comes back after about 22 h",bsum:"You get per block"});
 Object.assign(TX.de,{"h-block":"Was du pro Block bekommst",blocknote:"Wenn du solo minst, ist der Betrag, der sofort ankommt, der, den dein Wallet und der Block-Explorer für einen Block anzeigen. Die Block-Subsidy oben ist der ganze Block, bevor etwas abgezogen wird.",bcalc:"Rechnung",bkrx:"KRX pro Block",bfull:"Ganzer Block (Block-Subsidy)",bnow:"Kommt sofort an",bbond:"Service-Kaution, kommt nach etwa 22 h zurück",bsum:"Du bekommst pro Block"});
 let L="en";
-Object.assign(TX.en,{rules:"Reward rules","r-old":"Before First Contact","r-fc":"From First Contact (26 Dec 2026)",eyebrow:"Keryx · Proof of Model · AI mining",cta1:"Calculate my earnings",cta2:"Compare pools","nav-calc":"Calculator","nav-tiers":"Tiers","nav-pools":"Pools","nav-how":"Block split",rlabel:"Your estimate",chip2:"Holder bracket up to 100 %",chip3:"7 pools compared"});
-Object.assign(TX.de,{rules:"Belohnungsregeln","r-old":"Vor First Contact","r-fc":"Ab First Contact (26. Dez. 2026)",eyebrow:"Keryx · Proof of Model · KI-Mining",cta1:"Meinen Ertrag berechnen",cta2:"Pools vergleichen","nav-calc":"Rechner","nav-tiers":"Stufen","nav-pools":"Pools","nav-how":"Block-Aufteilung",rlabel:"Deine Schätzung",chip2:"Holder-Stufe bis 100 %",chip3:"7 Pools im Vergleich"});
+Object.assign(TX.en,{rules:"Reward rules","r-old":"Before First Contact","r-fc":"From First Contact (26 Dec 2026)",eyebrow:"Keryx · Proof of Model · AI mining",cta1:"Calculate my earnings",cta2:"Compare pools","nav-calc":"Calculator","nav-tiers":"Tiers","nav-holder":"Holder","nav-pools":"Pools","nav-how":"Block split",rlabel:"Your estimate",chip2:"Holder bracket up to 100 %",chip3:"7 pools compared"});
+Object.assign(TX.de,{rules:"Belohnungsregeln","r-old":"Vor First Contact","r-fc":"Ab First Contact (26. Dez. 2026)",eyebrow:"Keryx · Proof of Model · KI-Mining",cta1:"Meinen Ertrag berechnen",cta2:"Pools vergleichen","nav-calc":"Rechner","nav-tiers":"Stufen","nav-holder":"Holder","nav-pools":"Pools","nav-how":"Block-Aufteilung",rlabel:"Deine Schätzung",chip2:"Holder-Stufe bis 100 %",chip3:"7 Pools im Vergleich"});
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(x,d=2)=>Number(x).toLocaleString(L==="de"?"de-DE":"en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -292,9 +336,14 @@ function est(mhs,net,tierPct,hold,fee,sub,bond,inf=0){
   return{share,blocks,gross,miner,bond:bd,burned,dev:gross*.05,fee:f,total:before-f+inf}}
 function draw(){
   const T=TX[L],v=i=>Math.max(parseFloat($(i).value)||0,0),tier=TIERS[+$("tier").value];
-  const prod=(v("net")>0?Math.min(v("mhs")/v("net"),1):0)*10*86400*v("sub")*.75,held=v("held");
-  if(held>0&&prod>0){const r=held/prod;let k=0;LADDER.forEach((x,i)=>{if(r>=x[0])k=i});const nx=LADDER[k+1];$("hold").value=String(LADDER[k][1]);
-    $("holdinfo").hidden=false;$("holdinfo").textContent=T.holdinfo(fmt(r,1),LADDER[k][1],nx?fmt(nx[0]*prod-held,0):0,nx?nx[1]:0)}else $("holdinfo").hidden=true;
+  const prodCalc=(v("net")>0?Math.min(v("mhs")/v("net"),1):0)*10*86400*v("sub")*.75,mode=$("hmode").value;
+  // holder bracket: picked by hand, from the KRX you hold, or live from the chain for a wallet address
+  let prod=prodCalc,bal=null,ratio=null,live=false;
+  if(mode==="held"&&$("held").value!==""){bal=v("held");if(prod>0)ratio=bal/prod}
+  else if(mode==="wallet"&&LIVE){bal=LIVE.balance;if(LIVE.isMiner&&LIVE.counted>0){prod=LIVE.counted;ratio=LIVE.ratio!=null?LIVE.ratio:bal/prod;live=true}else if(prod>0)ratio=bal/prod}
+  if(ratio!=null){const k=ladderIdx(ratio);$("hold").value=String(LADDER[k][1]);const nx=LADDER[k+1];
+    $("holdinfo").hidden=false;$("holdinfo").textContent=T.holdinfo(fmt(ratio,1),LADDER[k][1],nx?fmt(Math.max(nx[0]*prod-bal,0),0):0,nx?nx[1]:0)}else $("holdinfo").hidden=true;
+  $("hold").disabled=ratio!=null;
   const hold=+$("hold").value,
   fee=$("pool").value==="solo"?0:v("fee"),e=est(v("mhs"),v("net"),tier[3],hold,fee,v("sub"),$("bond").checked,v("inf")),price=v("price");
   {const d=$("day"),h=`${fmt(e.total)} <small>${esc(T.perday)}</small>`;if(d.innerHTML!==h){d.innerHTML=h;d.classList.remove("pop");void d.offsetWidth;d.classList.add("pop")}}
@@ -317,14 +366,125 @@ function draw(){
     const kd=p.fee==null?"?":fmt(est(v("mhs"),v("net"),tier[3],hold,p.fee,v("sub"),$("bond").checked,v("inf")).total);
     return`<tr class="${String(i)===sel?"me":""}"><td><a href="${esc(p.web)}">${esc(p.n)}</a></td><td>${p.srv?`<code>${esc(p.srv)}</code>`:esc(T.web)}</td><td class="n">${p.fee==null?"?":p.fee+" %"}</td><td>${esc(p.pay||"?")}</td><td>${p.min?p.min+" KRX":"?"}</td><td class="n">${kd}</td><td>${esc(p[L])}</td></tr>`}).join("")+"</tbody>";
   $("how").innerHTML=T.how.map(h=>`<li>${esc(h.replace("{t0}",`T0 ${TIERS[0][3]} %`).replace("{t1}",`${TIERS[TIERS.length-1][0]} ${TIERS[TIERS.length-1][3]} %`).replace("{full}",LADDER[LADDER.length-1][0]))}</li>`).join("");
+  drawHolder({prod,prodCalc,bal,ratio,live,hold,tierPct:tier[3],tier:tier[0],fee,sub:v("sub"),bond:$("bond").checked,inf:v("inf"),price,mhs:v("mhs"),net:v("net"),pool:$("pool").value});
 }
+// ---------- Holder reward, exactly (rules from keryx-node: consensus/core/src/config/params.rs RATIO_REWARD_*, coinbase.rs base_miner_cut) ----------
+let LIVE=null,liveTimer=null;
+const ladderIdx=(r,lad=LADDER)=>{let k=0;lad.forEach((x,i)=>{if(r>=x[0]-1e-9)k=i});return k};
+const dayStr=d=>{const t=new Date(Date.now()+d*864e5);return t.toLocaleDateString(L==="de"?"de-DE":"en-US",{day:"numeric",month:"short",year:"numeric"})};
+Object.assign(TX.en,{hmode:"Holder bracket from","hm-manual":"Pick it myself","hm-held":"KRX I hold","hm-wallet":"My wallet address (live)",
+ held:"KRX you hold",addr:"Wallet address (your payout address, or the pool's)",addrgo:"Load from the chain","h-holder":"Holder reward, exactly","h-plan":"If you keep what you mine","h-tips":"Analysis for your values","h-rules":"The exact rules (from the keryx-node source)",
+ k_prod:"Production per day",k_prod_s:"75 % of your blocks' subsidy, before tier and holder",k_prod_live:"counted by the node, last 24 h",k_bal:"Balance counted",k_bal_none:"enter KRX or an address",k_ratio:"Holding ratio",k_ratio_s:"days of production held",k_br:"Holder bracket",k_br_s:(t,h,x)=>`× ${t} % tier = ${x} % of the miner cut`,
+ need100:(full)=>`needed for <b>100 %</b>: ${full} × your daily production`,perblock:(full,sub,x)=>`For every block you find per day you need <b>${x} KRX</b> (${full} × ${sub} × 0.75).`,have:(p,m)=>m?`You have ${p} % of it, <b>${m} KRX</b> are missing.`:`You have it: full holder reward.`,
+ lth:["Bracket","Hold (days of production)","KRX needed","Still missing","KRX per day","vs. now"],reached:"reached",now:"now",
+ plan:(d,b)=>[`${b} %`,d===0?"now":d==null?"not within 10 years":`in ${d} days`],plandate:d=>`(${dayStr(d)})`,plannote:"Assumes the same hashrate and that every KRX you get (miner cut, bond, AI income) stays on the address. New coins count in full after 24 h. Production shrinks a little every month with the subsidy, so the real days are slightly shorter.",
+ plannone:"Enter the KRX you hold or your wallet address to see when you reach the next brackets.",
+ t_fc:(a,b,c,m)=>`<b>First Contact</b> (26 Dec, about 14:00 UTC) doubles every holding time: with the same KRX your bracket goes from <b>${a} %</b> to <b>${b} %</b> (${c} KRX per day). To keep ${a} % you need <b>${m} KRX</b> more.`,
+ t_fcok:a=>`<b>First Contact</b> (26 Dec, about 14:00 UTC) doubles every holding time. You keep your ${a} % bracket.`,
+ t_head:(h,b)=>`You can move up to <b>${h} KRX</b> off this address without falling below ${b} %.`,
+ t_buy:(m,c,g,d)=>`Next bracket: <b>${m} KRX</b> more${c?` (about ${c})`:""} give <b>+${g} KRX per day</b>`+(d?`, buying them pays back in about <b>${d} days</b>.`:"."),
+ t_mult:(t,h,x)=>`Tier and holder bracket multiply: ${t} % × ${h} % = you keep <b>${x} %</b> of the 75 % miner cut. The rest is burned.`,
+ t_pool:"You picked a <b>pool</b>: then the bracket of the pool's payout address counts, not yours. Put the pool's address in the wallet field to see its bracket. Your own KRX only count when you mine solo.",
+ t_manual:"Tip: choose <b>KRX I hold</b> or <b>My wallet address</b>, then the bracket is worked out for you instead of guessed.",
+ t_prob:"The node has this address on <b>probation</b> (new or suddenly much more production): its production is counted higher for now, so the bracket is lower until the 24 h window catches up.",
+ t_notminer:"This address found <b>no block in the last 24 h</b>, so the node has no production for it. The calculator uses the production from your hashrate instead. Pool payouts are not production: in a pool, enter the pool's address.",
+ t_sub:"Production follows the block subsidy, which shrinks a little every month: the KRX needed for each bracket shrink with it (about 1.4 % per month).",
+ t_young:"KRX that arrived in the last 24 h count only partly (by their age), after 24 h in full. Moving coins to a fresh address does not help: the bracket follows the payout address and its production.",
+ rulestxt:["<b>Production</b> = the base miner cut (block subsidy minus 20 % service bond minus 5 % R&D = 75 %) of every block paid to the address in the last 864,000 DAA (24 h), before tier and holder scaling.","<b>Balance</b> is counted by coin age: a coin younger than 24 h counts with the share of its age, older coins in full (oldest first).","<b>Bracket</b> {i} is reached when balance ≥ threshold × production. Thresholds {th} days, shares {bp} %.","Tier reward and holder share <b>multiply</b> on the miner cut. What is not kept is burned. Service bond and R&D are not touched.","<b>Probation</b>: a new address, or one whose production jumps, is counted with its latest production stretched over the whole window (at least 4 blocks), so hopping to fresh addresses gains nothing.","In a <b>pool</b>, the pool's payout address is the one that counts."],
+ rsrc:"Source: keryx-node, consensus/core/src/config/params.rs (RATIO_REWARD_BPS_V3, RATIO_REWARD_THRESHOLDS_H19) and consensus/src/processes/coinbase.rs (base_miner_cut). Live data: keryx-labs.com API.",
+ st_bad:"That does not look like a Keryx address (keryx:…).",st_load:"Loading…",st_err:"Could not load it (offline or the API did not answer). The other modes still work.",st_ok:t=>`Live from the chain, ${t}. Refreshes every 2 minutes.`,
+ lv_h:"Live from the chain",lv:["Balance","Production 24 h","Counted by the node","Holding ratio","Bracket the node uses now","Next bracket"],lv_inc:"Last 24 h on this address",lv_incl:["Blocks","Paid out","Service bond","Burned","AI inference"],lv_tiers:"Blocks by tier (base cut)",
+ lv_use:"Use its production as my hashrate",lv_inf:"Use its AI income",lv_none:"–",lv_need:(b,m)=>`${b} %: ${m} KRX more`,lv_full:"top bracket"});
+Object.assign(TX.de,{hmode:"Holder-Stufe aus","hm-manual":"Selbst wählen","hm-held":"KRX, die ich halte","hm-wallet":"Meine Wallet-Adresse (live)",
+ held:"KRX, die du hältst",addr:"Wallet-Adresse (deine Auszahlungsadresse oder die des Pools)",addrgo:"Von der Chain laden","h-holder":"Holder-Belohnung, genau gerechnet","h-plan":"Wenn du behältst, was du minst","h-tips":"Analyse deiner Werte","h-rules":"Die genauen Regeln (aus dem keryx-node-Quellcode)",
+ k_prod:"Produktion pro Tag",k_prod_s:"75 % der Subvention deiner Blöcke, vor Stufe und Holder",k_prod_live:"von der Node gezählt, letzte 24 h",k_bal:"Gezähltes Guthaben",k_bal_none:"KRX oder Adresse eingeben",k_ratio:"Halte-Verhältnis",k_ratio_s:"Tage Produktion gehalten",k_br:"Holder-Stufe",k_br_s:(t,h,x)=>`× ${t} % Stufe = ${x} % des Miner-Anteils`,
+ need100:(full)=>`nötig für <b>100 %</b>: ${full} × deine Tagesproduktion`,perblock:(full,sub,x)=>`Für jeden Block, den du pro Tag findest, brauchst du <b>${x} KRX</b> (${full} × ${sub} × 0,75).`,have:(p,m)=>m?`Du hast ${p} % davon, es fehlen <b>${m} KRX</b>.`:`Geschafft: volle Holder-Belohnung.`,
+ lth:["Stufe","Halten (Tage Produktion)","KRX nötig","Fehlt noch","KRX pro Tag","ggü. jetzt"],reached:"erreicht",now:"jetzt",
+ plan:(d,b)=>[`${b} %`,d===0?"jetzt":d==null?"nicht in 10 Jahren":`in ${d} Tagen`],plandate:d=>`(${dayStr(d)})`,plannote:"Annahme: gleiche Hashrate, und alle KRX, die du bekommst (Miner-Anteil, Kaution, KI-Einnahmen), bleiben auf der Adresse. Neue Coins zählen nach 24 h voll. Die Produktion sinkt jeden Monat ein wenig mit der Subvention, die echten Tage sind also etwas kürzer.",
+ plannone:"Gib deine gehaltenen KRX oder deine Wallet-Adresse ein, dann siehst du, wann du die nächsten Stufen erreichst.",
+ t_fc:(a,b,c,m)=>`<b>First Contact</b> (26. Dez., etwa 15:00 Uhr) verdoppelt alle Haltezeiten: Mit denselben KRX fällt deine Stufe von <b>${a} %</b> auf <b>${b} %</b> (${c} KRX pro Tag). Um ${a} % zu halten, brauchst du <b>${m} KRX</b> mehr.`,
+ t_fcok:a=>`<b>First Contact</b> (26. Dez., etwa 15:00 Uhr) verdoppelt alle Haltezeiten. Deine Stufe von ${a} % bleibt.`,
+ t_head:(h,b)=>`Du kannst bis zu <b>${h} KRX</b> von dieser Adresse wegschicken, ohne unter ${b} % zu fallen.`,
+ t_buy:(m,c,g,d)=>`Nächste Stufe: <b>${m} KRX</b> mehr${c?` (etwa ${c})`:""} bringen <b>+${g} KRX pro Tag</b>`+(d?`, ein Zukauf hätte sich nach etwa <b>${d} Tagen</b> bezahlt.`:"."),
+ t_mult:(t,h,x)=>`Stufe und Holder-Stufe werden multipliziert: ${t} % × ${h} % = du behältst <b>${x} %</b> des 75-%-Miner-Anteils. Der Rest wird verbrannt.`,
+ t_pool:"Du hast einen <b>Pool</b> gewählt: Dann zählt die Holder-Stufe der Auszahlungsadresse des Pools, nicht deine. Trag die Pool-Adresse ins Wallet-Feld ein, dann siehst du seine Stufe. Deine eigenen KRX zählen nur, wenn du solo minst.",
+ t_manual:"Tipp: Wähl <b>KRX, die ich halte</b> oder <b>Meine Wallet-Adresse</b>, dann wird die Stufe ausgerechnet statt geschätzt.",
+ t_prob:"Die Node hat diese Adresse auf <b>Probe</b> (neu oder plötzlich viel mehr Produktion): Ihre Produktion wird vorerst höher gezählt, darum ist die Stufe niedriger, bis das 24-h-Fenster aufholt.",
+ t_notminer:"Diese Adresse hat in den <b>letzten 24 h keinen Block</b> gefunden, die Node kennt also keine Produktion. Der Rechner nimmt stattdessen die Produktion aus deiner Hashrate. Pool-Auszahlungen sind keine Produktion: Im Pool die Adresse des Pools eintragen.",
+ t_sub:"Die Produktion folgt der Block-Subvention, die jeden Monat etwas sinkt: Die KRX für jede Stufe sinken mit (etwa 1,4 % pro Monat).",
+ t_young:"KRX, die in den letzten 24 h angekommen sind, zählen nur anteilig (nach ihrem Alter), nach 24 h voll. Coins auf eine neue Adresse zu schieben bringt nichts: Die Stufe hängt an der Auszahlungsadresse und ihrer Produktion.",
+ rulestxt:["<b>Produktion</b> = der Basis-Miner-Anteil (Block-Subvention minus 20 % Service-Kaution minus 5 % F&E = 75 %) aller Blöcke, die in den letzten 864.000 DAA (24 h) an die Adresse gezahlt wurden, vor Stufe und Holder.","Das <b>Guthaben</b> zählt nach Coin-Alter: Eine Coin unter 24 h zählt mit dem Anteil ihres Alters, ältere Coins voll (älteste zuerst).","Stufe {i} ist erreicht, wenn Guthaben ≥ Schwelle × Produktion. Schwellen {th} Tage, Anteile {bp} %.","Stufen-Belohnung und Holder-Anteil werden auf dem Miner-Anteil <b>multipliziert</b>. Was nicht behalten wird, wird verbrannt. Kaution und F&E bleiben unberührt.","<b>Probe</b>: Eine neue Adresse oder eine, deren Produktion springt, wird mit ihrer jüngsten Produktion über das ganze Fenster gezählt (mindestens 4 Blöcke). Neue Adressen bringen also nichts.","Im <b>Pool</b> zählt die Auszahlungsadresse des Pools."],
+ rsrc:"Quelle: keryx-node, consensus/core/src/config/params.rs (RATIO_REWARD_BPS_V3, RATIO_REWARD_THRESHOLDS_H19) und consensus/src/processes/coinbase.rs (base_miner_cut). Live-Daten: API von keryx-labs.com.",
+ st_bad:"Das sieht nicht nach einer Keryx-Adresse aus (keryx:…).",st_load:"Lädt…",st_err:"Konnte nicht geladen werden (offline oder die API antwortet nicht). Die anderen Varianten gehen trotzdem.",st_ok:t=>`Live von der Chain, ${t} Uhr. Aktualisiert alle 2 Minuten.`,
+ lv_h:"Live von der Chain",lv:["Guthaben","Produktion 24 h","Von der Node gezählt","Halte-Verhältnis","Stufe, die die Node jetzt nutzt","Nächste Stufe"],lv_inc:"Letzte 24 h auf dieser Adresse",lv_incl:["Blöcke","Ausgezahlt","Service-Kaution","Verbrannt","KI-Inferenz"],lv_tiers:"Blöcke nach Stufe (Basis-Anteil)",
+ lv_use:"Ihre Produktion als meine Hashrate nehmen",lv_inf:"Ihre KI-Einnahmen übernehmen",lv_none:"–",lv_need:(b,m)=>`${b} %: noch ${m} KRX`,lv_full:"höchste Stufe"});
+TX.en.holdinfo=(r,p,m,n)=>`You hold ${r} days of production: holder bracket ${p} %.`+(m?` ${m} KRX more for ${n} %.`:" That is the full reward.");
+TX.de.holdinfo=(r,p,m,n)=>`Du hältst ${r} Tage Produktion: Holder-Stufe ${p} %.`+(m?` Noch ${m} KRX bis ${n} %.`:" Das ist die volle Belohnung.");
+function setMode(m){if(!["manual","held","wallet"].includes(m))m="manual";$("hmode").value=m;document.body.dataset.hm=m;
+  document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-checked",String(b.dataset.m===m)));
+  clearInterval(liveTimer);if(m==="wallet"&&$("addr").value.trim()){if(!LIVE)loadLive();liveTimer=setInterval(()=>loadLive(true),120000)}}
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{setMode(b.dataset.m);draw();save()}));
+async function loadLive(quiet){const T=TX[L],a=$("addr").value.trim().toLowerCase(),st=$("addrst");
+  try{localStorage.setItem("krx-addr",a)}catch(e){}
+  if(!/^keryx:[a-z0-9]{40,90}$/.test(a)){LIVE=null;st.textContent=a?T.st_bad:"";draw();return}
+  if(!quiet){st.textContent=T.st_load;$("addrgo").disabled=true}
+  try{const r=await fetch(`https://keryx-labs.com/api/v1/addresses/${encodeURIComponent(a)}/holder-reward`,{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json();
+    const k=x=>x==null?null:Number(x)/1e8,inc=d.income||{};
+    LIVE={addr:a,balance:k(d.balance_sompi)||0,prod:k(d.production_24h_sompi)||0,counted:k(d.production_effective_sompi)||0,ratio:d.ratio!=null?Number(d.ratio):null,
+      bps:d.bracket_bps!=null?d.bracket_bps/100:null,probation:!!d.ratio_probation,isMiner:!!d.is_miner,next:d.next_bracket?{b:d.next_bracket.bps/100,need:k(d.next_bracket.need_sompi)}:null,
+      inc:{blocks:inc.chain_blocks||0,paid:k(inc.paid_sompi)||0,bond:k(inc.escrow_sompi)||0,burned:k(inc.burned_sompi)||0,inf:k(inc.inference_sompi)||0,tiers:(inc.tier_base_sompi||[]).map(k)},t:new Date()};
+    st.textContent=T.st_ok(LIVE.t.toLocaleTimeString(L==="de"?"de-DE":"en-US",{hour:"2-digit",minute:"2-digit"}))}
+  catch(e){if(!quiet){LIVE=null;st.textContent=T.st_err}}
+  $("addrgo").disabled=false;draw()}
+$("addrgo").addEventListener("click",()=>{LIVE=null;setMode("wallet");loadLive()});
+$("addr").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();LIVE=null;setMode("wallet");loadLive()}});
+try{$("addr").value=localStorage.getItem("krx-addr")||""}catch(e){}
+function drawHolder(H){const T=TX[L],n0=x=>fmt(x,0),full=LADDER[LADDER.length-1][0],k=ladderIdx(H.ratio!=null?H.ratio:-1),cur=H.ratio!=null?k:LADDER.findIndex(x=>x[1]===H.hold);
+  const tot=b=>est(H.mhs,H.net,H.tierPct,b,H.fee,H.sub,H.bond,H.inf).total,now=tot(H.hold),kept=H.tierPct*H.hold/100;
+  // when the address's own production is used, scale the "KRX per day" column to it
+  const scale=H.live&&H.prodCalc>0?H.prod/H.prodCalc:1,totS=b=>tot(b)*scale,nowS=now*scale;
+  $("hkpis").innerHTML=[[T.k_prod,`${n0(H.prod)} KRX`,H.live?T.k_prod_live:T.k_prod_s],[T.k_bal,H.bal!=null?`${n0(H.bal)} KRX`:"–",H.bal!=null?"":T.k_bal_none],
+    [T.k_ratio,H.ratio!=null?fmt(H.ratio,1):"–",T.k_ratio_s],[T.k_br,`${H.hold} %`,T.k_br_s(H.tierPct,H.hold,fmt(kept,kept<10?2:1))]].map(x=>`<div><span>${esc(x[0])}</span><b>${x[1]}</b><small>${esc(x[2])}</small></div>`).join("");
+  const need=full*H.prod,pct=H.bal!=null&&need>0?Math.min(H.bal/need*100,100):null;
+  $("h100").innerHTML=`<span class="n">${n0(need)} KRX</span><span class="t">${T.need100(full)}<br>${T.perblock(full,fmt(H.sub,4),fmt(full*H.sub*.75,1))}`+(pct!=null?`<br>${T.have(fmt(pct,1),need-H.bal>0.5?n0(need-H.bal):"")}`:"")+`</span>`+(pct!=null?`<span class="meter"><i style="width:${pct}%"></i></span>`:"");
+  $("ladder").innerHTML=`<thead><tr>${T.lth.map((h,i)=>`<th${i>1?' class="n"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>`+LADDER.map((x,i)=>{const nd=x[0]*H.prod,ms=H.bal!=null?Math.max(nd-H.bal,0):null,d=totS(x[1])-nowS;
+    return `<tr${i===cur?' class="me"':""}><td><b>${x[1]} %</b>${i===cur?` · ${esc(T.now)}`:""}</td><td>${x[0]}</td><td class="n">${n0(nd)}</td><td class="n${ms===0?" ok":""}">${ms==null?"–":ms===0?"✓ "+esc(T.reached):n0(ms)}</td><td class="n">${fmt(totS(x[1]))}</td><td class="n ${d>0.005?"up":d<-0.005?"dn":""}">${Math.abs(d)<0.005?"–":(d>0?"+":"−")+fmt(Math.abs(d))}</td></tr>`}).join("")+"</tbody>";
+  // forecast: day by day, every KRX earned stays; coins count in full one day later (coin age)
+  if(H.bal!=null&&H.prod>0){let B=H.bal,Bc=H.bal,ki=ladderIdx(Bc/H.prod);const hits=[[ki,0]];
+    for(let d=1;d<=3650&&ki<LADDER.length-1;d++){B+=totS(LADDER[ki][1]);Bc=B-totS(LADDER[ki][1]);const nk=ladderIdx(Bc/H.prod);if(nk>ki){for(let j=ki+1;j<=nk;j++)hits.push([j,d]);ki=nk}}
+    const show=hits.slice(1).filter((x,i,a)=>i<4||x[0]===LADDER.length-1),last=LADDER.length-1;if(!hits.some(x=>x[0]===last))show.push([last,null]);
+    const mx=Math.max(...show.map(x=>x[1]||0),1);
+    $("plan").innerHTML=show.length?show.map(([j,d])=>{const [a,b]=T.plan(d,LADDER[j][1]);return `<div class="bar"><span class="t">${esc(a)} <small>${esc(b)}${d?" "+esc(T.plandate(d)):""}</small></span><span class="tr"><span class="f keep" style="width:${d==null?100:Math.max(d/mx*100,3)}%"></span></span><span class="v">${fmt(totS(LADDER[j][1]))}</span></div>`}).join(""):`<p class="note">${T.have(100,"")}</p>`;
+    $("plannote").textContent=T.plannote}else{$("plan").innerHTML="";$("plannote").textContent=T.plannone}
+  // rule-based analysis of the entered values
+  const tips=[],price=H.price;
+  if(H.pool!=="solo")tips.push(["w",T.t_pool]);
+  if(LIVE&&$("hmode").value==="wallet"){if(!LIVE.isMiner)tips.push(["w",T.t_notminer]);if(LIVE.probation)tips.push(["w",T.t_prob])}
+  if(H.ratio!=null&&Date.now()<FC_TIME){const a=RULES.old.ladder[ladderIdx(H.ratio,RULES.old.ladder)],b=RULES.fc.ladder[ladderIdx(H.ratio,RULES.fc.ladder)];
+    if(b[1]<a[1]){const need=RULES.fc.ladder.find(x=>x[1]>=a[1])[0]*H.prod-H.bal;tips.push(["w",T.t_fc(a[1],b[1],"−"+fmt((tot(a[1])-tot(b[1]))*scale),n0(Math.max(need,0)))])}else tips.push(["g",T.t_fcok(a[1])])}
+  if(H.ratio!=null){const nx=LADDER[k+1];
+    if(nx){const m=nx[0]*H.prod-H.bal,g=totS(nx[1])-totS(LADDER[k][1]);tips.push(["",T.t_buy(n0(m),price>0?usd(m*price):"",fmt(g),g>0?n0(m/g):"")])}
+    if(k>0)tips.push(["g",T.t_head(n0(H.bal-LADDER[k][0]*H.prod),LADDER[k][1])])}
+  else if($("hmode").value==="manual")tips.push(["",T.t_manual]);
+  tips.push(["",T.t_mult(H.tierPct,H.hold,fmt(kept,kept<10?2:1))]);tips.push(["",T.t_young]);tips.push(["",T.t_sub]);
+  $("tips").innerHTML=tips.map(([c,t])=>`<li${c?` class="${c}"`:""}>${t}</li>`).join("");
+  // live box
+  const lb=$("livebox");if(LIVE&&$("hmode").value==="wallet"){const I=LIVE.inc,tb=I.tiers.reduce((a,b)=>a+(b||0),0);
+    const rows=[n0(LIVE.balance)+" KRX",n0(LIVE.prod)+" KRX",n0(LIVE.counted)+" KRX",LIVE.ratio!=null?fmt(LIVE.ratio,1):T.lv_none,LIVE.bps!=null?LIVE.bps+" %":T.lv_none,LIVE.next?T.lv_need(LIVE.next.b,n0(LIVE.next.need)):T.lv_full];
+    lb.hidden=false;lb.innerHTML=`<h3><span class="dot"></span>${esc(T.lv_h)} · <code>${esc(LIVE.addr.slice(0,14)+"…"+LIVE.addr.slice(-6))}</code></h3><div class="kpis">${rows.map((x,i)=>`<div><span>${esc(T.lv[i])}</span><b>${esc(x)}</b></div>`).join("")}</div>`
+      +`<h3>${esc(T.lv_inc)}</h3><div class="kpis">${[I.blocks.toLocaleString(L==="de"?"de-DE":"en-US"),n0(I.paid)+" KRX",n0(I.bond)+" KRX",n0(I.burned)+" KRX",fmt(I.inf)+" KRX"].map((x,i)=>`<div><span>${esc(T.lv_incl[i])}</span><b>${esc(x)}</b></div>`).join("")}</div>`
+      +(tb>0?`<h3>${esc(T.lv_tiers)}</h3><div class="bars">${I.tiers.map((x,i)=>x>0?`<div class="bar"><span class="t">T${i}</span><span class="tr"><span class="f keep" style="width:${x/tb*100}%"></span></span><span class="v">${fmt(x/tb*100,1)} %</span></div>`:"").join("")}</div>`:"")
+      +`<div class="row">${LIVE.prod>0?`<button type="button" id="lvuse">${esc(T.lv_use)}</button>`:""}${I.inf>0?`<button type="button" id="lvinf">${esc(T.lv_inf)}</button>`:""}</div>`;
+    if($("lvuse"))$("lvuse").onclick=()=>{const blocks=LIVE.prod/(H.sub*.75);$("mhs").value=+(blocks/864000*H.net).toPrecision(4);draw();save()};
+    if($("lvinf"))$("lvinf").onclick=()=>{$("inf").value=+I.inf.toFixed(4);draw();save()}}else lb.hidden=true;
+  $("rulelist").innerHTML=T.rulestxt.map(r=>`<li>${r.replace("{i}","i").replace("{th}",LADDER.map(x=>x[0]).join(" / ")).replace("{bp}",LADDER.map(x=>x[1]).join(" / "))}</li>`).join("")+`<li>${esc(T.rsrc)}</li>`}
 function setLang(l){L=l;document.documentElement.lang=l;for(const b of["en","de"])$("l-"+b).setAttribute("aria-pressed",String(b===l));
   document.querySelectorAll("[data-t]").forEach(n=>{const s=TX[l][n.dataset.t];if(typeof s==="string")n.textContent=s});
   document.title=l==="de"?"Keryx (KRX) Ertragsrechner – Mining-Ertrag, KI-Stufen & Pools":"Keryx (KRX) Earnings Calculator – mining rewards, AI tiers & pools";document.querySelector("h1").textContent=l==="de"?"KRX-Ertragsrechner":"KRX earnings calculator";
   poolOptions();draw();if(typeof srcLine==="function")srcLine();try{localStorage.setItem("krx-lang",l)}catch(e){}}
 $("pool").addEventListener("change",()=>{const p=POOLS[+$("pool").value];if(p&&p.fee!=null)$("fee").value=p.fee;if($("pool").value==="solo")$("fee").value=0;draw()});
 $("sub").value=subsidyNow();
-const KEYS=["rules","mhs","net","tier","hold","held","inf","pool","fee","price","sub","watt","kwh","bond"],DEF={};
+const KEYS=["rules","mhs","net","tier","hmode","hold","held","inf","pool","fee","price","sub","watt","kwh","bond"],DEF={};
 KEYS.forEach(k=>DEF[k]=$(k).type==="checkbox"?$(k).checked:$(k).value);
 const getv=k=>$(k).type==="checkbox"?($(k).checked?"1":"0"):$(k).value;
 function setv(k,x){if($(k).type==="checkbox")$(k).checked=x==="1"||x===true;else $(k).value=x}
@@ -335,12 +495,12 @@ function load(){let q=location.hash.slice(1);if(!q)try{q=localStorage.getItem("k
 document.addEventListener("input",()=>{draw();save()});
 document.addEventListener("change",save);
 $("share").addEventListener("click",async()=>{save();try{await navigator.clipboard.writeText(location.href);$("copied").textContent=TX[L].copied}catch(e){$("copied").textContent=location.href}setTimeout(()=>$("copied").textContent="",4000)});
-$("reset").addEventListener("click",()=>{KEYS.forEach(k=>{setv(k,DEF[k]);if(k==="rules")setRules()});delete $("price").dataset.touched;try{localStorage.removeItem("krx-calc")}catch(e){}history.replaceState(null,"",location.pathname+location.search);if(SRC)$("price").value=SRC.v;draw();srcLine()});
+$("reset").addEventListener("click",()=>{KEYS.forEach(k=>{setv(k,DEF[k]);if(k==="rules")setRules()});setMode("manual");delete $("price").dataset.touched;try{localStorage.removeItem("krx-calc")}catch(e){}history.replaceState(null,"",location.pathname+location.search);if(SRC)$("price").value=SRC.v;draw();srcLine()});
 $("sticky").addEventListener("click",()=>{$("day").scrollIntoView({behavior:"smooth",block:"center"})});
 if("IntersectionObserver"in window)new IntersectionObserver(es=>{$("sticky").hidden=es[0].isIntersecting}).observe($("day"));else $("sticky").hidden=false;
 $("l-en").addEventListener("click",()=>setLang("en"));$("l-de").addEventListener("click",()=>setLang("de"));
 let start="en";try{start=localStorage.getItem("krx-lang")||((navigator.language||"").startsWith("de")?"de":"en")}catch(e){}
-poolOptions();load();setLang(start);
+poolOptions();load();setMode($("hmode").value);setLang(start);
 // live KRX price where the page is allowed to fetch it (e.g. on GitHub Pages): CoinPaprika first, then the NonKYC exchange; example value otherwise
 var SRC=null;
 function srcLine(){const T=TX[L],n=$("psrc");if($("price").dataset.touched)n.textContent=T.psrcOwn;else if(SRC)n.innerHTML=T.psrcLive(`<a href="${SRC.url}">${SRC.name}</a>`,SRC.time.toLocaleTimeString(L==="de"?"de-DE":"en-US",{hour:"2-digit",minute:"2-digit"}));else n.textContent=T.psrcEx}
