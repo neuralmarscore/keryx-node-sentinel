@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Online and local data sources: price, explorer, live stream, node wRPC, GitHub releases, miner and pool APIs."""
 from sentinel.core import *  # noqa: F401,F403
 

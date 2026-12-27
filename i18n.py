@@ -187,7 +187,7 @@ _E = [
     ("UPDATE AVAILABLE", "UPDATE VERFÜGBAR", "ДОСТУПНО ОБНОВЛЕНИЕ", "有可用更新"),
     ("Open release", "Release öffnen", "Открыть релиз", "打开发布页"),
     ("{name}: local v{local} → new {new}", "{name}: lokal v{local} → neu {new}", "{name}: локально v{local} → новая {new}", "{name}：本地 v{local} → 新版 {new}"),
-    ("made by RaRan88 (GitHub: {who}) with too much coffee ☕", "gemacht von RaRan88 (GitHub: {who}) mit zu viel Kaffee ☕", "сделано RaRan88 (GitHub: {who}) на слишком большом количестве кофе ☕", "由 RaRan88（GitHub：{who}）喝了太多咖啡后制作 ☕"),
+    ("made by raran88 (GitHub: {who}) with too much coffee ☕", "gemacht von raran88 (GitHub: {who}) mit zu viel Kaffee ☕", "сделано raran88 (GitHub: {who}) на слишком большом количестве кофе ☕", "由 raran88（GitHub：{who}）喝了太多咖啡后制作 ☕"),
     ("System active", "System aktiv", "Система активна", "系统运行中"),
     ("Limited", "Eingeschränkt", "Ограничено", "受限"),
     ("unknown", "unbekannt", "неизвестно", "未知"),
@@ -473,10 +473,10 @@ _E = [
     # --- support / bug report ---
     ("Report a problem on GitHub", "Problem auf GitHub melden", "Сообщить о проблеме на GitHub", "在 GitHub 上报告问题"),
     ("HELP & SUPPORT", "HILFE & SUPPORT", "ПОМОЩЬ И ПОДДЕРЖКА", "帮助与支持"),
-    ("The issue opens with version, system info and the diagnosis above filled in (anonymized). You see everything before you send it. Developer: **RaRan88** · Discord: **{name}**",
-     "Die Meldung öffnet sich mit Version, Systemdaten und der Diagnose von oben (anonymisiert). Du siehst alles, bevor du es abschickst. Entwickler: **RaRan88** · Discord: **{name}**",
-     "Issue откроется с версией, данными системы и диагностикой выше (анонимно). Вы увидите всё перед отправкой. Разработчик: **RaRan88** · Discord: **{name}**",
-     "问题报告会自动填入版本、系统信息和上方的诊断结果（已匿名化）。发送前你可以查看所有内容。开发者：**RaRan88** · Discord：**{name}**"),
+    ("The issue opens with version, system info and the diagnosis above filled in (anonymized). You see everything before you send it. Developer: **raran88** · Discord: **{name}**",
+     "Die Meldung öffnet sich mit Version, Systemdaten und der Diagnose von oben (anonymisiert). Du siehst alles, bevor du es abschickst. Entwickler: **raran88** · Discord: **{name}**",
+     "Issue откроется с версией, данными системы и диагностикой выше (анонимно). Вы увидите всё перед отправкой. Разработчик: **raran88** · Discord: **{name}**",
+     "问题报告会自动填入版本、系统信息和上方的诊断结果（已匿名化）。发送前你可以查看所有内容。开发者：**raran88** · Discord：**{name}**"),
     # --- keryx-gateway (0.23.1) ---
     ("auto = the tier you pick in the Ask tab (keryx-t2 … keryx-t7, as keryx-gateway names them). Or enter a fixed model name.",
      "auto = das Tier, das du im Reiter „Keryx-KI fragen“ wählst (keryx-t2 … keryx-t7, wie keryx-gateway sie nennt). Oder trag einen festen Modellnamen ein.",

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """One-click update for the standalone program (Windows and Linux builds from GitHub Actions).
 
 How it works:

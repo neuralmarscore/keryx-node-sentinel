@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The panels of the MINING & RIG tab below the live cards. The numbers come ready from sentinel/web/mining.py.
 import { drawChart } from "./charts.js";
 import { el, icon } from "./dom.js";

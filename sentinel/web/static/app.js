@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 import { createRig, setNumberFormat } from "./rig3d.js";
 import { createAi } from "./ai.js";
 import { drawSpark } from "./charts.js";
@@ -236,7 +236,7 @@ const egg = {
     "Every answer is a public on-chain transaction from a proven model.", "Patience is a proof-of-work too.", "Today's forecast: 100 % chance of blocks (somewhere).", "Keep calm and keep mining."],
   draw() {
     $("egg").replaceChildren(...(egg.on ? [el("section", { className: "panel egg" }, el("div", { className: "in" }, el("h2", {}, "EASTER EGG"), el("p", { className: "big" }, "⛏ K R X ⛏"), el("p", {}, T(egg.lines[egg.at++ % egg.lines.length])),
-      el("p", { className: "mute" }, `Keryx Node Sentinel ${config.version} · ${T("made by RaRan88 (GitHub: {who}) with too much coffee ☕", { who: "neuralmarscore" })}`)))] : []));
+      el("p", { className: "mute" }, `Keryx Node Sentinel ${config.version} · ${T("made by raran88 (GitHub: {who}) with too much coffee ☕", { who: "neuralmarscore" })}`)))] : []));
   },
 };
 setInterval(() => { if (egg.on) egg.draw(); }, 10000);

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """The tabs AI & INFERENCE, GATEWAY and ASK KERYX AI.
 
 Everything is free and read-only except POST /api/ask: it sends one paid request to the keryx-gateway, which pays from its

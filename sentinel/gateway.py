@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Status of the local keryx-gateway (github.com/Keryx-Labs/keryx-gateway) for the GATEWAY tab.
 
 Only the two read-only routes are used: GET /healthz (no key) and GET /v1/models (with the gateway's API key).

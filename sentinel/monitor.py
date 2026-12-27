@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Log parsers, SQLite history (Recorder), webhook alerts (Alerter) and the farm poller."""
 from sentinel import sources
 from sentinel.core import *  # noqa: F401,F403

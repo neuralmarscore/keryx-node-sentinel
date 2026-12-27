@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Known Keryx (KRX) pools with their connection data and fees, and a ping that measures how fast each one answers.
 
 The list comes from the pools' own websites (as of 2026-12-19; the seven pools a Keryx developer named on Discord).

@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // small helpers: el("p", {className: "mute"}, "text", child) – text is always inserted as text, never as HTML
 export function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);

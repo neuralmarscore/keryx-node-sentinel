@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // Start-up like a PC: boot (KERYX NODE OS) -> lock screen -> sign-in -> desktop. Once per window, just for show: nothing is asked or checked.
 // A plain script right behind its markup, so the desktop never flashes up before the boot screen.
 (function () {

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """The settings half of the SETTINGS & INFO tab, plus phone access, the miner's start file and the one-click update.
 
 The page sends only the fields that were changed. Passwords and the like go in but never out: the page only learns

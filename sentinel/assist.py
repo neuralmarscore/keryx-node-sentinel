@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Ask Keryx AI client, support export, issue link, rule-based diagnosis and the optional diagnosis AI."""
 from sentinel.core import *  # noqa: F401,F403
 from sentinel.sources import *  # noqa: F401,F403

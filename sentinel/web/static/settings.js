@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The settings in the SETTINGS & INFO tab. Every field saves itself as soon as it is left; only the changed field is sent.
 import { el, icon } from "./dom.js";
 

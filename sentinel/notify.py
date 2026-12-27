@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Where alerts go: Discord/Slack webhook, push to your phone (ntfy) and e-mail (SMTP).
 
 Push uses ntfy (https://ntfy.sh, open source): install the ntfy app on Android or iPhone, subscribe to your topic,
