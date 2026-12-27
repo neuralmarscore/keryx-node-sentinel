@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The rig in real 3D: one graphics card model per GPU, its values as text above it, and the KRX coin.
 // A mining PC needs its GPU for mining, so the view is frugal: at most 30 pictures per second, none at all while the
 // page is hidden, scrolled away or unused for 20 s, and none with the animation switched off.

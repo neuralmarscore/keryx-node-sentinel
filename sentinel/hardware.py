@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """GPU sensors: NVIDIA (NVML) and AMD on Linux (sysfs), merged with the miner API."""
 from sentinel.core import *  # noqa: F401,F403
 

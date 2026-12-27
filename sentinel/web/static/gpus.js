@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The GPUS tab: one tile per card and the temperature and hashrate of every card over time.
 import { drawChart } from "./charts.js";
 import { el } from "./dom.js";

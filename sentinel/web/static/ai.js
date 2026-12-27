@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The AI & INFERENCE tab: your tier, every AI request with its times, who serves AI right now, and what a request costs.
 import { drawChart } from "./charts.js";
 import { el } from "./dom.js";

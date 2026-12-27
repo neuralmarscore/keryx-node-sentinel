@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """The FARM tab: all rigs, and control of paired Keryx Mining OS rigs (sentinel/control.py).
 
 Everyone who can open the page sees the rigs. Steering them needs the control password: it gives this browser a random key in

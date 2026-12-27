@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Farm control: steer Keryx Mining OS rigs from this PC over an end-to-end encrypted, signed connection.
 
 Each rig runs keryx-control (port 4443). This PC talks to it directly over TLS 1.3, no server in between.

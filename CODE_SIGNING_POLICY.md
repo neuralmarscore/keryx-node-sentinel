@@ -14,9 +14,9 @@ Only the program built from this repository: `KeryxNodeSentinel.exe` in the Wind
 
 | Role | Who |
 | --- | --- |
-| Author (committer) | [RaRan88 (neuralmarscore)](https://github.com/neuralmarscore) |
-| Reviewer | [RaRan88 (neuralmarscore)](https://github.com/neuralmarscore) |
-| Approver (approves each signing request) | [RaRan88 (neuralmarscore)](https://github.com/neuralmarscore) |
+| Author (committer) | [raran88 (neuralmarscore)](https://github.com/neuralmarscore) |
+| Reviewer | [raran88 (neuralmarscore)](https://github.com/neuralmarscore) |
+| Approver (approves each signing request) | [raran88 (neuralmarscore)](https://github.com/neuralmarscore) |
 
 Changes from outside contributors are reviewed by the reviewer before they are merged. Every signing request is approved by hand.
 

@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The tabs GATEWAY (status, prices and spending of your keryx-gateway) and ASK KERYX AI (one paid question at a time).
 import { requestUsd } from "./ai.js";
 import { el } from "./dom.js";

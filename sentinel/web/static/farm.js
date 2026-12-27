@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The FARM tab: all rigs, and control of paired Keryx Mining OS rigs after the control password was entered.
 import { drawChart } from "./charts.js";
 import { el } from "./dom.js";

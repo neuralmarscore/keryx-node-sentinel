@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """HTTPS for phones and other devices in your home network.
 
 The dashboard itself only listens on this PC (http://localhost:8501), so the window on this PC works as

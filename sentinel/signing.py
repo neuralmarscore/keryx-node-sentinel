@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Checks that an update was really released by the maintainer.
 
 Every release carries SHA256SUMS (checksums of all its downloads) and SHA256SUMS.sig, an Ed25519 signature of that

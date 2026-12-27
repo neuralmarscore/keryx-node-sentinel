@@ -271,4 +271,4 @@ Everything runs on your computer: no account, no telemetry, no private keys. The
 
 ## License
 
-MIT License – Copyright (c) 2026 RaRan88. See the `LICENSE` file. If you reuse or redistribute this code, the copyright notice and license text must stay with it.
+MIT License – Copyright (c) 2026 raran88. See the `LICENSE` file. If you reuse or redistribute this code, the copyright notice and license text must stay with it.

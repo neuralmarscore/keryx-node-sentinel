@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 RaRan88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The info half of the SETTINGS & INFO tab: diagnosis, forecast, wallet history, node, data sources and support.
 import { drawChart } from "./charts.js";
 import { el } from "./dom.js";
@@ -23,7 +23,7 @@ export function createInfo(kit, { key, egg }) {
     if (!info || !live?.details) return;
     diagnosis(); forecast(); network(); wallet(); trends(); node(); sources();
     $("issue").href = info.issue;
-    kit.put($("support-text"), info.discord, name => [...markdown(T("The issue opens with version, system info and the diagnosis above filled in (anonymized). You see everything before you send it. Developer: **RaRan88** · Discord: **{name}**", { name }))]);
+    kit.put($("support-text"), info.discord, name => [...markdown(T("The issue opens with version, system info and the diagnosis above filled in (anonymized). You see everything before you send it. Developer: **raran88** · Discord: **{name}**", { name }))]);
   }
 
   function diagnosis() {
