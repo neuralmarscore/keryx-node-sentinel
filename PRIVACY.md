@@ -12,6 +12,7 @@ Keryx Node Sentinel runs entirely on your own computer. It has no account, no an
 
 | Farm control | `control_key.json`, `control_rigs.json`, `control_auth.json`, `oc_profiles.json` next to the program | This PC's signing key (keep it private), the paired rigs with their certificate fingerprints, the control password as a salted hash (PBKDF2-SHA512), your overclock profiles |
 | HTTPS | `https/cert.pem`, `https/key.pem` next to the program | The certificate this PC shows to phones and other devices |
+| Wallet guard | `wallet_watch.json` next to the program | Highest balance seen, transfers that left your wallet with their receivers, your answers, and for a report you sent: its random number, the key for the answer and the answer. Entries are deleted after 30 days |
 | Alert channels | `notify_secrets.json` next to the program | ntfy topic and token, e-mail server login and password |
 
 Delete these files to remove all stored data.
@@ -25,6 +26,7 @@ You can switch each of these off in the SETTINGS & INFO tab under **Privacy: onl
 | KRX price and exchange rate | api.coinpaprika.com, api.nonkyc.io, api.frankfurter.dev | Nothing personal; a normal web request | on |
 | Keryx network data | keryx-labs.com (live block stream, AI provider list) | Nothing personal; your own blocks are recognized locally | on |
 | Wallet balance, holder reward, inference service standing | keryx-labs.com | **Your wallet address** | on |
+| Wallet guard: transfers that left your wallet | keryx-labs.com | **Your wallet address** and other addresses you enter for the guard; same switch as the wallet balance | on |
 | Update check | api.github.com | Nothing personal; asks for the newest releases of node, miner and Sentinel | on |
 
 Like any web request, each of these servers sees your IP address. Their own privacy policies apply.
@@ -44,6 +46,17 @@ These are off until you enter an address for them:
 - **Push alerts** (ntfy): the alert texts go to the ntfy server you use (ntfy.sh by default, or your own) under your secret topic. Anyone who knows the topic can read them.
 - **E-mail alerts**: the alert texts go through the SMTP server you enter, logged in with your account, encrypted (TLS).
 
+## Report a theft to the Chain Review Guardian
+
+If KRX leave your wallet, the Sentinel asks whether it was you. **Nothing is sent unless you press "That was not me" and then "Send the report".** Please use it only in an emergency.
+
+- **What is sent:** your wallet address, the transfers that left it (amount, receiver, transaction number), the time, a random number, and a random key and address for the answer. Never your name, your PC's name, secret words or private keys.
+- **To whom:** the Chain Review Guardian, a program run by raran88. The report is encrypted (X25519, AES-256-GCM) so that only it can read the content. It travels over the public notice board ntfy.sh, which sees your IP address and keeps messages for about 12 hours.
+- **What happens with it:** the Guardian compares the report with the public chain and follows the coins. If the chain confirms the transfer, the addresses, amounts and transaction numbers also go to the Keryx team in a private Discord channel, so that somebody can act quickly. Discord keeps that message until somebody deletes it. Nothing is published.
+- **How long:** the Guardian deletes the report seven days after the last movement of the coins. Its signed log keeps shortened addresses only.
+- **The answer** (where the coins are) comes back the same way, encrypted for your PC. After a report, the Sentinel asks ntfy.sh for it, every minute in the first hour and every ten minutes after that, for up to eight days.
+- The letter to the exchange is made on your PC. You send it yourself.
+
 ## Support export
 
 The support ZIP is created locally and never uploaded. Wallet addresses, IP addresses, user name and computer name are removed before it is written.
@@ -56,4 +69,4 @@ The "Report a problem on GitHub" button only opens a link in your browser. The i
 
 Questions about privacy: open an issue at https://github.com/neuralmarscore/keryx-node-sentinel/issues or write to raran88 on Discord.
 
-_Last updated: 2026-12-17_
+_Last updated: 2026-12-29_

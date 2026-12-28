@@ -346,3 +346,4 @@ code{padding:1px 6px;font:500 .88em/1.5 ui-monospace,Consolas,Menlo,monospace;co
 #boot.p-wel .fld,#boot.p-wel .go{display:none}#boot.p-wel .wel{display:flex}
 #boot .bver,#boot .skip{position:absolute;font-size:13px;letter-spacing:.12em;color:rgba(207,238,221,.6)}
 #boot .bver{bottom:18px;left:24px}#boot .skip{top:16px;right:22px}
+.guard{border-color:rgba(255,79,94,.6)}.guard h2{color:#ffb3ba}.guard code{overflow-wrap:anywhere}.guard textarea{width:100%;box-sizing:border-box;font:500 14px/1.5 ui-monospace,Consolas,Menlo,monospace}.guard li{margin:6px 0}.guard-way{padding-left:20px}

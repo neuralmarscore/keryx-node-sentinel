@@ -12,6 +12,7 @@ goes on without an open window.
     /api/farm...   all rigs and farm control (farm.py)
     /api/ai, /api/gateway, /api/ask   AI requests, keryx-gateway and paid questions (ai.py)
     /api/settings, /api/startfile, /api/alerts..., /api/update   (settings.py)
+    /api/wallet    answers to "KRX left your wallet" (wallet.py)
     /api/info, /api/explain, /api/export   diagnosis, data sources and support (info.py)
     /ws            the live values every second"""
 import asyncio
@@ -29,7 +30,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
 from sentinel import core, hardware, monitor, service, sources, updater
-from sentinel.web import ai, earnings, farm, info, mining, settings
+from sentinel.web import ai, earnings, farm, info, mining, settings, wallet
 
 PORT = int(os.getenv("KERYX_PORT", "8501"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -125,7 +126,8 @@ def snapshot() -> dict:
 
 
 def reading() -> dict:
-    return {**snapshot(), "net": mining.network(), "version": core.APP_VERSION, "update": updater.status()}
+    return {**snapshot(), "net": mining.network(), "version": core.APP_VERSION, "update": updater.status(),
+            "guard": service.guard.view() if service.guard else None}
 
 
 class Live:
@@ -202,6 +204,7 @@ def create_app() -> FastAPI:
     app.include_router(ai.router(live.last))
     app.include_router(info.router(live.last))
     app.include_router(settings.router())
+    app.include_router(wallet.router())
 
     @app.websocket("/ws")
     async def live_stream(ws: WebSocket):
