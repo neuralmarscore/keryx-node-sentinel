@@ -257,9 +257,9 @@ def tr_info(text: str) -> str:
 # Online lookups the Sentinel makes on its own (see PRIVACY.md). Each can be switched off in the settings;
 # KERYX_OFFLINE=1 switches all of them off. Connections you configure yourself (pool, webhook, AI) are not listed here.
 _OFF = os.getenv("KERYX_OFFLINE", "") == "1"
-ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF}
+ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF, "watch": not _OFF}
 
-APP_VERSION = "0.34.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.35.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 
 # Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it)
 HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR

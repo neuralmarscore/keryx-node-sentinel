@@ -5,9 +5,10 @@ import { el, icon } from "./dom.js";
 const $ = id => document.getElementById(id);
 const SECTIONS = [["general", "General", "gear"], ["wallet", "Wallet & mining", "wallet"], ["miner", "Miner & node", "pick"], ["start", "Start file for the miner", "bolt"],
   ["farm", "Farm: other rigs (optional)", "cube"], ["alerts", "Alerts: phone, e-mail, Discord (optional)", "bell"], ["ai", "AI requests & diagnosis", "brain"],
-  ["privacy", "Privacy: online lookups", "shield"], ["phone", "Open on your phone", "phone"]];
+  ["privacy", "Privacy: online lookups", "shield"], ["phone", "Open on your phone", "phone"], ["watch", "Guardian Watch", "shield"]];
 const REBUILD = ["mode", "wallet_watch", "pool_id", "miner_build", "no_node", "push", "mail", "ai_fmt", "drop_on"];       // these change which fields there are
 const SAME = ["ultra", "very-ultra", "max", "very-max"];               // tier flags that mean other cards since First Contact
+const WATCH = "Fetches the signal of the Guardian about the Keryx network from the public notice board ntfy.sh once a minute. Nothing about you or your PC is sent.";
 const picture = svg => el("img", { className: "qr", alt: "QR", src: `data:image/svg+xml,${encodeURIComponent(svg)}` });
 
 export function createSettings(kit, { langs, language, setLang, saved }) {
@@ -19,7 +20,7 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
   async function load() {
     if (loading) return;
     loading = true;
-    try { data = await kit.get("/api/settings"); draw(); } catch { /* the banner says that the connection is lost */ }
+    try { const first = !data; data = await kit.get("/api/settings"); if (first) nav(); draw(); } catch { /* the banner says that the connection is lost */ }
     loading = false;
   }
   function say(text, bad = false) {
@@ -148,8 +149,21 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
       ...[["online_price", "KRX price and exchange rate", "CoinPaprika, nonkyc.io, frankfurter.dev – no personal data is sent."],
         ["online_keryx", "Keryx network data", "keryx-labs.com live block stream and AI provider list – no personal data is sent."],
         ["online_wallet", "Wallet balance via keryx-labs.com", "Sends your wallet address to keryx-labs.com. Off: the balance comes from your own node."],
-        ["online_updates", "Update check", "Asks api.github.com for new Node, Miner and Sentinel releases – no personal data is sent."]].map(([name, label, about]) =>
+        ["online_updates", "Update check", "Asks api.github.com for new Node, Miner and Sentinel releases – no personal data is sent."],
+        ...(data.options.watch.on ? [["online_watch", "Guardian Watch", WATCH]] : [])].map(([name, label, about]) =>
         wide(el("div", {}, check(name, label, "", { disabled: data.options.offline, ...(data.options.offline ? { checked: false } : {}) }), el("p", { className: "hint" }, T(about)))))],
+
+    watch: () => {
+      const { share, report } = data.options.watch;
+      return [hint(WATCH),
+        check("online_watch", "Show Guardian Watch", "", { disabled: data.options.offline }),
+        check("watch_alert", "Send its warnings to my alert channels", "Only “Wait” and “Pause”, over the channels under Alerts."),
+        ...(!share ? [] : [title("Help with my node"),
+          hint("Your Sentinel then reports what your node sees every 10 minutes, and at once when many blocks are taken back. If many nodes in different places see the same, an attack is noticed sooner. Off until you switch it on."),
+          check("watch_share", "Help with my node", "Needs your own synchronised node."),
+          hint("Exactly this is sent, and a signature with a random key that was made only for this. No wallet address, no name. Everybody can read it on the public notice board ntfy.sh, only ntfy.sh sees your internet address:"),
+          wide(el("pre", { className: "sends" }, report ? JSON.stringify(JSON.parse(report), null, 2) : T("Nothing, because no synchronised node was found on this PC.")))])];
+    },
 
     phone() {
       const p = data.phone;
@@ -167,7 +181,7 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
     if (!data) return;
     const form = $("set-form"), here = document.activeElement, name = form.contains(here) && here.name;
     const typed = name && here.type !== "checkbox" ? here.value : null, cursor = typed !== null && here.selectionStart;
-    const parts = [section, REBUILD.map(v), data.secret, section === "start" ? [data.start_file, v("ms_tier")] : section === "wallet" ? v("ms_pool_server") : section === "farm" ? data.rigs : section === "alerts" ? data.push : section === "phone" ? data.phone : 0];
+    const parts = [section, REBUILD.map(v), data.secret, section === "start" ? [data.start_file, v("ms_tier")] : section === "wallet" ? v("ms_pool_server") : section === "farm" ? data.rigs : section === "alerts" ? data.push : section === "phone" ? data.phone : section === "watch" ? data.options.watch : 0];
     if (kit.put(form, parts, () => FORMS[section]())) {
       const again = name && form.elements.namedItem(name);        // go on typing where you were
       if (again) {
@@ -182,11 +196,16 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
     for (const b of $("set-nav").children) b.setAttribute("aria-pressed", b.value === section);
   }
 
+  function nav() {
+    $("set-nav").replaceChildren(...SECTIONS.filter(([id]) => id !== "watch" || data?.options.watch.on).map(([id, name, ic]) => el("button", { type: "button", value: id, onclick: () => show(id) }, icon(ic), el("span", {}, T(name).replace(/\s*[(（][^()（）]*[)）]$/, "")))));
+  }
+  const show = id => { section = id; say(""); draw(); };
+
   return {
     key: () => cloud.key,
-    open(id) { section = id; say(""); draw(); },
+    open: show,
     build() {
-      $("set-nav").replaceChildren(...SECTIONS.map(([id, name, ic]) => el("button", { type: "button", value: id, onclick: () => this.open(id) }, icon(ic), el("span", {}, T(name).replace(/\s*[(（][^()（）]*[)）]$/, "")))));
+      nav();
       $("set-form").onchange = e => changed(e.target);
       $("set-form").onsubmit = e => e.preventDefault();
       draw();

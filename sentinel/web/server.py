@@ -29,7 +29,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
-from sentinel import core, hardware, monitor, service, sources, updater
+from sentinel import core, hardware, monitor, service, sources, updater, watch
 from sentinel.web import ai, earnings, farm, info, mining, settings, wallet
 
 PORT = int(os.getenv("KERYX_PORT", "8501"))
@@ -126,7 +126,7 @@ def snapshot() -> dict:
 
 
 def reading() -> dict:
-    return {**snapshot(), "net": mining.network(), "version": core.APP_VERSION, "update": updater.status(),
+    return {**snapshot(), "net": mining.network(), "watch": watch.last(), "version": core.APP_VERSION, "update": updater.status(),
             "guard": service.guard.view() if service.guard else None}
 
 

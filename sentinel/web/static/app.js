@@ -12,6 +12,7 @@ import { createInfo } from "./info.js";
 import { createMining } from "./mining.js";
 import { createSettings } from "./settings.js";
 import { createGuard } from "./wallet.js";
+import { createWatch } from "./watch.js";
 
 const $ = id => document.getElementById(id), root = document.documentElement;
 const store = {   // language and animation of this browser; a phone can use another language than the PC
@@ -36,6 +37,7 @@ const mining = createMining(kit, past), gateway = createGateway(kit, id => selec
 const settings = createSettings(kit, { langs: () => config.langs, language: () => lang, setLang: chooseLang, saved: () => info.refresh() });
 const guard = createGuard(kit);
 const info = createInfo(kit, { key: settings.key, egg: on => { egg.on = on; egg.draw(); } });
+const watch = createWatch(kit, { open() { selectTab("mining"); $("watch").scrollIntoView({ block: "start" }); }, settings() { selectTab("settings"); settings.open("watch"); } });
 const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway,
   settings: { build() { settings.build(); info.build(); }, render: info.render, show: settings.show } };
 
@@ -163,6 +165,7 @@ function renderLive() {
   count($("hero-mhs"), live.mhs, 2);
   mining.notes(live);
   guard.render(live.guard);
+  watch.render(live.watch);
   if (tab !== "mining") { PAGES[tab].render(live); return; }
   CARDS.forEach(([, , , digits, value, note, state], i) => {
     const c = cardNodes[i], s = state(live);

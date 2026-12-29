@@ -5,6 +5,7 @@ from sentinel.core import *  # noqa: F401,F403
 from sentinel.sources import *  # noqa: F401,F403
 from sentinel.hardware import *  # noqa: F401,F403
 from sentinel.inference_log import RE_COMPLETE, InferenceTracker, summarize as ai_summarize
+from sentinel import watch
 
 
 # --- 6. LOG-PARSER ---
@@ -680,7 +681,7 @@ class Alerter:
         extra = self.card_and_rig_items()
         if any(k.startswith("hot:") for k, _ in extra):   # the per-card message says which card is hot
             items = [i for i in items if i[0] != "hot"]
-        items += extra
+        items += extra + watch.problems()
         keys = {k for k, _ in items}
         if "miner" not in keys:       # a stopped miner is already reported, a second "drop" message would be noise
             d = self.drop_alert()
@@ -717,13 +718,15 @@ class Alerter:
 
 
 ALERT_NAMES = {"miner": "miner running again", "node": "node running again", "hot": "GPU temperature back to normal",
-               "drop": "hashrate back to normal"}
+               "drop": "hashrate back to normal", "watch": "Guardian Watch: this warning is over"}
 
 
 def alert_name(k: str) -> str:
     kind, _, who = k.partition(":")
     if who and kind == "hot":
         return T("GPU {i} temperature back to normal", i=who)
+    if kind == "watch":
+        return T(ALERT_NAMES["watch"])
     if kind == "gpu":
         return T("GPU {i} hashing again", i=who)
     if kind == "rig":

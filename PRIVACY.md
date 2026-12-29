@@ -14,6 +14,7 @@ Keryx Node Sentinel runs entirely on your own computer. It has no account, no an
 | HTTPS | `https/cert.pem`, `https/key.pem` next to the program | The certificate this PC shows to phones and other devices |
 | Wallet guard | `wallet_watch.json` next to the program | Highest balance seen, transfers that left your wallet with their receivers, your answers, and for a report you sent: its random number, the key for the answer and the answer. Entries are deleted after 30 days |
 | Alert channels | `notify_secrets.json` next to the program | ntfy topic and token, e-mail server login and password |
+| Guardian Watch, helping | `watch_helper.key` next to the program | Only if you switched on "Help with my node": the random key that signs the reports |
 
 Delete these files to remove all stored data.
 
@@ -28,6 +29,7 @@ You can switch each of these off in the SETTINGS & INFO tab under **Privacy: onl
 | Wallet balance, holder reward, inference service standing | keryx-labs.com | **Your wallet address** | on |
 | Wallet guard: transfers that left your wallet | keryx-labs.com | **Your wallet address** and other addresses you enter for the guard; same switch as the wallet balance | on |
 | Update check | api.github.com | Nothing personal; asks for the newest releases of node, miner and Sentinel | on |
+| Guardian Watch | ntfy.sh (public notice board) | Nothing personal; fetches the signed message of the Chain Review Guardian about the state of the Keryx network once a minute | on |
 
 Like any web request, each of these servers sees your IP address. Their own privacy policies apply.
 
@@ -35,6 +37,7 @@ Like any web request, each of these servers sees your IP address. Their own priv
 
 These are off until you enter an address for them:
 
+- **Help with my node** (Guardian Watch): off until you switch it on. Then every 10 minutes, and at once when many blocks are taken back, a short report goes to the public notice board ntfy.sh: the time, the DAA score and the number of chain blocks taken back, as your own node sees them. No wallet address, no name. The report is signed with a random key that is made only for this, so that the Chain Review Guardian of raran88 counts every helper once. With this key anyone can see that reports come from the same helper, but not who that is. Everybody can read the reports, ntfy.sh keeps them for about 12 hours and sees your IP address. The settings show exactly what is sent. The key is in `watch_helper.key` next to the program; if you delete it, a new one is made.
 - **Local node and miner** (`127.0.0.1`): JSON wRPC of your node, the miner API. They never leave your computer.
 - **Pool ping** (Earnings & pools tab): only when you press "Test pools". It opens a plain connection to each pool server in the list (or its website), measures the time and closes it. Nothing is sent, no wallet address.
 - **Pool API**: the URL you enter, with your wallet address if your URL contains `{address}`.
