@@ -11,6 +11,7 @@ import { createKit } from "./kit.js";
 import { createInfo } from "./info.js";
 import { createMining } from "./mining.js";
 import { createSettings } from "./settings.js";
+import { createGuard } from "./wallet.js";
 
 const $ = id => document.getElementById(id), root = document.documentElement;
 const store = {   // language and animation of this browser; a phone can use another language than the PC
@@ -33,6 +34,7 @@ setNumberFormat(v => num(v, 2));
 const kit = createKit({ T, num, language: () => lang, currency: () => live?.details?.currency || "USD" });
 const mining = createMining(kit, past), gateway = createGateway(kit, id => selectTab(id));
 const settings = createSettings(kit, { langs: () => config.langs, language: () => lang, setLang: chooseLang, saved: () => info.refresh() });
+const guard = createGuard(kit);
 const info = createInfo(kit, { key: settings.key, egg: on => { egg.on = on; egg.draw(); } });
 const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway,
   settings: { build() { settings.build(); info.build(); }, render: info.render, show: settings.show } };
@@ -160,6 +162,7 @@ function renderLive() {
   $("hero-sub").textContent = !n ? T("No GPU readings yet") : n === 1 ? live.gpus[0].name : `${n} GPUs`;
   count($("hero-mhs"), live.mhs, 2);
   mining.notes(live);
+  guard.render(live.guard);
   if (tab !== "mining") { PAGES[tab].render(live); return; }
   CARDS.forEach(([, , , digits, value, note, state], i) => {
     const c = cardNodes[i], s = state(live);

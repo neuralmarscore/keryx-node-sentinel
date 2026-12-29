@@ -13,5 +13,6 @@ control_auth.json
 control_rigs.json
 oc_profiles.json
 notify_secrets.json
+wallet_watch.json
 https/
 *.tmp

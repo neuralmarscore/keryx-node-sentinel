@@ -6,9 +6,9 @@ import threading
 
 import psutil
 
-from sentinel import control, core, hardware, monitor, notify, sources, updater
+from sentinel import control, core, hardware, monitor, notify, sources, updater, walletwatch
 
-recorder = alerter = farm = None        # set by start()
+recorder = alerter = farm = guard = None        # set by start()
 _lock = threading.Lock()
 
 
@@ -62,6 +62,11 @@ def _balance():
     return (addr, nd["balance"]) if addr and nd["balance"] is not None else None
 
 
+def _node_balance():
+    nd = connections()[1]
+    return nd["balance"] if nd["fresh"] else None
+
+
 def _alert_state():
     temp = (hardware.gpu_totals(hardware.gpu_readings()) or (0.0,))[0]
     return connections()[1]["fresh"], temp, temp > 0, not core.load_state().get("no_node", False)
@@ -80,6 +85,8 @@ def configure():
         core.ONLINE[k] = bool(s.get(f"online_{k}", True)) and not core._OFF
     if farm:
         farm.configure(monitor.parse_rigs(s.get("farm_rigs", "")), bool(s.get("farm_local", True)), list(control.rigs()))
+    if guard:
+        guard.configure(bool(s.get("wallet_watch", True)), address(), str(s.get("wallet_more", "")).split(), float(s.get("wallet_min") or walletwatch.MIN_KRX))
     if alerter:
         alerter.configure(s.get("webhook_url", os.getenv("KERYX_WEBHOOK", "")), s.get("drop_on", True), s.get("drop_pct", 30),
                           (secret.get("ntfy_server", notify.NTFY_DEFAULT), secret.get("ntfy_topic", ""), secret.get("ntfy_token", "")),
@@ -88,7 +95,7 @@ def configure():
 
 def start():
     """Starts the background work, once per program."""
-    global recorder, alerter, farm
+    global recorder, alerter, farm, guard
     with _lock:
         if recorder:
             return
@@ -100,4 +107,6 @@ def start():
         farm = monitor.FarmPoller(recorder, local_rig)
         alerter = monitor.Alerter(_alert_state, recorder)
         alerter.gpu_fn, alerter.farm = _cards, farm
+        guard = walletwatch.Watch(alerter.send, _node_balance)
         configure()
+        threading.Thread(target=guard.run, daemon=True, name="wallet guard").start()

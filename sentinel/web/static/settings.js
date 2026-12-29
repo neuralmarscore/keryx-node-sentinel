@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const SECTIONS = [["general", "General", "gear"], ["wallet", "Wallet & mining", "wallet"], ["miner", "Miner & node", "pick"], ["start", "Start file for the miner", "bolt"],
   ["farm", "Farm: other rigs (optional)", "cube"], ["alerts", "Alerts: phone, e-mail, Discord (optional)", "bell"], ["ai", "AI requests & diagnosis", "brain"],
   ["privacy", "Privacy: online lookups", "shield"], ["phone", "Open on your phone", "phone"]];
-const REBUILD = ["mode", "pool_id", "miner_build", "no_node", "push", "mail", "ai_fmt", "drop_on"];       // these change which fields there are
+const REBUILD = ["mode", "wallet_watch", "pool_id", "miner_build", "no_node", "push", "mail", "ai_fmt", "drop_on"];       // these change which fields there are
 const SAME = ["ultra", "very-ultra", "max", "very-max"];               // tier flags that mean other cards since First Contact
 const picture = svg => el("img", { className: "qr", alt: "QR", src: `data:image/svg+xml,${encodeURIComponent(svg)}` });
 
@@ -68,6 +68,10 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
       const out = [wide(text("address", "Wallet address", "Starts with keryx: – the balance is fetched from the blockchain API for it. A pool login like keryx:ADDRESS.rig01 also works – the worker name is ignored.", { placeholder: "keryx:…", maxLength: 200 })),
         pick("mode", "Mining mode", [["Solo", T("Solo")], ["Pool", T("Pool")]], "Pool: rewards come via shares from the pool, not from your own blocks."),
         number("manual_wallet", "Wallet manual (KRX, fallback)", "Only used if the wallet API does not respond.", 0, 1e12)];
+      out.push(title("Wallet guard"), wide(check("wallet_watch", "Warn me when KRX leave my wallet")));
+      if (v("wallet_watch")) out.push(number("wallet_min", "Smallest amount (KRX)", "Smaller amounts are added up until they reach this number.", 1, 1e12),
+        area("wallet_more", "Your other addresses (optional)", "One per line. They are watched too, and transfers between your own addresses give no warning.", 2, { placeholder: "keryx:…", maxLength: 1000 }),
+        hint("The warning appears here and on your alert channels (phone, e-mail, Discord), as long as the Sentinel runs. It only needs your public address. Never enter secret words anywhere."));
       if (v("mode") !== "Pool") return out;
       out.push(title("Your pool"), pick("pool_id", "Your pool", [...data.options.pools.map(p => [p.id, p.name]), [data.options.other, T("Other pool (enter yourself)")]],
         "Pick your pool. Fee and server are filled in. The EARNINGS & POOLS tab compares all pools and measures their ping."));

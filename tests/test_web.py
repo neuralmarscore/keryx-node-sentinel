@@ -22,6 +22,7 @@ try:
 except ImportError as e:
     raise unittest.SkipTest(f"pip install -r requirements.txt httpx2 ({e})")
 
+from sentinel import walletwatch  # noqa: E402
 from sentinel.web import ai, earnings, farm, info, mining, server, settings  # noqa: E402
 
 BASE = "http://localhost:8501"
@@ -461,7 +462,7 @@ class PageTexts(unittest.TestCase):
         texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway", "info", "settings"):
+        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway", "info", "settings", "wallet"):
             tab = re.sub(r"^\s*//.*$|/\*.*?\*/", "", read(name + ".js"), flags=re.M)
             texts |= {t.replace("\\n", "\n") for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
                       and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|/egg off|Language / .*|Sentinel|QR|F:.*|Rig-2 = .*|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad)$", t)}
@@ -469,6 +470,9 @@ class PageTexts(unittest.TestCase):
             with open(part.__file__, encoding="utf-8") as f:
                 texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool")}
         texts |= {p["note"] for p in earnings.pools.POOLS if p.get("note")}
+        with open(walletwatch.__file__, encoding="utf-8") as f:        # alerts of the wallet guard and what it answers
+            guard = f.read()
+        texts |= set(re.findall(r'\bT\("([^"]+)"', guard)) | set(re.findall(r'(?<!")"([A-Z][^"]+\.)"(?!")', guard[guard.index("# --- orders of the owner"):guard.index("# --- show ---")]))
         self.assertGreater(len(texts), 330)
         self.assertEqual([t for t in sorted(texts) if t not in server.core.TR], [])
 

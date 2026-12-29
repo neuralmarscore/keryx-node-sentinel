@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from sentinel import assist, core, lan_https, minerstart, monitor, notify, pools, service, sources, updater
+from sentinel import assist, core, lan_https, minerstart, monitor, notify, pools, service, sources, updater, walletwatch
 
 HTTP = ("http://", "https://")
 
@@ -33,6 +33,9 @@ class Changes(BaseModel):
     # wallet and mining
     address: _text(200) = ""
     manual_wallet: Number = 0
+    wallet_watch: bool = True
+    wallet_min: Annotated[float, Field(ge=1, le=1e12, allow_inf_nan=False)] = walletwatch.MIN_KRX
+    wallet_more: Annotated[str, Field(max_length=1000)] = ""
     mode: Literal["Solo", "Pool"] = "Solo"
     pool_id: _text(40) = ""
     ms_pool_server: _text(200) = ""
@@ -96,6 +99,7 @@ def _check(c: dict) -> None:
     given = lambda k: c.get(k) or ""  # noqa: E731
     for k in ("address", "pool_addr"):
         _need(not given(k) or sources.address_to_pubkey_hex(given(k)), "Address should start with “keryx:”.")
+    _need(all(walletwatch.valid(a) for a in given("wallet_more").split()), "Address should start with “keryx:”.")
     _need(not given("node_ws") or given("node_ws").startswith(("ws://", "wss://")), "The address must start with ws:// (or wss://).")
     for k in ("miner_api", "pool_api", "llm_url"):
         _need(not given(k) or given(k).startswith(HTTP), "URL must start with http:// or https://")
