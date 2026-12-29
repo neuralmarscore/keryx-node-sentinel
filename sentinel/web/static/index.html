@@ -42,6 +42,7 @@
   <header class="panel head"><div class="in">
     <svg class="logo" width="66" height="66" aria-hidden="true"><title>psst… some URLs have secrets</title><use href="#logo"/></svg>
     <div class="name"><h1>KERYX NODE SENTINEL</h1><p>MINING · NODE · AI · ANALYTICS</p></div>
+    <button class="wpill" type="button" id="watch-pill" hidden></button>
     <div class="world" aria-hidden="true">
       <div><b>KERYX</b><span>DECENTRALIZED AI<br>FOR A SMARTER TOMORROW</span></div>
       <svg class="aglobe" viewBox="0 0 200 112" fill="none" aria-hidden="true">
@@ -66,10 +67,11 @@
   </div></header>
 
   <p class="lost" id="lost" role="status" hidden data-t="Connection lost, trying again …">Connection lost, trying again …</p>
+  <div id="watch-bar" role="alert"></div>
   <div id="notes" role="status"></div>
   <div id="guard" role="alert"></div>
   <section class="panel" id="privacy" hidden><div class="in"><h2 data-t="Privacy in short:">Privacy in short:</h2>
-    <p data-t="Keryx Node Sentinel runs on your computer – no account, no telemetry, no private keys. It looks up the KRX price, Keryx network data, your wallet balance (sends your wallet address to keryx-labs.com) and new releases on GitHub. You can switch each of these off in the settings under “Privacy: online lookups”. Details: PRIVACY.md in the program folder."></p>
+    <p data-t="Keryx Node Sentinel runs on your computer – no account, no telemetry, no private keys. It looks up the KRX price, Keryx network data, your wallet balance (sends your wallet address to keryx-labs.com), the signal of Guardian Watch on ntfy.sh and new releases on GitHub. You can switch each of these off in the settings under “Privacy: online lookups”. Details: PRIVACY.md in the program folder."></p>
     <div class="actions"><button class="btn" type="button" id="privacy-ok" data-t="Got it">Got it</button></div></div></section>
   <div id="egg"></div>
 
@@ -87,6 +89,8 @@
         <h2 data-t="HARDWARE &amp;amp; MINING">HARDWARE &amp; MINING</h2>
         <div class="cards" id="cards"></div>
       </div></section>
+      <section class="panel" id="watch" hidden><div class="in"><div id="watch-now"></div>
+        <details class="whelp"><summary data-t="Questions and answers, and how you can help">Questions and answers, and how you can help</summary><div id="watch-help"></div></details></div></section>
       <div class="three">
         <section class="panel"><div class="in"><h2 data-t="NETWORK &amp;amp; WALLET">NETWORK &amp; WALLET</h2><div class="facts" id="p-wallet"></div></div></section>
         <section class="panel"><div class="in"><h2 data-t="EARNINGS ESTIMATE">EARNINGS ESTIMATE</h2><div class="facts" id="p-earn"></div></div></section>
@@ -176,6 +180,15 @@
           <label class="field wide-field"><span data-t="Your question">Your question</span><textarea id="ask-question" rows="4" maxlength="200000"></textarea></label>
           <div class="actions"><button class="btn" id="ask-go" disabled></button><p class="mute" id="ask-price"></p></div><p class="say bad" id="ask-say" role="status"></p></form></div></section>
       <div id="ask-list" aria-live="polite"></div>
+    </div>
+    <div id="coin" hidden>
+      <section class="panel"><div class="in"><h2 data-t="COIN CHECK">COIN CHECK</h2>
+        <p data-t="Look before you install the wallet or miner of a new coin: how old is the project, who works on it, is it a copy, and where in the code are premine, fees and special rights? Free of charge.">Look before you install the wallet or miner of a new coin: how old is the project, who works on it, is it a copy, and where in the code are premine, fees and special rights? Free of charge.</p>
+        <p class="coin-info" data-t="Good to know: the Guardian checks at most 40 coins a day for everybody together, and reports of thefts always go first. If its server is off, no answer comes.">Good to know: the Guardian checks at most 40 coins a day for everybody together, and reports of thefts always go first. If its server is off, no answer comes.</p>
+        <form id="coin-form"><label class="field wide-field"><span data-t="GitHub address of the coin">GitHub address of the coin</span><input id="coin-repo" maxlength="300" placeholder="https://github.com/name/project" autocomplete="off" spellcheck="false" required></label>
+          <div class="actions"><button class="btn" id="coin-go" data-t="Check this coin">Check this coin</button></div><p class="say bad" id="coin-say" role="status"></p></form>
+        <p class="hint" data-t="Nothing is sent before you press the button. Then the name of the project, the time, a random number and a key for the answer go encrypted to the Chain Review Guardian of raran88, never anything about your wallet or your PC. The way is a small mailbox at Cloudflare, which sees your IP address. The Guardian reads the public source code and sends the facts back.">Nothing is sent before you press the button. Then the name of the project, the time, a random number and a key for the answer go encrypted to the Chain Review Guardian of raran88, never anything about your wallet or your PC. The way is a small mailbox at Cloudflare, which sees your IP address. The Guardian reads the public source code and sends the facts back.</p></div></section>
+      <div id="coin-list" aria-live="polite"></div>
     </div>
     <div id="settings" hidden>
       <section class="panel"><div class="in"><h2 data-t="Settings">Settings</h2><div class="set">

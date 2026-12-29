@@ -14,5 +14,7 @@ control_rigs.json
 oc_profiles.json
 notify_secrets.json
 wallet_watch.json
+watch_helper.key
+coin_checks.json
 https/
 *.tmp

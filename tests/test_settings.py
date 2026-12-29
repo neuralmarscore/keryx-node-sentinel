@@ -130,7 +130,7 @@ class Settings(Home):
         with open(os.path.join(server.STATIC, "settings.js"), encoding="utf-8") as f:
             js = f.read()
         used = set(re.findall(r'\b(?:text|number|check|pick|area|secret)\("(\w+)"', js)) | set(re.findall(r'\["(online_\w+)"', js))
-        self.assertEqual(used, set(settings.Changes.model_fields) - {"lang", "privacy_ack"})
+        self.assertEqual(used, set(settings.Changes.model_fields) - {"lang", "privacy_ack", "watch_ack"})
 
 
 class Info(Home):

@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from sentinel import assist, core, lan_https, minerstart, monitor, notify, pools, service, sources, updater, walletwatch
+from sentinel import assist, core, lan_https, minerstart, monitor, notify, pools, service, sources, updater, walletwatch, watch
 
 HTTP = ("http://", "https://")
 
@@ -62,6 +62,9 @@ class Changes(BaseModel):
     # alerts
     webhook_url: _text(500) = ""
     drop_on: bool = True
+    watch_alert: bool = True
+    watch_share: bool = False
+    watch_ack: bool = False
     drop_pct: Annotated[int, Field(ge=10, le=80)] = 30
     push: bool = False
     ntfy_server: _text(300) = ""
@@ -83,6 +86,7 @@ class Changes(BaseModel):
     online_keryx: bool = True
     online_wallet: bool = True
     online_updates: bool = True
+    online_watch: bool = True
 
 
 SECRET = ("ms_cert", "webhook_url", "ntfy_token", "mail_password")         # never sent to the page
@@ -213,7 +217,7 @@ def overview() -> dict:
     return {**current(), "start_file": _start_file_view(), "push": _push(),
             "rigs": len(monitor.parse_rigs(s.get("farm_rigs", ""))),
             "phone": {"url": url, "qr": lan_https.qr_svg(url), "fingerprint": lan_https.fingerprint()} if url else None,
-            "options": {"currencies": list(core.CURRENCIES), "tiers": _tiers(), "windows": minerstart.windows(), "offline": core._OFF,
+            "options": {"currencies": list(core.CURRENCIES), "tiers": _tiers(), "windows": minerstart.windows(), "offline": core._OFF, "watch": watch.offer(),
                         "pools": [{k: p[k] for k in ("id", "name", "servers", "note", "web")} for p in pools.POOLS], "other": pools.OTHER}}
 
 

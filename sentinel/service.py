@@ -6,9 +6,9 @@ import threading
 
 import psutil
 
-from sentinel import control, core, hardware, monitor, notify, sources, updater, walletwatch
+from sentinel import coincheck, control, core, hardware, monitor, notify, sources, updater, walletwatch, watch
 
-recorder = alerter = farm = guard = None        # set by start()
+recorder = alerter = farm = guard = coins = None        # set by start()
 _lock = threading.Lock()
 
 
@@ -91,11 +91,12 @@ def configure():
         alerter.configure(s.get("webhook_url", os.getenv("KERYX_WEBHOOK", "")), s.get("drop_on", True), s.get("drop_pct", 30),
                           (secret.get("ntfy_server", notify.NTFY_DEFAULT), secret.get("ntfy_topic", ""), secret.get("ntfy_token", "")),
                           mail_settings(secret))
+    watch.soon()
 
 
 def start():
     """Starts the background work, once per program."""
-    global recorder, alerter, farm, guard
+    global recorder, alerter, farm, guard, coins
     with _lock:
         if recorder:
             return
@@ -108,5 +109,8 @@ def start():
         alerter = monitor.Alerter(_alert_state, recorder)
         alerter.gpu_fn, alerter.farm = _cards, farm
         guard = walletwatch.Watch(alerter.send, _node_balance)
+        watch.start()
         configure()
         threading.Thread(target=guard.run, daemon=True, name="wallet guard").start()
+        coins = coincheck.Checks()
+        threading.Thread(target=coins.run, daemon=True, name="coin check").start()

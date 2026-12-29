@@ -209,6 +209,9 @@ def address_to_pubkey_hex(address: str):
         return None
 
 
+RE_FINDER = re.compile(r"2220([0-9a-f]{64})ac")      # payout script in the payload of a coinbase
+
+
 class NetworkFeed:
     """Reads the event stream in a background thread and summarizes it."""
 
@@ -216,6 +219,7 @@ class NetworkFeed:
         self.lock = threading.Lock()
         self.blocks = deque(maxlen=6000)   # (empfangen, daa_score, difficulty)
         self.seen = deque(maxlen=20000)
+        self.found = deque(maxlen=40000)   # (time, public key of the finder): about one hour of blocks
         self.seen_set = set()
         self.started = time.time()
         self.connected = False
@@ -253,6 +257,9 @@ class NetworkFeed:
                 self.blocks.append((now, daa, diff))
                 if daa >= self.max_daa:
                     self.max_daa, self.difficulty = daa, diff
+                who = next((m.group(1) for m in map(RE_FINDER.search, txs_by_block.get(h, [])) if m), None)
+                if who:
+                    self.found.append((now, who))
                 if self.pubkey and any("2220" + self.pubkey in pl
                                        for pl in txs_by_block.get(h, [])):
                     self.own_blocks += 1
@@ -281,6 +288,13 @@ class NetworkFeed:
                 self.error = f"{type(e).__name__}: {e}"
             self.connected = False
             time.sleep(3)
+
+    def miners(self, now: float) -> list:
+        """Who found the blocks of the last hour, as public keys."""
+        with self.lock:
+            while self.found and now - self.found[0][0] > 3600:
+                self.found.popleft()
+            return [who for _, who in self.found]
 
     def snapshot(self):
         now = time.time()

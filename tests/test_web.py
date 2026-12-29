@@ -458,14 +458,14 @@ class PageTexts(unittest.TestCase):
         texts = {unescape(t) for t in re.findall(r'data-t="([^"]+)"', html)}
         tabs = re.findall(r'\["\w+", "([^"]+)", "\w+"\]', js)
         cards = re.findall(r'^  \["([^"]+)", "\w+", "([^"]+)", \d,', js, re.M)
-        self.assertEqual((len(tabs), len(cards)), (8, 6))
+        self.assertEqual((len(tabs), len(cards)), (9, 6))
         texts |= set(tabs) | {name for name, _unit in cards} | {"kH/s per W"}
         for call in re.findall(r"\bT\((.*)", js):
             texts |= {t for t in re.findall(r'"([^"]{4,})"', call.split("), ")[0]) if " " in t or t[0].isupper()}
-        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway", "info", "settings", "wallet"):
+        for name in ("kit", "mining", "gpus", "earnings", "farm", "ai", "gateway", "info", "settings", "wallet", "coin"):
             tab = re.sub(r"^\s*//.*$|/\*.*?\*/", "", read(name + ".js"), flags=re.M)
             texts |= {t.replace("\\n", "\n") for t in re.findall(r'"([^"\n]*)"', tab) if len(t) > 3 and (" " in t or t[0].isupper())
-                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|/egg off|Language / .*|Sentinel|QR|F:.*|Rig-2 = .*|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad)$", t)}
+                      and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|/egg off|Language / .*|Sentinel|QR|F:.*|Rig-2 = .*|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad|noopener noreferrer)$", t)}
         for part in (farm, earnings, ai, info, settings):       # what the server answers when something is wrong
             with open(part.__file__, encoding="utf-8") as f:
                 texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool")}
