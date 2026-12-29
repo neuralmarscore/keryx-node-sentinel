@@ -5,6 +5,7 @@ import { el } from "./dom.js";
 const $ = id => document.getElementById(id);
 const FACTS = {
   fork: "GitHub lists the code as a copy of another project: {name}.", own: "GitHub shows no other project as the origin. The code may still be copied.",
+  copy: "The copyright notice in the code names {name}. So at least part of the code comes from there, and accounts and changes can be from there too.",
   young: "Young project: it has only been at GitHub for {days}.", old: "The project has been at GitHub for {days}.",
   alone: "Almost all changes ({share} %) come from a single account.", team: "At least {n} accounts worked on the code, the busiest made {share} % of the changes.",
   silent: "The last change was {days} ago.", busy: "The code is being worked on, the last change was {days} ago.", today: "The code is being worked on, the last change was made today.", closed: "The developer has marked the project as ended.",
