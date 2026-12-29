@@ -79,8 +79,8 @@ def seal(text: bytes, guardians) -> dict:
     return {"v": 1, "eph": eph.hex(), "to": to, "box": base64.b64encode(AESGCM(key).encrypt(bytes(12), zlib.compress(text, 9), LETTER + eph)).decode()}
 
 
-def unseal(key: bytes, box: dict) -> dict:
-    """The Guardian's answer with every field checked. Raises ValueError if anything is wrong."""
+def opened(key: bytes, box: dict) -> dict:
+    """What the Guardian sealed for this key, still unchecked. Raises ValueError if it does not fit."""
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     try:
@@ -88,7 +88,15 @@ def unseal(key: bytes, box: dict) -> dict:
         text = z.decompress(AESGCM(key).decrypt(bytes.fromhex(box["iv"]), base64.b64decode(box["box"], validate=True), ANSWER), 65_536)
         if not z.eof:
             raise ValueError("too large")
-        d = json.loads(text)
+        return json.loads(text)
+    except (InvalidTag, KeyError, TypeError, ValueError, AttributeError, zlib.error, RecursionError) as e:
+        raise ValueError("not a valid answer") from e
+
+
+def unseal(key: bytes, box: dict) -> dict:
+    """The Guardian's answer to a theft report with every field checked. Raises ValueError if anything is wrong."""
+    try:
+        d = opened(key, box)
         num = lambda v: v if type(v) is int and 0 <= v < 2 ** 63 else 1 / 0  # noqa: E731
         adr = lambda a: a if a == "" or valid(a) else 1 / 0  # noqa: E731
         way = [{"t": num(t), "tx": tx if tx == "" or TX.fullmatch(tx) else 1 / 0, "from": adr(source), "to": adr(to), "sompi": num(s), "hop": num(hop),
@@ -96,7 +104,7 @@ def unseal(key: bytes, box: dict) -> dict:
                for t, tx, source, to, s, hop, name, stop, left in d["way"][:60]]
         return {"id": str(d["id"]), "time": num(d["time"]), "state": str(d["state"])[:12], "search": d["search"] is True, "gap": d["gap"] is True, "busy": d["busy"] is True,
                 "more": num(d["more"]), "there": [[adr(a), num(s)] for a, s in d["there"][:5]], "way": way}
-    except (InvalidTag, KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError, zlib.error, RecursionError) as e:
+    except (KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError) as e:
         raise ValueError("not a valid answer") from e
 
 

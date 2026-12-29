@@ -1,6 +1,7 @@
 // Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 import { createRig, setNumberFormat } from "./rig3d.js";
 import { createAi } from "./ai.js";
+import { createCoin } from "./coin.js";
 import { drawSpark } from "./charts.js";
 import { el, icon, svg } from "./dom.js";
 import { createEarnings } from "./earnings.js";
@@ -22,7 +23,7 @@ const store = {   // language and animation of this browser; a phone can use ano
 
 // tab id, English name (translated like everywhere else), icon
 const TABS = [["mining", "MINING & RIG", "pick"], ["earnings", "EARNINGS & POOLS", "coins"], ["gpus", "GPUS", "chip"], ["farm", "FARM", "cube"],
-  ["ai", "AI & INFERENCE", "brain"], ["gateway", "GATEWAY", "plug"], ["ask", "ASK KERYX AI", "brain"], ["settings", "SETTINGS & INFO", "gear"]];
+  ["ai", "AI & INFERENCE", "brain"], ["gateway", "GATEWAY", "plug"], ["ask", "ASK KERYX AI", "brain"], ["coin", "COIN CHECK", "shield"], ["settings", "SETTINGS & INFO", "gear"]];
 const HISTORY = 300;     // live values kept for the charts (seconds since the page was opened)
 
 let config, lang = "en", words = {}, live = null, tab = TABS[0][0], connected = false;
@@ -38,7 +39,7 @@ const settings = createSettings(kit, { langs: () => config.langs, language: () =
 const guard = createGuard(kit);
 const info = createInfo(kit, { key: settings.key, egg: on => { egg.on = on; egg.draw(); } });
 const watch = createWatch(kit, { open() { selectTab("mining"); $("watch").scrollIntoView({ block: "start" }); }, settings() { selectTab("settings"); settings.open("watch"); } });
-const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway,
+const PAGES = { mining, earnings: createEarnings(kit), gpus: createGpus(kit, past), farm: createFarm(kit), ai: createAi(kit), ...gateway, coin: createCoin(kit),
   settings: { build() { settings.build(); info.build(); }, render: info.render, show: settings.show } };
 
 async function getJson(url) {

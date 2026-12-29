@@ -181,6 +181,15 @@
           <div class="actions"><button class="btn" id="ask-go" disabled></button><p class="mute" id="ask-price"></p></div><p class="say bad" id="ask-say" role="status"></p></form></div></section>
       <div id="ask-list" aria-live="polite"></div>
     </div>
+    <div id="coin" hidden>
+      <section class="panel"><div class="in"><h2 data-t="COIN CHECK">COIN CHECK</h2>
+        <p data-t="Look before you install the wallet or miner of a new coin: how old is the project, who works on it, is it a copy, and where in the code are premine, fees and special rights? Free of charge.">Look before you install the wallet or miner of a new coin: how old is the project, who works on it, is it a copy, and where in the code are premine, fees and special rights? Free of charge.</p>
+        <p class="coin-info" data-t="Good to know: the Guardian checks at most 40 coins a day for everybody together, and reports of thefts always go first. If its server is off, no answer comes.">Good to know: the Guardian checks at most 40 coins a day for everybody together, and reports of thefts always go first. If its server is off, no answer comes.</p>
+        <form id="coin-form"><label class="field wide-field"><span data-t="GitHub address of the coin">GitHub address of the coin</span><input id="coin-repo" maxlength="300" placeholder="https://github.com/name/project" autocomplete="off" spellcheck="false" required></label>
+          <div class="actions"><button class="btn" id="coin-go" data-t="Check this coin">Check this coin</button></div><p class="say bad" id="coin-say" role="status"></p></form>
+        <p class="hint" data-t="Nothing is sent before you press the button. Then the name of the project, the time, a random number and a key for the answer go encrypted to the Chain Review Guardian of raran88, never anything about your wallet or your PC. The way is a small mailbox at Cloudflare, which sees your IP address. The Guardian reads the public source code and sends the facts back.">Nothing is sent before you press the button. Then the name of the project, the time, a random number and a key for the answer go encrypted to the Chain Review Guardian of raran88, never anything about your wallet or your PC. The way is a small mailbox at Cloudflare, which sees your IP address. The Guardian reads the public source code and sends the facts back.</p></div></section>
+      <div id="coin-list" aria-live="polite"></div>
+    </div>
     <div id="settings" hidden>
       <section class="panel"><div class="in"><h2 data-t="Settings">Settings</h2><div class="set">
         <div class="set-nav" id="set-nav" role="group"></div>

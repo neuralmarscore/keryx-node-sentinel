@@ -211,7 +211,7 @@ class Report(Case):
         url, body = self.sent[0]
         self.assertEqual(url, "https://ntfy.sh/raran88-guardian-thefts")
         self.assertLess(len(body), 4096)
-        for word in (ME, THIEF, "9000"):
+        for word in (ME, THIEF, str(9000 * KRX)):
             self.assertNotIn(word, body.decode())     # sealed
         with self.assertRaisesRegex(ValueError, "15 minutes"):
             self.w.theft(id_, True)

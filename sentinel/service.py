@@ -6,9 +6,9 @@ import threading
 
 import psutil
 
-from sentinel import control, core, hardware, monitor, notify, sources, updater, walletwatch, watch
+from sentinel import coincheck, control, core, hardware, monitor, notify, sources, updater, walletwatch, watch
 
-recorder = alerter = farm = guard = None        # set by start()
+recorder = alerter = farm = guard = coins = None        # set by start()
 _lock = threading.Lock()
 
 
@@ -96,7 +96,7 @@ def configure():
 
 def start():
     """Starts the background work, once per program."""
-    global recorder, alerter, farm, guard
+    global recorder, alerter, farm, guard, coins
     with _lock:
         if recorder:
             return
@@ -112,3 +112,5 @@ def start():
         watch.start()
         configure()
         threading.Thread(target=guard.run, daemon=True, name="wallet guard").start()
+        coins = coincheck.Checks()
+        threading.Thread(target=coins.run, daemon=True, name="coin check").start()

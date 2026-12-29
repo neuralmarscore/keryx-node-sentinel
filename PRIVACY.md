@@ -13,6 +13,7 @@ Keryx Node Sentinel runs entirely on your own computer. It has no account, no an
 | Farm control | `control_key.json`, `control_rigs.json`, `control_auth.json`, `oc_profiles.json` next to the program | This PC's signing key (keep it private), the paired rigs with their certificate fingerprints, the control password as a salted hash (PBKDF2-SHA512), your overclock profiles |
 | HTTPS | `https/cert.pem`, `https/key.pem` next to the program | The certificate this PC shows to phones and other devices |
 | Wallet guard | `wallet_watch.json` next to the program | Highest balance seen, transfers that left your wallet with their receivers, your answers, and for a report you sent: its random number, the key for the answer and the answer. Entries are deleted after 30 days |
+| Coin check | `coin_checks.json` next to the program | Your last ten questions: name of the project, time, random number, the key and the name of the place for the answer, and the answer |
 | Alert channels | `notify_secrets.json` next to the program | ntfy topic and token, e-mail server login and password |
 | Guardian Watch, helping | `watch_helper.key` next to the program | Only if you switched on "Help with my node": the random key that signs the reports |
 
@@ -59,6 +60,17 @@ If KRX leave your wallet, the Sentinel asks whether it was you. **Nothing is sen
 - **How long:** the Guardian deletes the report seven days after the last movement of the coins. Its signed log keeps shortened addresses only.
 - **The answer** (where the coins are) comes back the same way, encrypted for your PC. After a report, the Sentinel asks ntfy.sh for it, every minute in the first hour and every ten minutes after that, for up to eight days.
 - The letter to the exchange is made on your PC. You send it yourself.
+
+## Coin check
+
+The COIN CHECK tab asks the Chain Review Guardian about the source code of a coin. **Nothing is sent unless you press "Check this coin".**
+
+- **What is sent:** the name of the project at GitHub, the time, a random number, and a random key and address for the answer. Never your wallet address, your name or anything about your PC.
+- **To whom:** the Chain Review Guardian, a program run by raran88. The question is encrypted (X25519, AES-256-GCM) so that only it can read the content. It travels over a small mailbox of raran88 at Cloudflare (Cloudflare, Inc., USA), which sees your IP address and cannot read the content. The mailbox deletes the question as soon as it is answered and the answer after 12 hours. For a short time it counts in its working memory how many questions come from one address, so that nobody floods it. Technical logs of Cloudflare can contain the IP address for up to seven days.
+- **What happens with it:** the Guardian reads the public source code at GitHub and sends facts back, encrypted for your PC. It does not learn who asked.
+- **How long:** the Guardian deletes the question as soon as it is answered, after 12 hours at the latest. The random number stays for two days, so that no question counts twice. The result for a project is kept for six hours for further questions.
+- **The answer:** the Sentinel asks the mailbox for it every 20 seconds in the first 15 minutes and every five minutes after that, for up to 12 hours.
+- **Links** to GitHub and VirusTotal only open in your browser when you click them. The address of the VirusTotal link holds the checksum of the file.
 
 ## Support export
 
