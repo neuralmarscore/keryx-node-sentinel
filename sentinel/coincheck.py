@@ -27,7 +27,7 @@ KEPT, A_DAY = 10, 3                    # results in the file / questions a day f
 ASK_FAST, ASK_SLOW, SOON, ASK_END = 20, 300, 900, 43_200       # seconds between two looks for the answer: first 15 minutes, later, at the end
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
 # the facts the page has sentences for -> their values. Everything else in an answer is left out
-FACTS = {"fork": ("name",), "own": (), "young": ("days",), "old": ("days",), "alone": ("share",), "team": ("n", "share"), "silent": ("days",), "busy": ("days",), "closed": (), "licence": ("name",),
+FACTS = {"fork": ("name",), "own": (), "copy": ("name",), "young": ("days",), "old": ("days",), "alone": ("share",), "team": ("n", "share"), "silent": ("days",), "busy": ("days",), "closed": (), "licence": ("name",),
          "nolicence": (), "norelease": (), "ahead": ("tag", "n"), "same": ("tag",), "proof": ("name",), "noproof": (), "ready": ()}
 PLACES = ("early", "share", "rights", "supply")
 
