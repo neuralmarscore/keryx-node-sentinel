@@ -62,6 +62,7 @@ class Changes(BaseModel):
     # alerts
     webhook_url: _text(500) = ""
     drop_on: bool = True
+    tier_alert: bool = True
     watch_alert: bool = True
     watch_share: bool = False
     watch_ack: bool = False

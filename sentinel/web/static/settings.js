@@ -131,6 +131,7 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
       title("Discord / Slack"), wide(secret("webhook_url", "Webhook URL", "Leave empty to disable. Works with any Discord or Slack webhook URL. Treat the URL like a password.", { placeholder: "https://discord.com/api/webhooks/…" })),
       title("Hashrate"), check("drop_on", "Hashrate-drop alert", "Compares the last 10 min with the 24 h before. Needs at least 3 h of recorded history."),
       ...(v("drop_on") ? [number("drop_pct", "Alert if hashrate is lower by (%)", "", 10, 80, 5)] : []),
+      title("Your tier"), check("tier_alert", "News about your tier", "One message when your tier fills up, or when the tier reserve no longer pays your bonus in full and when it does again. Looks every 10 minutes."),
       actions(kit.button("Send test message", () => run(() => kit.post("/api/alerts/test"), a => { if (a.error) throw new Error(T("Failed: {err}", { err: a.error })); return T("Sent."); }))),
       hint("Sent by a background thread, only while the Sentinel is running.")],
 

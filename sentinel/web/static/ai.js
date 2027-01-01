@@ -28,9 +28,9 @@ export function createAi(kit) {
 
   function draw() {
     if (!ai || !live?.details) return;
-    const d = live.details, mine = ai.tiers.find(t => t.tier === d.tier);
+    const d = live.details, mine = ai.tiers.find(t => t.tier === d.card_tier);
     kit.cards("ai-sum", [
-      ["YOUR TIER", "chip", d.tier || "–", "", ai.gpu ? `${ai.gpu.name} · ${num(ai.gpu.vram)} GiB` : T("no sensor data"), "Derived from the website's VRAM table. Which tier your miner really runs is determined by the miner flag."],
+      ["YOUR TIER", "chip", d.card_tier || "–", "", ai.gpu ? `${ai.gpu.name} · ${num(ai.gpu.vram)} GiB` : T("no sensor data"), "Derived from the website's VRAM table. Which tier your miner really runs is determined by the miner flag."],
       ["TIER REWARD", "coins", mine ? num(mine.reward) : "–", "%", mine?.model || "", "Scales the miner share (75 % of the block reward)."],
       ["LAST 24 H", "brain", ai.recorded ? num(ai.recorded.h24) : "–", T("requests"), ai.recorded ? `${T("LAST HOUR")}: ${num(ai.recorded.h1)} · ${T("LAST 7 DAYS")}: ${num(ai.recorded.d7)}` : ""],
       ["LAST REQUEST", "clock", ago(ai.recorded?.last), "", "", "Time of the newest completed inference in the miner log"]]);
@@ -90,7 +90,7 @@ export function createAi(kit) {
   function tiers(d) {
     const min = t => (d.first_contact ? krx(d.tiers.find(x => x.tier === t.tier)?.price, 3) : T("{p} KRX + 0.3 fee", { p: num(t.price, 2) }));
     const row = (t, mine, price) => ({ me: t.tier === mine, cells: [t.tier, t.flag === "(default)" ? T("(default)") : el("code", {}, t.flag), t.model, `${t.vram} GB+`, `${num(t.reward)} %`, ...(price ? [price] : [])] });
-    kit.put($("ai-tiers"), [ai.tiers, d.tier, d.first_contact && d.price.usd], () => [kit.table(["Tier", "Flag", "Model", "VRAM", "Tier reward", "Minimum price (current)"], ai.tiers.map(t => row(t, d.tier, min(t))), 3)]);
+    kit.put($("ai-tiers"), [ai.tiers, d.card_tier, d.first_contact && d.price.usd], () => [kit.table(["Tier", "Flag", "Model", "VRAM", "Tier reward", "Minimum price (current)"], ai.tiers.map(t => row(t, d.card_tier, min(t))), 3)]);
     $("ai-tiers-note").textContent = T(d.first_contact
       ? "Source: keryx-node v1.7.0. Minimum price: 1,000 prompt tokens, network fee included, at the live KRX price. The network uses the rate published on chain, so the KRX amount can differ a little."
       : "Source: keryx-labs.com (as of integration, 2026-12-15).");
@@ -100,14 +100,14 @@ export function createAi(kit) {
 
   function providers(d) {
     const p = ai.providers;
-    kit.put($("ai-prov"), [p, d.tier], () => (p ? [el("div", { className: "cards three-up", id: "ai-prov-sum" }),
-      el("div", { className: "scroll" }, kit.table(["Tier", "Model", "Miners", "Provider slots"], p.tiers.map(t => ({ me: t.tier === d.tier, cells: [t.tier, t.model, num(t.miners), num(t.slots)] })))),
+    kit.put($("ai-prov"), [p, d.card_tier], () => (p ? [el("div", { className: "cards three-up", id: "ai-prov-sum" }),
+      el("div", { className: "scroll" }, kit.table(["Tier", "Model", "Miners", "Provider slots"], p.tiers.map(t => ({ me: t.tier === d.card_tier, cells: [t.tier, t.model, num(t.miners), num(t.slots)] })))),
       el("p", { className: "hint" }, T("Source: keryx-labs.com/api/v1/ai/providers (public, read-only). Refreshed every 60 s. Only counts are shown – no identities or keys."))]
       : [el("p", { className: "mute" }, T("Provider list not available right now (keryx-labs.com/api/v1/ai/providers did not answer)."))]));
     if (p) kit.cards("ai-prov-sum", [
       ["MINERS SERVING AI", "chip", num(p.miners), "", "", "Unique miner identities in the current provider cohort"],
       ["PROVIDER SLOTS", "cube", num(p.slots), "", "", "One miner can serve several tiers/models"],
-      ["YOUR TIER", "gauge", d.tier ? num(p.tiers.find(t => t.tier === d.tier)?.miners || 0) : "–", d.tier || "", "", "Miners currently serving the model of your tier (by VRAM)"]]);
+      ["YOUR TIER", "gauge", d.card_tier ? num(p.tiers.find(t => t.tier === d.card_tier)?.miners || 0) : "–", d.card_tier || "", "", "Miners currently serving the model of your tier (by VRAM)"]]);
   }
 
   // --- prices ---
@@ -133,7 +133,7 @@ export function createAi(kit) {
       seg(T("KRX price"), [[true, T("Live")], [false, `${T("Reference")} ($${p.reference})`]], view.live, v => { view.live = v; })]);
     const usd = view.live ? d.price.usd : p.reference;
     const show = v => (view.unit === "KRX" ? num(v / usd, v / usd < 1 ? 3 : 2) : view.unit === "USD" ? `$${num(v, 6)}` : money(v * fx(d), 6));
-    kit.put($("ai-prices"), [p.tiers, view, usd, fx(d), d.tier], () => [kit.table(["Tier", "Model", ...p.contexts], p.tiers.map(t => ({ me: t.tier === d.tier, cells: [t.tier, t.model, ...t.usd.map(show)] })))]);
+    kit.put($("ai-prices"), [p.tiers, view, usd, fx(d), d.card_tier], () => [kit.table(["Tier", "Model", ...p.contexts], p.tiers.map(t => ({ me: t.tier === d.card_tier, cells: [t.tier, t.model, ...t.usd.map(show)] })))]);
   }
 
   function calculator(d) {

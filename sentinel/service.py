@@ -7,7 +7,7 @@ import time
 
 import psutil
 
-from sentinel import coincheck, control, core, hardware, monitor, notify, sources, updater, walletwatch, watch
+from sentinel import calc, coincheck, control, core, hardware, holder, monitor, notify, sources, updater, walletwatch, watch
 
 recorder = alerter = farm = guard = coins = None        # set by start()
 _lock = threading.Lock()
@@ -81,11 +81,58 @@ def mail_settings(secret: dict) -> dict:
 TIER_LOG = 600      # seconds between two records of the tiers
 
 
+def own_tier(reward, cards, pool: bool):
+    """The tier this rig mines on. Solo: what the explorer saw in the last 24 h (`reward` of the own address), because a miner can
+    run a smaller model than its card allows. Otherwise the biggest model that fits the biggest card."""
+    seen = (reward or {}).get("tier") if not pool else None
+    if seen in core.TIER_INFO:
+        return seen
+    fits = (hardware.detect_tier(g["vram_gib"]) for g in cards if g.get("vram_gib"))
+    return max((t[0] for t in fits if t), default=None)
+
+
+def _log_round():
+    """One record of the tiers and of the factors of the own earnings, and news about the own tier."""
+    s, on, now = core.load_state(), core.ONLINE["keryx"], time.time()
+    day, reserve = sources.fetch_tier_share("24h", on), sources.fetch_tier_reserve(on)
+    recorder.record_tiers(day, reserve)
+    net, nd = connections()
+    pool, addr = s.get("mode") == "Pool", address()
+    if pool:
+        addr = str((s.get("pool_addrs") or {}).get(s.get("pool_id")) or s.get("pool_addr", ""))
+    reward = sources.fetch_holder_reward(addr, core.ONLINE["wallet"]) if addr.startswith("keryx:") else None
+    reward = reward if reward and reward["is_miner"] else None
+    tier = own_tier(reward, hardware.gpu_readings(), pool)
+    mhs, _, samples = recorder.averages(TIER_LOG)
+    total = calc.net_mhs(nd["difficulty"] if nd["fresh"] and nd["difficulty"] else net["difficulty"], net["bps"])
+    if samples and total and now - _started > 120:          # a fresh start has not measured the hashrate yet
+        subsidy = calc.block_subsidy(max(nd["daa"] or 0, net["daa"] or 0))
+        pct = reward["pct"] if reward else None
+        if pct is None and not pool and nd["balance"] is not None:
+            pct = (holder.holder_reward(nd["balance"], mhs / total * calc.BPS_DEFAULT * 86400 * subsidy * calc.MINER_SHARE) or {}).get("pct")
+        full = core.TIER_INFO[tier][4] if tier else None
+        paid = None if full is None or (full > 100 and not reserve) else calc.paid_tier(full, reserve["fill"] if reserve else 1.0)
+        recorder.record_factors({"mhs": mhs, "net": total, "price": sources.fetch_krx_quote(core.ONLINE["price"])[0], "subsidy": subsidy,
+                                 "fee": float(s.get("pool_fee") or 0) if pool else 0.0, "paid": paid, "holder": pct}, tier)
+    if s.get("tier_alert", True) and alerter.channels():
+        week, told = sources.fetch_tier_share("7d", on), s.get("tier_told") or {}
+        texts, new = monitor.tier_news(tier, reserve, calc.growing_tiers(day, week) if day and week else None, told)
+        if not any([alerter.send(f"Keryx Sentinel: {t}", urgent=False) for t in texts]) and new != told:
+            core.save_state(tier_told=new)        # kept over a restart; if sending failed it is tried again next time
+
+
+_started = 0.0
+
+
 def log_tiers():
-    """Records how full the tiers are and the state of the tier reserve, because the website only knows the present."""
+    """Every 10 minutes: the website only knows the present of the tiers, and nobody else knows why your earnings changed."""
+    global _started
+    _started = time.time()
     while True:
-        on = core.ONLINE["keryx"]
-        recorder.record_tiers(sources.fetch_tier_share("24h", on), sources.fetch_tier_reserve(on))
+        try:
+            _log_round()
+        except Exception as e:      # one bad answer must not end the records
+            recorder.error = f"{type(e).__name__}: {e}"
         time.sleep(TIER_LOG)
 
 

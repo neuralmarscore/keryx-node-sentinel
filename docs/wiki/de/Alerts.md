@@ -35,6 +35,7 @@ Behandle diese URL wie ein Passwort: Wer sie hat, kann in diesen Kanal schreiben
 | GPU sehr heiß | Ab 85 °C. Bei mehreren Karten nennt die Nachricht die Karte |
 | Eine Karte liefert keine Hashrate | Bei mehreren Karten: eine Karte auf 0 MH/s, während die anderen laufen |
 | Hashrate eingebrochen | Letzte 10 Minuten niedriger als die 24 Stunden davor (Schwelle einstellbar, braucht 3 h Verlauf) |
+| Neues zu deiner Stufe | Deine Stufe hat über 24 Stunden deutlich mehr Blöcke als im Durchschnitt über 7 Tage, oder der Topf zahlt deinen Bonus nicht mehr ganz (nur Stufen über 100 %) und wenn er es wieder tut. Kommt einmal, nicht jede Stunde; abschaltbar |
 | Rig antwortet nicht / 0 MH/s | Für Rigs in der [Farm](Farm.md) |
 | Watchdog-Schritt | Ein [Mining-OS-Rig](Farm.md#5-farm-steuerung-keryx-mining-os-rigs) hat seinen hängenden Miner neu gestartet, nach 3 Neustarts in einer Stunde aufgegeben oder sich neu gestartet, weil der Treiber eine GPU verloren hat (einmal pro Schritt) |
 

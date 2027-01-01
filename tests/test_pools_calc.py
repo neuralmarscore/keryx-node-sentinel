@@ -176,6 +176,56 @@ class TierShare(unittest.TestCase):
         self.assertEqual(calc.growing_tiers({}, {}), [])
 
 
+class Why(unittest.TestCase):
+    """The reasons must add up to what the calculator itself would say."""
+    BEFORE = {"mhs": 2.0, "net": 1000.0, "price": .0007, "subsidy": 4.9, "fee": 0.0, "paid": 40.0, "holder": 95.0}
+
+    def money(self, x):
+        return calc.estimate(x["mhs"], x["net"], x["paid"], x["holder"], x["subsidy"], pool_fee=x["fee"])["total"] * x["price"]
+
+    def test_adds_up(self):
+        now = {"mhs": 1.9, "net": 1100.0, "price": .00068, "subsidy": 4.83, "fee": 1.0, "paid": 55.0, "holder": 50.0}
+        w = calc.why(self.BEFORE, now)
+        self.assertAlmostEqual(w["change"], (self.money(now) / self.money(self.BEFORE) - 1) * 100)
+        self.assertAlmostEqual(sum(p["points"] for p in w["parts"]), w["change"])
+        self.assertEqual({p["key"] for p in w["parts"] if p["points"] > 0}, {"paid"})
+        self.assertEqual(len(w["parts"]), 7)
+
+    def test_opposite_changes_and_unknown_values(self):
+        w = calc.why(self.BEFORE, {**self.BEFORE, "mhs": 4.0, "net": 2000.0, "price": None, "holder": None})
+        self.assertAlmostEqual(w["change"], 0)
+        self.assertAlmostEqual({p["key"]: p["points"] for p in w["parts"]}["mhs"], 69.3, 1)
+        self.assertEqual({p["key"] for p in w["parts"]}, {"mhs", "net", "subsidy", "fee", "paid"})
+        self.assertIsNone(calc.why(self.BEFORE, {**self.BEFORE, "mhs": 0.0}))      # the miner did not run at all
+
+
+class TierNews(unittest.TestCase):
+    def setUp(self):
+        from sentinel import core, monitor
+        core._ERA.update(active=None, seen=False)
+        core.set_era(core.FIRST_CONTACT_DAA)
+        self.news = monitor.tier_news
+
+    def test_reserve(self):
+        low, line, full = ({"krx": k, "need": 100.0, "fill": min(k / 100, 1)} for k in (40.0, 105.0, 130.0))
+        texts, told = self.news("T8", low, [], {})
+        self.assertIn("about 540 % instead of 1200 %", texts[0])
+        self.assertEqual(self.news("T8", low, [], told), ([], told))
+        self.assertEqual(self.news("T8", line, [], told), ([], told))         # just above the line: wait
+        self.assertEqual(self.news("T8", None, None, told), ([], told))       # no answer: nothing is known, nothing is told
+        texts, told = self.news("T8", full, [], told)
+        self.assertEqual((len(texts), told), (1, {}))
+        self.assertEqual(self.news("T1", low, [], {}), ([], {}))              # below 100 % the reserve does not matter
+
+    def test_only_the_own_tier(self):
+        growing = [{"tier": "T4", "day": 41.0, "week": 30.0}]
+        self.assertEqual(self.news("T1", None, growing, {}), ([], {}))
+        texts, told = self.news("T4", None, growing, {})
+        self.assertEqual((len(texts), told), (1, {"growing": "T4"}))
+        self.assertEqual(self.news("T4", None, growing, told), ([], told))
+        self.assertEqual(self.news("T4", None, [], told), ([], {}))
+
+
 class TierReserve(unittest.TestCase):
     def fetch(self, **change):
         sources.fetch_tier_reserve.clear()

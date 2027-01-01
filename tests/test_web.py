@@ -269,6 +269,58 @@ class Earnings(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM tiers").fetchone()[0], 3)      # older than 90 days is gone
         self.assertEqual(self.client.get("/api/tier-history/3").status_code, 404)
 
+    def test_reasons_and_what_brings_more(self):
+        core = mining.core
+        core.set_era(core.FIRST_CONTACT_DAA)
+        day = {"n": 100, "mhs": 2.0, "net": 1000.0, "price": .001, "subsidy": 4.9, "fee": 0.0, "paid": 40.0, "holder": 95.0, "tier": "T1"}
+        with mock.patch.object(mining.history, "factors", side_effect=lambda secs, offset=0: day if offset else {**day, "net": 1100.0}):
+            w = earnings.why()
+        self.assertAlmostEqual(w["result"]["change"], (1 / 1.1 - 1) * 100)
+        self.assertEqual((w["result"]["parts"][0]["key"], w["tiers"], w["hours"]), ("net", ["T1", "T1"], [16.7, 16.7]))
+        with mock.patch.object(mining.history, "factors", side_effect=lambda secs, offset=0: None if offset else day):
+            self.assertEqual(earnings.why(), {"result": None, "tiers": None, "hours": [0.0, 16.7]})
+
+        live = {"mhs": 2.0, "net": {"mhs": 1000.0, "bpm": 600.0}, "gpus": [{"vram_gib": 15.9, "tier": "T2"}],
+                "details": {"tier": "T1", "pool": False, "pool_fee": 0.0, "price": {"fiat": .001}, "kwh": .5, "subsidy": 4.9, "earn": {"watts": 150.0},
+                            "holder": {"pct": 90, "next_pct": 95, "missing": 500.0, "ratio": 210.0, "production": 50.0, "probation": False}}}
+        b = earnings.better(live)
+        full = 864000 * .002 * 4.9
+        self.assertAlmostEqual(b["now"]["krx"], full * (.75 * .40 * .90 + .2))
+        self.assertEqual([(h["pct"], h["missing"]) for h in b["holder"]], [(95, 500.0), (100, 1500.0)])
+        self.assertAlmostEqual(b["holder"][1]["krx"], full * .75 * .40 * .10)
+        self.assertEqual([(t["tier"], t["tight"]) for t in b["tiers"]], [("T2", True)])        # 15.9 GiB for a 16 GB model
+        self.assertAlmostEqual(b["tiers"][0]["krx"], full * .75 * .15 * .90)
+        self.assertAlmostEqual(b["power"]["saves"], .18)
+        live["details"]["pool"], live["details"]["kwh"] = True, 0
+        b = earnings.better(live)
+        self.assertEqual((b["holder"], b["power"]), ([], None))
+        self.assertIsNone(earnings.better({"mhs": None, "net": {"mhs": 1.0}, "gpus": [], "details": {"tier": "T1"}}))
+        self.assertEqual(self.client.get("/api/insight").json()["better"], None)
+
+    def test_records_of_the_earnings_and_news_of_the_own_tier(self):
+        from sentinel import monitor
+        s, core = mining.service, mining.core
+        core.set_era(core.FIRST_CONTACT_DAA)
+        r = monitor.Recorder.__new__(monitor.Recorder)
+        r.error, r.averages = "", lambda secs: (2.0, 150.0, 100)
+        sent, self.reserve = [], {"krx": 50.0, "need": 100.0, "fill": .5, "max": 360000}
+        alerter = mock.Mock(**{"channels.return_value": ["push"], "send.side_effect": lambda text, urgent: sent.append(text) or ""})
+        net = {"daa": core.FIRST_CONTACT_DAA, "difficulty": 5e7, "bps": 10.0}
+        share = {"24h": {"T5": 20.0}, "7d": {"T5": 10.0}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(monitor, "DB_FILE", os.path.join(d, "t.db")), mock.patch.dict(core.ONLINE, keryx=True, wallet=True, price=True), \
+             mock.patch.multiple(s, recorder=r, alerter=alerter, connections=lambda: (net, {**net, "fresh": False, "balance": None})), \
+             mock.patch.object(s.hardware, "gpu_readings", return_value=[{"vram_gib": 96.0}]), \
+             mock.patch.multiple(s.sources, fetch_tier_share=lambda p, on: share[p], fetch_krx_quote=lambda on: (.001, "x", None),
+                                 fetch_holder_reward=lambda a, on: {"is_miner": True, "pct": 90.0, "tier": "T5"}):
+            r._init_db()
+            s._log_round()
+            s._log_round()
+            f = r.factors(60)
+        self.assertEqual(r.error, "")
+        self.assertEqual((f["n"], f["mhs"], f["net"], f["price"], f["paid"], f["holder"], f["tier"]), (2, 2.0, 1000.0, .001, 150.0, 90.0, "T5"))    # not T7, which the card could run
+        self.assertEqual([t.split()[2] for t in sent], ["📉", "📈"])                  # both once, not in the second round
+        self.assertEqual(self.saved["tier_told"], {"reserve": True, "growing": "T5"})
+
     def test_short_reserve_cuts_only_the_bonus(self):
         mining.core.set_era(mining.core.FIRST_CONTACT_DAA)
         full = {t["tier"]: t["total"] for t in earnings.calculate(earnings.Question(**self.ASK), self.LIVE)["tiers"]}

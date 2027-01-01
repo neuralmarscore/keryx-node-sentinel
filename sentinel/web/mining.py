@@ -110,8 +110,7 @@ class Settings:
         self.miner_version = s.get("miner_version", "")
 
 
-def _net_mhs(difficulty, bps) -> float:
-    return difficulty * 2 * bps / 1e6 if difficulty and bps else 0.0
+_net_mhs = calc.net_mhs
 
 
 def network() -> dict:
@@ -184,7 +183,8 @@ def details(live: dict) -> dict:
         holder_pct = reward["pct"]
     else:
         holder_pct = 100 if cfg.pool else (holder.holder_reward(wallet or 0.0, gross_day) or {}).get("pct", 100)
-    tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card
+    card_tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card
+    tier = service.own_tier(reward, live["gpus"], cfg.pool) or card_tier
     per_block = calc.per_block(core.TIER_INFO[tier or "T2"][4], holder_pct, subsidy, cfg.pool_fee)
     krx_day = blocks_day * per_block
 
@@ -222,7 +222,7 @@ def details(live: dict) -> dict:
         "node_log": {k: node_log[k] for k in ("out_peers", "out_max", "blocks_s", "tpb", "orphans")} if node_log["ok"] else None,
         "holder": _holder(cfg, reward, wallet, gross_day), "holder_address": bool(reward_addr),
         "service": standing if standing and standing["is_miner"] else None,
-        "tier": tier, "alerts": alerts,
+        "tier": tier, "card_tier": card_tier, "alerts": alerts,
         "updates": news, "self_update": updater.can_self_update(), "ladder": [list(x) for x in core.HOLDER_LADDER],
         "upgrade": None if era else {"daa": core.FIRST_CONTACT_DAA, "node": node_ver, "node_old": node_old, "own_node": cfg.own_node,
                                      "at": time.time() + (core.FIRST_CONTACT_DAA - daa) / calc.BPS_DEFAULT if daa else core.FIRST_CONTACT_ETA},

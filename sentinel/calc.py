@@ -13,6 +13,7 @@ New payout addresses run about 14 h on probation at the T0 rate.
 
 In a pool the bracket of the pool's own mining address counts, not yours, and the pool takes its fee."""
 
+import math
 import time
 
 from sentinel import core
@@ -98,6 +99,39 @@ def growing_tiers(day: dict, week: dict) -> list:
     it swings so much that a short peak would look like a wave."""
     return [{"tier": t, "day": day[t], "week": week[t]} for t in day
             if t in week and day[t] - week[t] >= 5 and day[t] >= 1.2 * week[t]]
+
+
+def net_mhs(difficulty, bps) -> float:
+    """Hashrate of the whole network in MH/s."""
+    return difficulty * 2 * bps / 1e6 if difficulty and bps else 0.0
+
+
+def why(before: dict, now: dict):
+    """Splits the change of the expected earnings between two days into its reasons. Both are averages with mhs, net, price,
+    subsidy, fee, paid (tier reward that arrives, %) and holder (%); a value that is unknown on one side counts as unchanged.
+    Earnings are a product, so every reason gets its share of the logarithm and the points add up exactly to the change.
+    Returns {"change": %, "parts": [{"key", "before", "now", "points"}]}, the biggest reason first, or None."""
+    if not all(x.get(k) for x in (before, now) for k in ("mhs", "net")):
+        return None
+    logs = {"mhs": math.log(now["mhs"] / before["mhs"]), "net": -math.log(now["net"] / before["net"])}
+    for k in ("price", "subsidy"):
+        if before.get(k) and now.get(k):
+            logs[k] = math.log(now[k] / before[k])
+    if before.get("fee") is not None and now.get("fee") is not None and max(before["fee"], now["fee"]) < 100:
+        logs["fee"] = math.log((100 - now["fee"]) / (100 - before["fee"]))
+    both = lambda k: before.get(k) is not None and now.get(k) is not None  # noqa: E731
+    (p0, p1), (h0, h1) = ((before[k], now[k]) if both(k) else (100.0, 100.0) for k in ("paid", "holder"))
+    cut = lambda p, h: math.log(per_block(p, h, 1.0))  # noqa: E731
+    # tier and holder reward are multiplied with each other but not with the service bond: the mean of both orders is fair
+    if both("paid"):
+        logs["paid"] = (cut(p1, h0) - cut(p0, h0) + cut(p1, h1) - cut(p0, h1)) / 2
+    if both("holder"):
+        logs["holder"] = (cut(p0, h1) - cut(p0, h0) + cut(p1, h1) - cut(p1, h0)) / 2
+    total = sum(logs.values())
+    change = math.expm1(total) * 100
+    scale = change / total if abs(total) > 1e-9 else 100.0
+    return {"change": change, "parts": sorted(({"key": k, "before": before[k], "now": now[k], "points": v * scale} for k, v in logs.items()),
+                                              key=lambda p: -abs(p["points"]))}
 
 
 def probation_loss(blocks_day: float, tier_pct: float, holder_pct: float, t0_pct: float, subsidy: float = SUBSIDY_START) -> float:

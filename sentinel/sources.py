@@ -175,6 +175,7 @@ def fetch_holder_reward(address: str, on: bool = True):
         except (TypeError, ValueError):
             return None
     inc = d.get("income") if isinstance(d.get("income"), dict) else {}
+    tiers = [krx(v) or 0.0 for v in inc.get("tier_base_sompi") or []] if isinstance(inc.get("tier_base_sompi") or [], list) else []
     nxt = d.get("next_bracket") if isinstance(d.get("next_bracket"), dict) else None
     try:
         return {
@@ -184,6 +185,7 @@ def fetch_holder_reward(address: str, on: bool = True):
             "probation": bool(d.get("ratio_probation")), "full_balance": krx(d.get("full_bracket_balance_sompi")),
             "next_pct": float(nxt["bps"]) / 100 if nxt and nxt.get("bps") is not None else None,
             "next_need": krx(nxt.get("need_sompi")) if nxt else None,
+            "tier": f"T{tiers.index(max(tiers))}" if any(tiers) else None,      # the tier most of the last 24 h was mined on
             "income": {"base": krx(inc.get("base_sompi")), "paid": krx(inc.get("paid_sompi")),
                        "escrow": krx(inc.get("escrow_sompi")), "burned": krx(inc.get("burned_sompi")),
                        "inference": krx(inc.get("inference_sompi")), "blocks": inc.get("chain_blocks")} if inc else None,

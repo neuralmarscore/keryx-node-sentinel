@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from sentinel import calc, core, minerstart, pools, sources
+from sentinel import calc, core, hardware, minerstart, pools, service, sources
 from sentinel.holder import first_contact_match
 from sentinel.web import mining
 
@@ -83,6 +83,53 @@ def calculate(q: Question, live: dict) -> dict:
     return out
 
 
+DAY, MIN_RECORDS = 86400, 18       # records of 3 hours on each day, or a comparison would say nothing
+
+
+def why() -> dict:
+    """The reasons why the expected earnings of the last 24 h differ from the 24 h before."""
+    now, before = mining.history.factors(DAY), mining.history.factors(DAY, DAY)
+    enough = all(x and x["n"] >= MIN_RECORDS for x in (now, before))
+    return {"result": calc.why(before, now) if enough else None, "tiers": [before["tier"], now["tier"]] if enough else None,
+            "hours": [round(x["n"] * service.TIER_LOG / 3600, 1) if x else 0.0 for x in (before, now)]}
+
+
+def better(live: dict):
+    """What would bring this rig more: hold more KRX, another tier, less power. Only from known values; what nobody can know
+    (the hashrate with another model or less power) is not guessed. None without a live hashrate."""
+    d, mhs, net = live.get("details") or {}, live.get("mhs"), (live.get("net") or {}).get("mhs")
+    tier, h = d.get("tier"), d.get("holder")
+    if not mhs or not net or not tier:
+        return None
+    fee, fiat, kwh, watts = d["pool_fee"], d["price"]["fiat"], d["kwh"], d["earn"]["watts"]
+    fill = (sources.fetch_tier_reserve(core.ONLINE["keryx"]) or {}).get("fill", 1.0)
+    bps = (live["net"].get("bpm") or 0) / 60 or calc.BPS_DEFAULT
+    pct = h["pct"] if h else 100
+
+    def est(t, holder_pct):
+        return calc.estimate(mhs, net, calc.paid_tier(core.TIER_INFO[t][4], fill), holder_pct, d["subsidy"], bps, fee)["total"]
+    now = est(tier, pct)
+    out = {"tier": tier, "now": {"krx": now, "fiat": now * fiat}, "holder": [], "holder_known": bool(h), "tiers": [], "power": None}
+    if h and not d["pool"] and h["next_pct"] and h["production"] and not h["probation"]:
+        full, top = core.HOLDER_LADDER[-1][0], core.HOLDER_LADDER[-1][1]
+        steps = [(h["next_pct"], h["missing"])] + ([(top, max((full - h["ratio"]) * h["production"], h["missing"]))] if top > h["next_pct"] else [])
+        for p, missing in steps:
+            gain = est(tier, p) - now
+            out["holder"].append({"pct": p, "missing": missing, "cost": missing * fiat, "krx": gain, "fiat": gain * fiat, "days": missing / gain if gain > 0 else None})
+    cards = [g["vram_gib"] for g in live.get("gpus") or [] if g.get("vram_gib") and g.get("tier")]
+    for t in core.INFERENCE_TIERS if cards else ():        # a tier counts only if every mining card can run it
+        fits = hardware.detect_tier(min(cards), [t])
+        gain = est(t[0], pct) - now if fits and t[0] != tier else 0
+        if gain > 0:
+            out["tiers"].append({"tier": t[0], "model": t[2], "vram": t[3], "card": min(cards), "krx": gain, "fiat": gain * fiat,
+                                 "even": gain / (now + gain) * 100, "tight": min(cards) < 1.1 * t[3]})
+    out["tiers"] = sorted(out["tiers"], key=lambda t: -t["krx"])[:2]
+    if watts and kwh > 0:
+        cost = watts * 24 / 1000 * kwh
+        out["power"] = {"watts": watts, "cost": cost, "less": watts * .1, "saves": cost * .1, "even": cost * .1 / (now * fiat) * 100 if now * fiat else None, "loss": cost > now * fiat}
+    return out
+
+
 PERIODS = ("1h", "24h", "7d")
 
 
@@ -111,6 +158,10 @@ def router(last) -> APIRouter:
     @r.get("/tier-share")
     def share():
         return tier_share()
+
+    @r.get("/insight")
+    def insight():
+        return {"why": why(), "better": better(last())}
 
     @r.get("/tier-history/{days}")
     def tier_history(days: int):

@@ -9,6 +9,7 @@ export function createEarnings(kit) {
   const { T, num, krx, money, small } = kit;
   let live = null, own = {}, result = null, asked = "", askedAt = 0, running = null, timer = 0;
   let share = null, shareAt = 0, period = "24h", past = null, days = 1, line = null;
+  let insight = null, insightAt = 0;
   let pools = null, pings = null, pingAt = 0, picked = null;
 
   const defaults = () => {
@@ -27,7 +28,7 @@ export function createEarnings(kit) {
       const q = question(), n = (name, step, max) => kit.number(name, q[name], 0, max, step);
       return [
         kit.field(T("Your hashrate (MH/s)"), n("mhs", "any"), "Filled in with your live hashrate. Change it to see what another card would earn."),
-        kit.field(T("AI tier"), kit.select("tier", d.tiers.map(t => [t.tier, `${t.tier} · ${t.model} · ${t.reward} %`]), q.tier), "Your tier reward scales the miner cut. Filled in from your VRAM."),
+        kit.field(T("AI tier"), kit.select("tier", d.tiers.map(t => [t.tier, `${t.tier} · ${t.model} · ${t.reward} %`]), q.tier), "Your tier reward scales the miner cut. Filled in with the tier your blocks were found on, otherwise from your VRAM."),
         kit.field(T("Holder bracket"), kit.select("holder", [...d.ladder].reverse().map(([need, pct]) => [pct, `${pct} %  (${need}×)`]), q.holder)),
         kit.field(T("Mining mode"), kit.select("pool", [["", T("Solo")], ["1", T("Pool")]], q.pool ? "1" : "")),
         kit.field(T("Pool fee (%)"), n("fee", "any", 100)),
@@ -88,6 +89,7 @@ export function createEarnings(kit) {
         ...(e.power ? [["POWER COST / DAY", money(e.power), "Only the GPU power draw is counted, not the rest of the PC."], ["NET / DAY", money(e.net), "Estimated earnings per day minus GPU power cost.", e.net < 0 ? "bad" : ""]] : []),
       ],
     });
+    if (insight) { why(insight.why); better(insight.better); }
     block(q); split(e, q); tiers(q); contact(e, q); luck(); poolTable();
   }
 
@@ -123,6 +125,54 @@ export function createEarnings(kit) {
         el("div", { className: "scroll" }, kit.table(["", "KRX / day", "KRX / month", "Value / month"], [
           { cells: [T("Your blocks (whole subsidy)"), ...cell(e.gross)] }, ...parts.map(([name, v, color]) => ({ cells: [mark(name, color), ...cell(v)] })),
           { cells: [T("You get"), ...cell(e.total)], me: true }], 1))];
+    });
+  }
+
+  // --- why the earnings changed and what would bring more (both only from known values) ---
+  async function loadInsight() {
+    if (Date.now() - insightAt < 60000) return;
+    insightAt = Date.now();
+    try { insight = await kit.get("/api/insight"); } catch { return; }      // the old values stay
+    show();
+  }
+  const signed = (v, digits = 1) => `${v > 0 ? "+" : ""}${num(v, digits)}`;
+  function why(w) {
+    const names = { net: ["Network hashrate", v => `${num(v)} MH/s`], price: ["KRX price", v => `${num(v, 6)} USD`], mhs: ["Your hashrate", v => `${num(v, 2)} MH/s`],
+      holder: ["Holder reward", v => `${num(v, v % 1 ? 1 : 0)} %`], paid: ["Your tier reward", (v, i) => `${w.tiers[i] || ""} ${num(v, v % 1 ? 1 : 0)} %`], subsidy: ["Block subsidy", v => krx(v, 3)], fee: ["Pool fee", v => `${num(v, 1)} %`] };
+    kit.put($("why-out"), w, () => {
+      const r = w.result;
+      if (!r) return [el("p", { className: "hint" }, T("The Sentinel writes down every 10 minutes what your earnings depend on. It can compare two days as soon as it has at least 3 hours from each of them. So far: {a} h from the day before, {b} h from the last 24 h.", { a: num(w.hours[0], 1), b: num(w.hours[1], 1) }))];
+      const big = r.parts.filter(p => Math.abs(p.points) >= .1), rest = r.parts.filter(p => Math.abs(p.points) < .1), same = Math.abs(r.change) < .5;
+      const say = same ? T("About the same as the day before.") : T(r.change < 0 ? "You earn {p} % less than the day before." : "You earn {p} % more than the day before.", { p: num(Math.abs(r.change), 1) });
+      return [el("p", { className: same ? "verdict" : `verdict ${r.change < 0 ? "minus" : "plus"}` }, say),
+        ...(big.length ? [el("div", { className: "scroll" }, kit.table(["Reason", "Effect", "Day before", "Last 24 h"], big.map(({ key, before, now, points }) => ({
+          cells: [T(names[key][0]), el("b", { className: points < 0 ? "minus" : "plus" }, `${signed(points)} %`), names[key][1](before, 0), names[key][1](now, 1)] })), 1))] : []),
+        ...(rest.length ? [el("p", { className: "hint" }, T("No noticeable change: {list}.", { list: rest.map(p => T(names[p.key][0])).join(", ") }))] : []),
+        el("p", { className: "hint" }, T("Compared are averages of the expected earnings in money. Luck with blocks is not in it. Times when your miner stood still count as less hashrate."))];
+    });
+  }
+  function better(b) {
+    kit.put($("better-out"), [b, live.details.currency], () => {
+      if (!b) return [el("p", { className: "hint" }, T("Appears as soon as your miner runs and the network data are there."))];
+      const more = o => el("span", {}, el("b", { className: "plus" }, `+${krx(o.krx, 0)}`), el("small", {}, `≈ ${small(o.fiat)}`));
+      const rows = [
+        ...b.holder.map(h => [h.krx, { cells: [T("Hold more KRX: {p} % holder reward", { p: num(h.pct) }), more(h), T("{k} KRX more in the wallet (≈ {m})", { k: num(h.missing), m: money(h.cost) }),
+          h.days == null ? "–" : T("Brings in as much as you add after about {d} days. The price can fall in that time.", { d: num(h.days) })] }]),
+        ...b.tiers.map(t => [t.krx, { cells: [T("Mine on {t} instead of {own}", { t: t.tier, own: b.tier }), more(t), T("Model {m}, {v} GB VRAM", { m: t.model, v: t.vram }),
+          el("span", {}, ...(t.tight ? [el("b", { className: "risk" }, T("Risky: your card has only {c} GiB, so almost no memory stays free.", { c: num(t.card, 1) })), " "] : []),
+            T("Counted with the same hashrate. Pays off as long as you lose less than {p} % of it.", { p: num(t.even) }))] }]),
+      ].sort((a, c) => c[0] - a[0]).map(r => r[1]);
+      const p = b.power;
+      if (p) rows.push({ cells: [T("10 % less power ({w} W less)", { w: num(p.less) }), el("span", {}, el("b", { className: "plus" }, `+${money(p.saves)}`), el("small", {}, T("saved power"))), T("A lower power limit for the card"),
+        p.even == null ? "–" : T("Pays off as long as you lose less than {p} % of your hashrate. Try it and watch the hashrate.", { p: num(p.even, 1) })] });
+      const own = live.details.pool;
+      return [el("p", { className: "hint" }, T("Now: {t}, about {k} per day (≈ {m}).", { t: b.tier, k: krx(b.now.krx, 0), m: small(b.now.fiat) })),
+        ...(p?.loss ? [el("p", { className: "hint warn" }, T("At the moment the power costs more than you earn: {c} per day.", { c: money(p.cost) }))] : []),
+        ...(rows.length ? [el("div", { className: "scroll" }, kit.table(["What you could do", "More per day", "What it needs", "Keep in mind"], rows, 1))] : [el("p", { className: "hint" }, T("You already get the most out of this rig, as far as the Sentinel can calculate it."))]),
+        ...(b.tiers.length ? [] : [el("p", { className: "hint" }, T("No other tier that fits your card pays more than {t}.", { t: b.tier }))]),
+        ...(own ? [el("p", { className: "hint" }, T("In a pool the holder reward of the pool counts, so holding more KRX yourself changes nothing."))] : b.holder_known ? [] : [el("p", { className: "hint" }, T("Your holder reward is not known, so holding more KRX is missing here."))]),
+        ...(live.details.kwh ? [] : [el("p", { className: "hint" }, T("Enter your power price in the settings to see what saving power brings."))]),
+        el("p", { className: "hint" }, T("Every line on its own, they do not simply add up. No investment advice."))];
     });
   }
 
@@ -183,7 +233,7 @@ export function createEarnings(kit) {
   function tiers(q) {
     const now = share?.share[period], week = share?.share["7d"], vram = Math.max(0, ...live.gpus.map(g => g.vram_gib || 0));
     const top = Math.max(1, ...Object.values(now || {}), ...Object.values(week || {})), pct = v => `${num(v, v < 10 ? 1 : 0)} %`;
-    const own = result.tiers.findIndex(t => t.tier === live.details.tier);
+    const own = result.tiers.findIndex(t => t.tier === live.details.card_tier);
     const bar = t => {
       const v = now?.[t], w = week?.[t];
       if (v == null) return "–";
@@ -308,7 +358,7 @@ export function createEarnings(kit) {
       live = data;
       if (!pools) { pools = undefined; loadPools(); }
       if (!data.details) return;
-      form(); ask(); loadShare(); show();
+      form(); ask(); loadShare(); loadInsight(); show();
     },
   };
 }

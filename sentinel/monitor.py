@@ -236,6 +236,7 @@ class Recorder:
                 c.execute("CREATE TABLE IF NOT EXISTS gw_req (ts REAL, tier TEXT, secs REAL, cost_sompi INTEGER, ok INTEGER, code INTEGER)")
                 c.execute("CREATE INDEX IF NOT EXISTS gw_req_ts ON gw_req (ts)")
                 c.execute("CREATE TABLE IF NOT EXISTS tiers (ts REAL PRIMARY KEY, share TEXT, reserve REAL, need REAL)")
+                c.execute("CREATE TABLE IF NOT EXISTS factors (ts REAL PRIMARY KEY, mhs REAL, net REAL, price REAL, subsidy REAL, fee REAL, paid REAL, holder REAL, tier TEXT)")
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 
@@ -406,6 +407,30 @@ class Recorder:
                 c.execute("DELETE FROM tiers WHERE ts < ?", (now - 90 * 86400,))
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
+
+    FACTORS = ("mhs", "net", "price", "subsidy", "fee", "paid", "holder")
+
+    def record_factors(self, values: dict, tier):
+        """Everything the expected earnings depend on, so a change can be explained later. Kept for 90 days."""
+        now = time.time()
+        try:
+            with self._conn() as c:
+                c.execute("INSERT OR REPLACE INTO factors VALUES (?,?,?,?,?,?,?,?,?)", (now, *(values.get(k) for k in self.FACTORS), tier))
+                c.execute("DELETE FROM factors WHERE ts < ?", (now - 90 * 86400,))
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def factors(self, seconds: int, offset: int = 0):
+        """Averages of the factors for [now-offset-seconds, now-offset] plus n, the number of records. None without any."""
+        end = time.time() - offset
+        try:
+            with self._conn() as c:
+                r = c.execute(f"SELECT COUNT(*), {', '.join(f'AVG({k})' for k in self.FACTORS)} FROM factors WHERE ts >= ? AND ts < ?",
+                              (end - seconds, end)).fetchone()
+                tier = c.execute("SELECT tier FROM factors WHERE ts >= ? AND ts < ? AND tier IS NOT NULL ORDER BY ts DESC LIMIT 1", (end - seconds, end)).fetchone()
+        except Exception:
+            return None
+        return {"n": r[0], **dict(zip(self.FACTORS, r[1:])), "tier": tier and tier[0]} if r[0] else None
 
     def record_expect(self, address: str, krx_day: float):
         """Stores the expected KRX per day at most every 5 minutes (for the luck view: expected vs. received)."""
@@ -733,6 +758,34 @@ class Alerter:
 
 ALERT_NAMES = {"miner": "miner running again", "node": "node running again", "hot": "GPU temperature back to normal",
                "drop": "hashrate back to normal", "watch": "Guardian Watch: this warning is over"}
+
+
+def tier_news(tier, reserve, growing: list, told: dict):
+    """Big changes that concern the miner's own tier, each told once: (texts, what was told). `reserve` comes from
+    sources.fetch_tier_reserve, `growing` from calc.growing_tiers; None means unknown, then nothing changes."""
+    texts, told = [], dict(told)
+    if not tier:
+        return texts, told
+    reward = TIER_INFO[tier][4]
+    if reward <= 100:
+        told.pop("reserve", None)
+    elif reserve:
+        if reserve["fill"] < 1 and not told.get("reserve"):
+            told["reserve"] = True
+            texts.append("📉 " + T("The tier reserve is low: {t} now gets only about {p} % instead of {r} % tier reward. The reserve holds {k} KRX, the full bonus needs {n} KRX.",
+                                  t=tier, p=f"{min(reward, 100) + (reward - 100) * reserve['fill']:.0f}", r=reward, k=f"{reserve['krx']:.0f}", n=f"{reserve['need']:.0f}"))
+        elif told.get("reserve") and reserve["krx"] >= 1.2 * reserve["need"]:      # not at the line itself, or it would flip all the time
+            told.pop("reserve")
+            texts.append("✅ " + T("The tier reserve pays {t} the full bonus again ({r} %).", t=tier, r=reward))
+    if growing is not None:
+        mine = next((g for g in growing if g["tier"] == tier), None)
+        if mine and told.get("growing") != tier:
+            told["growing"] = tier
+            texts.append("📈 " + T("Your tier {t} is filling up: {d} % of all blocks in the last 24 h, {w} % on average over 7 days. If these are new cards, everybody finds fewer blocks.",
+                                  t=tier, d=f"{mine['day']:.0f}", w=f"{mine['week']:.0f}"))
+        elif not mine:
+            told.pop("growing", None)
+    return texts, told
 
 
 def alert_name(k: str) -> str:
