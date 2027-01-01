@@ -251,11 +251,10 @@ class Earnings(unittest.TestCase):
                 self.assertEqual(self.client.get("/api/tier-share").json(), {"on": False, "share": dict.fromkeys(share), "miners": None, "reserve": None, "growing": []})
 
     def test_tier_history(self):
-        import tempfile as tf
         from sentinel import monitor
         r = monitor.Recorder.__new__(monitor.Recorder)
         r.error = ""
-        with tf.TemporaryDirectory() as d, mock.patch.object(monitor, "DB_FILE", os.path.join(d, "t.db")):
+        with mock.patch.object(monitor, "DB_FILE", os.path.join(tempfile.mkdtemp(), "t.db")):
             self.assertEqual(self.client.get("/api/tier-history/1").json()["t"], [])        # nothing recorded yet
             r._init_db()
             now = (time.time() // 3600) * 3600 - 7200
@@ -307,7 +306,7 @@ class Earnings(unittest.TestCase):
         alerter = mock.Mock(**{"channels.return_value": ["push"], "send.side_effect": lambda text, urgent: sent.append(text) or ""})
         net = {"daa": core.FIRST_CONTACT_DAA, "difficulty": 5e7, "bps": 10.0}
         share = {"24h": {"T5": 20.0}, "7d": {"T5": 10.0}}
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(monitor, "DB_FILE", os.path.join(d, "t.db")), mock.patch.dict(core.ONLINE, keryx=True, wallet=True, price=True), \
+        with mock.patch.object(monitor, "DB_FILE", os.path.join(tempfile.mkdtemp(), "t.db")), mock.patch.dict(core.ONLINE, keryx=True, wallet=True, price=True), \
              mock.patch.multiple(s, recorder=r, alerter=alerter, connections=lambda: (net, {**net, "fresh": False, "balance": None})), \
              mock.patch.object(s.hardware, "gpu_readings", return_value=[{"vram_gib": 96.0}]), \
              mock.patch.multiple(s.sources, fetch_tier_share=lambda p, on: share[p], fetch_krx_quote=lambda on: (.001, "x", None),
