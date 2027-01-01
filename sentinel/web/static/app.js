@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 import { createRig, setNumberFormat } from "./rig3d.js";
 import { createAi } from "./ai.js";
 import { createCoin } from "./coin.js";

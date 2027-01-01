@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Earnings calculator and pool list of the EARNINGS & POOLS tab. The page sends the values of its form, the formulas stay in
 sentinel/calc.py, so the page and the tests count the same."""
 from concurrent.futures import ThreadPoolExecutor

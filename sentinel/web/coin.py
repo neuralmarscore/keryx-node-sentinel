@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """The COIN CHECK tab: asks the Guardian about a coin and shows what came back. See sentinel/coincheck.py."""
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field

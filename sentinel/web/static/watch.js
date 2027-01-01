@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // Guardian Watch: the state in the header, the bar during a warning and the panel in the MINING & RIG tab.
 // The data comes from sentinel/watch.py. Without a notice board there, nothing of this appears.
 import { el, icon } from "./dom.js";

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """The answers to "KRX left your wallet": that was me, or that was not me. See sentinel/walletwatch.py."""
 from typing import Literal
 

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """The info half of the SETTINGS & INFO tab: diagnosis, forecast, wallet history, node, data sources and support.
 
 The page formats the numbers. Whole sentences (diagnosis, data sources) come translated, in the language of the window."""

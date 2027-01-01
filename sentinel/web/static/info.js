@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // The info half of the SETTINGS & INFO tab: diagnosis, forecast, wallet history, node, data sources and support.
 import { drawChart } from "./charts.js";
 import { el } from "./dom.js";

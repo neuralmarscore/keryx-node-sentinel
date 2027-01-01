@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // "KRX left your wallet": the question above every tab, and the help if it was a theft.
 import { el } from "./dom.js";
 

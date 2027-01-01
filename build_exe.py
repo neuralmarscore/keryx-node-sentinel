@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Builds the standalone program (no Python needed for the people who run it) with PyInstaller.
 Usage:  pip install -r requirements.txt pyinstaller  &&  python build_exe.py
 Result: dist/KeryxNodeSentinel/  (and KeryxNodeSentinel-<system>.zip next to it). Build on the system you build for:
@@ -29,7 +29,7 @@ def version_file() -> str:
     v = (app_version().split(".") + ["0", "0", "0", "0"])[:4]
     nums, dot = ", ".join(v), ".".join(v)
     fields = {"CompanyName": "raran88", "FileDescription": "Keryx Node Sentinel - local dashboard for Keryx miners",
-              "FileVersion": dot, "InternalName": "KeryxNodeSentinel", "LegalCopyright": "Copyright (c) 2026 raran88 - MIT License",
+              "FileVersion": dot, "InternalName": "KeryxNodeSentinel", "LegalCopyright": "Copyright (c) 2026 raran88 - GPL-3.0-only",
               "OriginalFilename": "KeryxNodeSentinel.exe", "ProductName": "Keryx Node Sentinel", "ProductVersion": dot}
     strings = ",\n".join(f"        StringStruct({k!r}, {val!r})" for k, val in fields.items())
     text = ("VSVersionInfo(\n"
@@ -63,7 +63,7 @@ PyInstaller.__main__.run(EXTRA + [
 system = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(platform.system(), platform.system().lower())
 out = os.path.join(HERE, "dist", "KeryxNodeSentinel")
 shutil.copy(os.path.join(HERE, "README.md"), out)
-for doc in ("PRIVACY.md", "CODE_SIGNING_POLICY.md", "LICENSE", "TRADEMARK.md"):   # the license must travel with copies
+for doc in ("PRIVACY.md", "CODE_SIGNING_POLICY.md", "LICENSE", "NOTICE.md", "TRADEMARK.md"):   # the GPL requires the license to travel with copies
     shutil.copy(os.path.join(HERE, doc), out)
 # optional one-click setup for the local diagnosis AI (Ollama) – does not need Python
 ai_script = "setup-ai.bat" if system == "windows" else "setup-ai.sh"

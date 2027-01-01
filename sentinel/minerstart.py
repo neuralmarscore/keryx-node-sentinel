@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Writes a ready start file (start-miner.bat on Windows, start-miner.sh on Linux) into the miner's folder.
 
 The miner itself is not downloaded or changed. The start file just runs it with the right options, including the

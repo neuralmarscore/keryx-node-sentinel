@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Support export: a ZIP with an anonymized report, the history of the last 24 h and, if wanted, the ends of the logs.
 It is only made on this PC, nothing is uploaded."""
 import io

@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // The COIN CHECK tab: facts about a new coin from its public source code. It never says "safe" or "scam".
 import { el } from "./dom.js";
 
