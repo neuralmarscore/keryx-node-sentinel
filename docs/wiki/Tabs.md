@@ -14,7 +14,7 @@ Your rig at a glance.
 - **Miner statistics:** hashrate, blocks (solo) or shares and reject rate (pool), AI requests.
 - **Charts:** temperature/VRAM/RAM, hashrate and power over the chosen history range.
 - **Earnings estimate:** KRX and money per block and per day.
-- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the settings.
+- **Miner holder reward:** your bracket (5–100 %), holding ratio (balance ÷ daily production, 240× = full reward since First Contact, 120× before), KRX missing for the next bracket, the last 24 h split into wallet, escrow, burned, tier reserve and inference, and the bracket ladder. Live from keryx-labs.com; in pool mode for the pool's mining address if you enter it in the settings.
 
 ## EARNINGS & POOLS
 
@@ -22,7 +22,7 @@ Your rig at a glance.
 - **Why you earn more or less than the day before:** compares your expected earnings of the last 24 hours with the 24 hours before and splits the difference into its reasons: network hashrate, KRX price, your own hashrate, holder reward, tier reward, block subsidy and pool fee. Fixed arithmetic, no AI; luck with blocks is not in it. The Sentinel records the values itself every 10 minutes while it runs, so the first comparison needs at least 3 hours from each of two days.
 - **What would bring you more:** holding more KRX, another tier that fits your card, or 10 % less power, each with the gain per day, what it needs and the risk. Nobody knows your hashrate with another model or less power in advance, so the Sentinel shows how much hashrate you may lose before it stops paying off.
 - **What you get per block:** one block step by step: the whole subsidy, what arrives in your wallet right away (the amount the block explorer shows), the service bond, the pool fee and the total. Before the upgrade also with the First Contact values.
-- **Where the KRX go:** the whole subsidy of your blocks split into what you keep, the bond, what is burned, research & development and the pool fee.
+- **Where the KRX go:** the whole subsidy of your blocks split into what you keep, the bond, what goes to the tier reserve, what is burned, research & development and the pool fee.
 - **After First Contact** (only shown before the upgrade): your tier, tier reward and holder bracket now and from the upgrade on, with the same hashrate and the same KRX.
 - **How full each tier is and what it pays you:** the share of all blocks that T0 to T8 found in the last hour, 24 hours or 7 days (public data from keryx-labs.com), and what each tier would pay with the same hashrate. A note appears when a tier holds clearly more blocks over 24 hours than on average over 7 days. Tiers your card is too small for are dimmed. Below the table you see the tier reserve, which pays the bonus of the tiers above 100 %: how many KRX are in it and whether it pays the full bonus. If it runs short, the table counts with the smaller bonus. The curves show how the share of a tier and the reserve change over 24 hours, 7 or 30 days. The Sentinel records them itself every 10 minutes while it runs, so they start empty.
 - **Expected vs. received:** what the dashboard expected over the last days next to what really came into your wallet, and the luck in % (100 % = as expected).

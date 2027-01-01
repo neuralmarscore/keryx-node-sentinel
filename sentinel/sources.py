@@ -177,6 +177,11 @@ def fetch_holder_reward(address: str, on: bool = True):
     inc = d.get("income") if isinstance(d.get("income"), dict) else {}
     tiers = [krx(v) or 0.0 for v in inc.get("tier_base_sompi") or []] if isinstance(inc.get("tier_base_sompi") or [], list) else []
     nxt = d.get("next_bracket") if isinstance(d.get("next_bracket"), dict) else None
+    # the explorer's burned_sompi is all of the base cut that was not paid: what a tier below 100 % leaves goes to the reserve
+    left, to_reserve = krx(inc.get("burned_sompi")), None
+    if tiers and left is not None:
+        to_reserve = min(sum(v * max(1 - TIER_INFO[f"T{i}"][4] / 100, 0) for i, v in enumerate(tiers) if f"T{i}" in TIER_INFO), max(left, 0.0))
+        left = max(left - to_reserve, 0.0)
     try:
         return {
             "is_miner": bool(d.get("is_miner")), "pct": float(d.get("bracket_bps") or 0) / 100,
@@ -187,7 +192,7 @@ def fetch_holder_reward(address: str, on: bool = True):
             "next_need": krx(nxt.get("need_sompi")) if nxt else None,
             "tier": f"T{tiers.index(max(tiers))}" if any(tiers) else None,      # the tier most of the last 24 h was mined on
             "income": {"base": krx(inc.get("base_sompi")), "paid": krx(inc.get("paid_sompi")),
-                       "escrow": krx(inc.get("escrow_sompi")), "burned": krx(inc.get("burned_sompi")),
+                       "escrow": krx(inc.get("escrow_sompi")), "burned": left, "reserve": to_reserve,
                        "inference": krx(inc.get("inference_sompi")), "blocks": inc.get("chain_blocks")} if inc else None,
         }
     except (TypeError, ValueError, KeyError):

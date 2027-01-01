@@ -4,7 +4,8 @@
 How a block is split (keryx-labs.com, 2026-12):
   - 75 % miner cut, scaled by the tier reward and the holder bracket (5–100 %). Tier rewards: T0 45 % … T7 540 % before
     the First Contact upgrade, T0 25 % … T8 1200 % from it on (tables and switch: sentinel/core.py).
-    What is scaled away below 100 % is burned or goes to the tier reserve; tiers above 100 % get their bonus from it.
+    What a tier below 100 % leaves goes to the tier reserve, which pays the bonus of the tiers above 100 %. What the holder
+    bracket withholds of the miner cut is burned; a withheld bonus stays in the reserve (keryx-node coinbase.rs).
   - 20 % service bond (escrow), locked about 22 h and then paid back to the miner if no strikes happen.
   - 5 % research and development.
   - Transaction fees are burned completely.
@@ -46,7 +47,7 @@ def estimate(my_mhs: float, net_mhs: float, tier_pct: float, holder_pct: float, 
     """Expected earnings per day. Hashrates in MH/s, percentages as 0–100 (tier up to 1200), price in your currency.
 
     Returns per-day values in KRX: blocks, gross (whole subsidy of your blocks), miner (kept miner cut), escrow
-    (service bond that comes back), burned (part of the miner cut scaled away), dev, fee (pool), inference, total;
+    (service bond that comes back), reserve (left to the tier reserve by a tier below 100 %), burned (withheld by the holder bracket), dev, fee (pool), inference, total;
     and fiat, power, net, plus effective (share of the gross that reaches you, in %)."""
     share = my_mhs / net_mhs if my_mhs and net_mhs and net_mhs > 0 else 0.0
     share = min(share, 1.0)
@@ -55,13 +56,14 @@ def estimate(my_mhs: float, net_mhs: float, tier_pct: float, holder_pct: float, 
     full_cut = gross * MINER_SHARE
     miner = full_cut * tier_pct / 100 * holder_pct / 100
     escrow = gross * ESCROW_SHARE if escrow_back else 0.0
-    burned = max(full_cut - miner, 0.0)
+    reserve = full_cut * max(1 - tier_pct / 100, 0.0)
+    burned = full_cut * min(tier_pct / 100, 1.0) * (1 - holder_pct / 100)
     before_fee = miner + escrow
     fee = before_fee * pool_fee / 100
     total = before_fee - fee + max(inference_day, 0.0)
     fiat = total * krx_price
     power = watts * 24 / 1000 * kwh_price if watts and kwh_price else 0.0
-    return {"share": share, "blocks": blocks, "gross": gross, "miner": miner, "escrow": escrow, "burned": burned,
+    return {"share": share, "blocks": blocks, "gross": gross, "miner": miner, "escrow": escrow, "reserve": reserve, "burned": burned,
             "dev": gross * DEV_SHARE, "fee": fee, "inference": max(inference_day, 0.0), "total": total,
             "fiat": fiat, "power": power, "net": fiat - power,
             "effective": (before_fee - fee) / gross * 100 if gross else 0.0}

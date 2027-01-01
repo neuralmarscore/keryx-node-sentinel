@@ -107,7 +107,8 @@ export function createMining(kit, past) {
           "How many KRX you would need to hold additionally (or how many you could move without dropping a bracket)"],
         ...(h.income?.base == null ? [] : [["PAID TO WALLET 24 H", krx(h.income.paid || 0), "Part of the block rewards that reached your wallet directly"],
           ["TO ESCROW 24 H", krx(h.income.escrow || 0), "Part held in escrow (service bond). It is released later, which is why rewards show up with a delay."],
-          ["BURNED 24 H", krx(h.income.burned || 0), "Part of the base reward you did not keep (bracket below 100 %, tier multiplier or strike burns)"],
+          ["BURNED 24 H", krx(h.income.burned || 0), "Part of the base reward that a holder bracket below 100 % or strikes withheld"],
+          ...(h.income.reserve == null ? [] : [["TO TIER RESERVE 24 H", krx(h.income.reserve), "What a tier below 100 % leaves. It is not burned, it pays the bonus of the tiers above 100 %."]]),
           ["AI INFERENCE 24 H", krx(h.income.inference || 0), "Inference rewards paid to this address"]]),
       ];
       return [

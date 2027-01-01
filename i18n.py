@@ -541,10 +541,6 @@ _E = [
      "Anteil, der im Escrow liegt (Service-Bond). Er wird später freigegeben, deshalb kommen Belohnungen verzögert an.",
      "Часть, удерживаемая в escrow (сервисный залог). Она освобождается позже, поэтому награды приходят с задержкой.",
      "托管中的部分（服务保证金）。它会稍后释放，因此奖励到账会有延迟。"),
-    ("Part of the base reward you did not keep (bracket below 100 %, tier multiplier or strike burns)",
-     "Anteil der Basis-Belohnung, den du nicht behalten hast (Klammer unter 100 %, Tier-Faktor oder Strike-Verbrennung)",
-     "Часть базовой награды, которую вы не сохранили (ступень ниже 100 %, множитель уровня или сжигание за страйки)",
-     "你未保留的基础奖励部分（档位低于 100 %、等级系数或违规销毁）"),
     ("Inference rewards paid to this address", "An diese Adresse gezahlte Inferenz-Belohnungen", "Награды за инференс, выплаченные на этот адрес", "支付到此地址的推理奖励"),
     ("Probation: your production more than doubled within the 24 h window, so keryx-labs counts 7.2 × your last 3 h as daily production. It clears within 24 h.",
      "Probation: Deine Produktion hat sich im 24-h-Fenster mehr als verdoppelt, deshalb zählt keryx-labs 7,2 × deine letzten 3 h als Tagesproduktion. Das löst sich innerhalb von 24 h auf.",
@@ -983,7 +979,6 @@ _E = [
     ('Your blocks (whole subsidy)', 'Deine Blöcke (ganze Subvention)', 'Ваши блоки (полная субсидия)', '你的区块（全部补贴）'),
     ('Miner cut you keep (75 % × tier × bracket)', 'Miner-Anteil, den du behältst (75 % × Stufe × Holder-Stufe)', 'Доля майнера, которую вы сохраняете (75 % × уровень × ступень)', '你保留的矿工份额（75 % × 等级 × 档位）'),
     ('Service bond back (20 %)', 'Service-Kaution zurück (20 %)', 'Возврат сервисного залога (20 %)', '返还的服务保证金（20 %）'),
-    ('Burned (tier and bracket below 100 %)', 'Verbrannt (Stufe und Holder-Stufe unter 100 %)', 'Сожжено (уровень и ступень ниже 100 %)', '销毁（等级和档位低于 100 %）'),
     ('Research & development (5 %)', 'Forschung & Entwicklung (5 %)', 'Исследования и разработка (5 %)', '研发（5 %）'),
     ('Pool fee', 'Pool-Gebühr', 'Комиссия пула', '矿池费用'),
     ('AI inference', 'KI-Inferenz', 'Инференс ИИ', 'AI 推理'),
@@ -1505,6 +1500,12 @@ _E = [
     ("The tier reserve is low: {t} now gets only about {p} % instead of {r} % tier reward. The reserve holds {k} KRX, the full bonus needs {n} KRX.", "Der Topf ist niedrig: {t} bekommt jetzt nur etwa {p} % statt {r} % Belohnung. Im Topf sind {k} KRX, der volle Bonus braucht {n} KRX.", "Резерв уровней низкий: {t} сейчас получает лишь около {p} % вместо {r} % награды. В резерве {k} KRX, для полного бонуса нужно {n} KRX.", "等级储备偏低：{t} 目前只能获得约 {p} % 的等级奖励，而不是 {r} %。储备有 {k} KRX，全额奖金需要 {n} KRX。"),
     ("The tier reserve pays {t} the full bonus again ({r} %).", "Der Topf zahlt {t} wieder den vollen Bonus ({r} %).", "Резерв снова платит {t} полный бонус ({r} %).", "等级储备重新向 {t} 支付全额奖金（{r} %）。"),
     ("Your tier {t} is filling up: {d} % of all blocks in the last 24 h, {w} % on average over 7 days. If these are new cards, everybody finds fewer blocks.", "Deine Stufe {t} wird voller: {d} % aller Blöcke in den letzten 24 h, im Durchschnitt über 7 Tage {w} %. Sind das neue Karten, findet jeder weniger Blöcke.", "Ваш уровень {t} заполняется: {d} % всех блоков за последние 24 ч, в среднем за 7 дней {w} %. Если это новые карты, все находят меньше блоков.", "你的等级 {t} 正在变得拥挤：最近 24 小时占全部区块的 {d} %，7 天平均为 {w} %。如果是新增显卡，所有人找到的区块都会变少。"),
+    ("To the tier reserve (tier below 100 %)", "In den Topf für die großen Karten (Stufe unter 100 %)", "В резерв уровней (уровень ниже 100 %)", "进入等级储备（等级低于 100 %）"),
+    ("Burned (holder bracket below 100 %)", "Verbrannt (Holder-Stufe unter 100 %)", "Сожжено (ступень держателя ниже 100 %)", "销毁（持币档位低于 100 %）"),
+    ("Part of the base reward that a holder bracket below 100 % or strikes withheld", "Teil der Grundbelohnung, den eine Holder-Stufe unter 100 % oder Strikes einbehalten haben", "Часть базовой награды, удержанная из-за ступени держателя ниже 100 % или страйков", "因持币档位低于 100 % 或处罚而扣留的基础奖励部分"),
+    ("TO TIER RESERVE 24 H", "IN DEN TOPF 24 H", "В РЕЗЕРВ УРОВНЕЙ 24 Ч", "24 小时进入等级储备"),
+    ("What a tier below 100 % leaves. It is not burned, it pays the bonus of the tiers above 100 %.", "Was eine Stufe unter 100 % übrig lässt. Es wird nicht verbrannt, sondern zahlt den Bonus der Stufen über 100 %.", "То, что остаётся от уровня ниже 100 %. Это не сжигается, а оплачивает бонус уровней выше 100 %.", "低于 100 % 的等级所留下的部分。它不会被销毁，而是用于支付高于 100 % 等级的奖金。"),
+    ("The tier reserve is low: {t} now gets only about {p} % instead of {r} %. This calculation already counts with that.", "Der Topf ist niedrig: {t} bekommt jetzt nur etwa {p} % statt {r} %. Diese Rechnung berücksichtigt das schon.", "Резерв уровней низкий: {t} сейчас получает лишь около {p} % вместо {r} %. В этом расчёте это уже учтено.", "等级储备偏低：{t} 目前只能获得约 {p} %，而不是 {r} %。此计算已将其计入。"),
 ]
 
 TR = {en: {"de": de, "ru": ru, "zh": zh} for en, de, ru, zh in _E}
