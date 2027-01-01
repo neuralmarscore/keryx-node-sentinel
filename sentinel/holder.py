@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Miner holder reward: which bracket a wallet balance reaches (the ladder itself lives in core.py)."""
 from sentinel import core
 from sentinel.hardware import detect_tier

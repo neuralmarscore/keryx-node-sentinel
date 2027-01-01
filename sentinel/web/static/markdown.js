@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // Shows the Markdown that language models write: headings, lists, tables, code, bold, italics and links. Everything is built
 // from text nodes, never from HTML, and only http(s) links become links, so an answer cannot bring its own page elements.
 import { el } from "./dom.js";

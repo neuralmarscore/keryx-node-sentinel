@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Earnings calculator for Keryx, with the parts other calculators leave out: AI tier reward and holder reward.
 
 How a block is split (keryx-labs.com, 2026-12):

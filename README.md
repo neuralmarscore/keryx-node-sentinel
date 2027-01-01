@@ -30,7 +30,7 @@ Graphics cards, node, wallet, AI and earnings in one place, live every second.
 
 </div>
 
-*Unofficial community tool for Windows and Linux, free and open source (MIT), still in development. Feedback is welcome.*
+*Unofficial community tool for Windows and Linux, free and open source (GPL-3.0), still in development. Feedback is welcome.*
 
 ## Why this tool
 
@@ -45,6 +45,7 @@ Most mining dashboards show hashrate and temperature. The Keryx Node Sentinel is
 
 Each release on the [Releases page](../../releases) comes with ready-made programs built automatically by GitHub: `KeryxNodeSentinel-windows.zip` and `KeryxNodeSentinel-linux.zip`. Unpack the ZIP anywhere, start `KeryxNodeSentinel` (`KeryxNodeSentinel.exe` on Windows) and the dashboard opens in its own window. Your settings and history are stored next to the program, so keep that folder.
 
+- **Only download it here.** Nobody else publishes official versions. How to check a download: [Is my Sentinel genuine?](docs/wiki/Genuine.md)
 - Windows may show a SmartScreen or antivirus warning, because the program is not code-signed. Choose "More info" -> "Run anyway" if you trust it, or use the Python version below, which you can read in full.
 - The first start can take a few seconds while the program unpacks.
 
@@ -264,7 +265,7 @@ Plain commits without a release do not trigger the banner.
 <details>
 <summary><b>Forking</b></summary>
 
-Forks are welcome (MIT, see [License](#license)). The one-click update only installs releases signed with the key built into `sentinel/signing.py`, so a fork cannot ship updates to users of this program, and this project's updates never replace a fork. For working one-click updates in your fork: make your own key with `python sign-release.py keygen` (tool in the [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) repository under `tools/`), put your public key into `RELEASE_KEY_PEM` in `sentinel/signing.py`, set `KERYX_SENTINEL_REPO` (or `SENTINEL_REPO` in `sentinel/sources.py`) to your repository, and sign your releases as described above.
+Forks are welcome (GPL-3.0, see [License](#license)), under a name and logo of their own (see the [name and logo policy](TRADEMARK.md)). The one-click update only installs releases signed with the key built into `sentinel/signing.py`, so a fork cannot ship updates to users of this program, and this project's updates never replace a fork. For working one-click updates in your fork: make your own key with `python sign-release.py keygen` (tool in the [Keryx Mining OS](https://github.com/neuralmarscore/keryx-mining-os) repository under `tools/`), put your public key into `RELEASE_KEY_PEM` in `sentinel/signing.py`, set `KERYX_SENTINEL_REPO` (or `SENTINEL_REPO` in `sentinel/sources.py`) to your repository, and sign your releases as described above.
 
 </details>
 
@@ -274,4 +275,8 @@ Everything runs on your computer: no account, no telemetry, no private keys. The
 
 ## License
 
-MIT License – Copyright (c) 2026 raran88. See the `LICENSE` file. If you reuse or redistribute this code, the copyright notice and license text must stay with it.
+GNU GPL v3 – Copyright (c) 2026 raran88. See the [LICENSE](LICENSE) file. You may use, change and share this program, also commercially. If you pass on a changed version, it must stay under the GPL with its source code open, keep the copyright notices and say that it was changed. There is no warranty. Additional terms and the licenses of bundled parts: [NOTICE.md](NOTICE.md).
+
+The license covers the code, not the name: a changed version needs a name and logo of its own, see the [name and logo policy](TRADEMARK.md).
+
+Versions up to 0.36.1 were published under the MIT License, and those copies stay under it.

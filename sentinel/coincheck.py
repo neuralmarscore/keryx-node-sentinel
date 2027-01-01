@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Coin check: facts about a new coin before you install its wallet or miner.
 
 You enter the GitHub address of the coin. The question goes to the Chain Review Guardian of raran88, sealed like a

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """FastAPI server of the dashboard. It shows values from the sentinel/*.py modules; sentinel/service.py does the work that
 goes on without an open window.
 

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """The part of the Sentinel that works without an open window: records the history, watches for problems, sends alerts and
 asks the other rigs. The web server starts it once; configure() reads the saved settings again after every change."""
 import os

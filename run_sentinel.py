@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Starts Keryx Node Sentinel: the dashboard server, its own app-style window and the HTTPS gateway for phones. Runs until you
 close this window. Used by start.bat, start.sh and the packaged program (no Python needed).
 KERYX_BROWSER_TAB=1 opens a normal browser tab, KERYX_NO_WINDOW=1 opens nothing, KERYX_PORT changes the port."""

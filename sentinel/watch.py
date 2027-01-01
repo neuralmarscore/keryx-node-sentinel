@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Guardian Watch: shows what the Chain Review Guardian reports about the Keryx network, and what the own node sees.
 
 The Guardian leaves a small signed message on a public notice board (a topic of the free service ntfy), the Sentinel reads it there. So nobody

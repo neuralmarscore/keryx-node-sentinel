@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Wallet guard: notices when KRX leave your wallet, and helps if that was not you.
 
 It looks at the balance once a minute (your own node, or the public explorer if you allow that lookup) and reads from the

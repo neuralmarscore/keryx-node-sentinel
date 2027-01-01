@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // Building blocks that all tabs share: numbers, tables, forms, requests and the recorded history.
 import { el, icon } from "./dom.js";
 

@@ -1,4 +1,4 @@
-# Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+# Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Values of the MINING & RIG tab: network, wallet, earnings, holder reward, inference service and the recorded history.
 
 It only sends numbers and English texts; the page formats and translates them. The history is read from keryx_data.db, which

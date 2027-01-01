@@ -1,4 +1,4 @@
-// Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
+// Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 // The EARNINGS & POOLS tab. The form follows the live values until you change a field; the server does the calculation.
 import { drawChart } from "./charts.js";
 import { el } from "./dom.js";
