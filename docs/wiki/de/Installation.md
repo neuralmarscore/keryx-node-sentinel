@@ -41,6 +41,17 @@ python run_sentinel.py
 
 Gibt es eine neue Version, zeigt das Dashboard oben **UPDATE VERFÜGBAR**. Im fertigen Programm klickst du auf **Jetzt aktualisieren**. Oder von Hand: Lade das neue ZIP herunter und entpacke es **in denselben Ordner** (alte Dateien überschreiben). Einstellungen und Verlauf bleiben erhalten.
 
+## Deinstallieren
+
+Der Sentinel macht keine Einträge in der Windows-Registry und installiert keinen Dienst.
+
+1. Schließ das kleine Startfenster, damit der Sentinel stoppt.
+2. Möchtest du Einstellungen und Verlauf behalten? Dann kopiere vorher `sentinel_state.json` und `keryx_data.db` an einen anderen Ort.
+3. Lösch den Ordner des Sentinel. Damit sind auch Einstellungen, Verlauf, Schlüssel und Zertifikate weg.
+4. Nur mit dem Installer (Weg 2): Lösch die Verknüpfung „Keryx Node Sentinel“ auf dem Desktop (Windows) oder `~/.local/share/applications/keryx-node-sentinel.desktop` (Linux).
+
+Python und Ollama sind eigene Programme, falls der Installer oder `setup-ai` sie für dich eingerichtet hat. Entferne sie wie gewohnt (Windows: Einstellungen → Apps), wenn nichts anderes sie braucht.
+
 ## Was der Sentinel braucht
 
 | Für | Du brauchst |

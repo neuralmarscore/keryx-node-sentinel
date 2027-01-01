@@ -48,6 +48,11 @@ Each release on the [Releases page](../../releases) comes with ready-made progra
 - **Only download it here.** Nobody else publishes official versions. How to check a download: [Is my Sentinel genuine?](docs/wiki/Genuine.md)
 - Windows may show a SmartScreen or antivirus warning, because the program is not code-signed. Choose "More info" -> "Run anyway" if you trust it, or use the Python version below, which you can read in full.
 - The first start can take a few seconds while the program unpacks.
+- To remove it, delete the folder: [Uninstalling](docs/wiki/Installation.md#uninstalling).
+
+### Code signing policy
+
+The Windows program is not signed yet. The project wants to use the SignPath Foundation for this. Once it is accepted: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Team roles, what gets signed and privacy: [code signing policy](CODE_SIGNING_POLICY.md), [privacy policy](PRIVACY.md).
 
 ## Features
 
@@ -271,7 +276,7 @@ Forks are welcome (GPL-3.0, see [License](#license)), under a name and logo of t
 
 ## Privacy
 
-Everything runs on your computer: no account, no telemetry, no private keys. The few online lookups (price, Keryx network data, wallet balance, update check) are listed in [PRIVACY.md](PRIVACY.md) and can each be switched off in the settings. See also the [code signing policy](CODE_SIGNING_POLICY.md).
+Everything runs on your computer: no account, no telemetry, no private keys. The few online lookups (price, Keryx network data, wallet balance, update check) are listed in [PRIVACY.md](PRIVACY.md) and can each be switched off in the settings.
 
 ## License
 
