@@ -3,6 +3,7 @@
 asks the other rigs. The web server starts it once; configure() reads the saved settings again after every change."""
 import os
 import threading
+import time
 
 import psutil
 
@@ -77,6 +78,17 @@ def mail_settings(secret: dict) -> dict:
             "password": secret.get("mail_password", ""), "to": secret.get("mail_to", ""), "from": secret.get("mail_user", "")}
 
 
+TIER_LOG = 600      # seconds between two records of the tiers
+
+
+def log_tiers():
+    """Records how full the tiers are and the state of the tier reserve, because the website only knows the present."""
+    while True:
+        on = core.ONLINE["keryx"]
+        recorder.record_tiers(sources.fetch_tier_share("24h", on), sources.fetch_tier_reserve(on))
+        time.sleep(TIER_LOG)
+
+
 def configure():
     """Applies the saved settings to everything that runs in the background."""
     s, secret = core.load_state(), notify.load_secrets()
@@ -112,5 +124,6 @@ def start():
         watch.start()
         configure()
         threading.Thread(target=guard.run, daemon=True, name="wallet guard").start()
+        threading.Thread(target=log_tiers, daemon=True, name="tier log").start()
         coins = coincheck.Checks()
         threading.Thread(target=coins.run, daemon=True, name="coin check").start()

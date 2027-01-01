@@ -147,7 +147,7 @@ export function createSettings(kit, { langs, language, setLang, saved }) {
 
     privacy: () => [hint("Everything else runs locally. Switch off what you do not want; details in PRIVACY.md."),
       ...[["online_price", "KRX price and exchange rate", "CoinPaprika, nonkyc.io, frankfurter.dev – no personal data is sent."],
-        ["online_keryx", "Keryx network data", "keryx-labs.com live block stream and AI provider list – no personal data is sent."],
+        ["online_keryx", "Keryx network data", "keryx-labs.com live block stream, AI provider list and block share per tier – no personal data is sent."],
         ["online_wallet", "Wallet balance via keryx-labs.com", "Sends your wallet address to keryx-labs.com. Off: the balance comes from your own node."],
         ["online_updates", "Update check", "Asks api.github.com for new Node, Miner and Sentinel releases – no personal data is sent."],
         ...(data.options.watch.on ? [["online_watch", "Guardian Watch", WATCH]] : [])].map(([name, label, about]) =>

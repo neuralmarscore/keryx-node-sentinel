@@ -235,6 +235,7 @@ class Recorder:
                 c.execute("CREATE TABLE IF NOT EXISTS expect (ts REAL PRIMARY KEY, addr TEXT, krx_day REAL)")
                 c.execute("CREATE TABLE IF NOT EXISTS gw_req (ts REAL, tier TEXT, secs REAL, cost_sompi INTEGER, ok INTEGER, code INTEGER)")
                 c.execute("CREATE INDEX IF NOT EXISTS gw_req_ts ON gw_req (ts)")
+                c.execute("CREATE TABLE IF NOT EXISTS tiers (ts REAL PRIMARY KEY, share TEXT, reserve REAL, need REAL)")
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 
@@ -390,6 +391,19 @@ class Recorder:
             with self._conn() as c:
                 c.execute("INSERT INTO balance VALUES (?,?,?)", (now, key, float(krx)))
                 c.execute("DELETE FROM balance WHERE ts < ?", (now - 90 * 86400,))
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def record_tiers(self, share, reserve):
+        """Block share per tier (24 h, from sources.fetch_tier_share) and state of the tier reserve, kept for 90 days."""
+        if not share and not reserve:
+            return
+        now = time.time()
+        try:
+            with self._conn() as c:
+                c.execute("INSERT OR REPLACE INTO tiers VALUES (?,?,?,?)", (now, json.dumps(share) if share else None,
+                          reserve["krx"] if reserve else None, reserve["need"] if reserve else None))
+                c.execute("DELETE FROM tiers WHERE ts < ?", (now - 90 * 86400,))
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 

@@ -1,5 +1,6 @@
 // Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 // The EARNINGS & POOLS tab. The form follows the live values until you change a field; the server does the calculation.
+import { drawChart } from "./charts.js";
 import { el } from "./dom.js";
 
 const $ = id => document.getElementById(id);
@@ -7,6 +8,7 @@ const $ = id => document.getElementById(id);
 export function createEarnings(kit) {
   const { T, num, krx, money, small } = kit;
   let live = null, own = {}, result = null, asked = "", askedAt = 0, running = null, timer = 0;
+  let share = null, shareAt = 0, period = "24h", past = null, days = 1, line = null;
   let pools = null, pings = null, pingAt = 0, picked = null;
 
   const defaults = () => {
@@ -124,9 +126,95 @@ export function createEarnings(kit) {
     });
   }
 
+  // --- how full the tiers are (share of all blocks, keryx-labs.com) and what each one pays ---
+  async function loadShare() {
+    if (Date.now() - shareAt < 120000) return;
+    shareAt = Date.now();
+    loadPast();
+    try { share = await kit.get("/api/tier-share"); } catch { return; }      // the old values stay
+    show();
+  }
+  async function loadPast() {
+    const wanted = days;
+    try {
+      const r = await kit.get(`/api/tier-history/${wanted}`);
+      if (wanted !== days) return;
+      past = r;
+    } catch { return; }
+    show();
+  }
+  function pastRange() {
+    const seg = el("div", { className: "seg" }, ...[[1, "24 h"], [7, "7 days"], [30, "30 days"]].map(([d, name]) => {
+      const b = el("button", { type: "button", onclick: () => { days = d; pastRange(); loadPast(); } }, T(name));
+      b.setAttribute("aria-pressed", d === days);
+      return b;
+    }));
+    seg.setAttribute("role", "group");
+    $("tier-days").replaceChildren(seg);
+  }
+  function pastCharts() {
+    const t = past?.t || [], full = t.length > 1, top = Object.entries(share?.share["24h"] || {}).sort((a, b) => b[1] - a[1])[0];
+    const tier = line || share?.growing[0]?.tier || top?.[0] || "T0";
+    $("tier-charts").hidden = !full;
+    $("tier-empty").textContent = full || !past ? "" : T("The Sentinel records this every 10 minutes while it runs. The first curve appears after about 20 minutes.");
+    kit.put($("tier-pick"), [tier, full], () => {
+      const s = kit.select("line", result.tiers.map(x => [x.tier, x.tier]), tier);
+      s.setAttribute("aria-label", T("Tier"));
+      s.onchange = () => { line = s.value; show(); };
+      return full ? [s] : [];
+    });
+    if (!full) return;
+    $("tier-c1").textContent = `${tier}: ${T("Share of all blocks")} (24 h, %)`;
+    const base = { t, from: Math.max(t[0], t.at(-1) - days * 86400), to: t.at(-1), gap: past.step * 2.5, num, lang: kit.language() };
+    drawChart($("c-tier"), { ...base, series: [{ name: tier, unit: "%", digits: 1, color: "#3dff5f", values: past.share[tier] || t.map(() => null) }] });
+    drawChart($("c-reserve"), { ...base, series: [{ name: T("Reserve"), unit: "KRX", digits: 0, color: "#38b6ff", values: past.reserve }, { name: T("Needed for the full bonus"), unit: "KRX", digits: 0, color: "#ffc247", values: past.need }] });
+  }
+  function shareRange() {
+    const names = { "1h": "1 h", "24h": "24 h", "7d": "7 days" };
+    const seg = el("div", { className: "seg" }, ...Object.entries(names).map(([p, name]) => {
+      const b = el("button", { type: "button", onclick: () => { period = p; shareRange(); show(); } }, T(name));
+      b.setAttribute("aria-pressed", p === period);
+      return b;
+    }));
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", T("Share of all blocks"));
+    $("tier-range").replaceChildren(seg);
+  }
   function tiers(q) {
-    kit.put($("calc-tiers"), [result.tiers, q.tier, live.details.currency], () => [kit.table(["Tier", "Model", "VRAM", "Tier reward", "KRX / day", "Value / month"],
-      result.tiers.map(t => ({ me: t.tier === q.tier, cells: [t.tier, t.model, `${t.vram} GB+`, `${t.reward} %`, num(t.total, 2), small(t.fiat * 30)] })))]);
+    const now = share?.share[period], week = share?.share["7d"], vram = Math.max(0, ...live.gpus.map(g => g.vram_gib || 0));
+    const top = Math.max(1, ...Object.values(now || {}), ...Object.values(week || {})), pct = v => `${num(v, v < 10 ? 1 : 0)} %`;
+    const own = result.tiers.findIndex(t => t.tier === live.details.tier);
+    const bar = t => {
+      const v = now?.[t], w = week?.[t];
+      if (v == null) return "–";
+      const line = el("span", { className: "track" }, el("i", { style: `width:${v / top * 100}%` }));
+      if (w != null && period !== "7d") line.append(el("u", { style: `left:${w / top * 100}%` }));
+      return el("span", { className: "share", title: `${t}: ${pct(v)}${w == null ? "" : ` · ${T("average of 7 days")}: ${pct(w)}`}` }, line, el("b", {}, pct(v)));
+    };
+    kit.put($("calc-tiers"), [result.tiers, q.tier, live.details.currency, own, !!vram, now, week, share?.miners], () => {
+      const t = kit.table(["Tier", "Share of all blocks", "KRX / day", "Value / month", "Miners", "Tier reward", "VRAM", "Model"], result.tiers.map(t => ({ me: t.tier === q.tier,
+        cells: [t.tier, bar(t.tier), num(t.total, 0), small(t.fiat * 30), share?.miners?.[t.tier] ?? "–", `${num(t.reward)} %`, `${t.vram} GB+`, t.model] })));
+      if (vram && own >= 0) [...t.tBodies[0].rows].forEach((r, i) => r.classList.toggle("far", i > own));
+      return [t];
+    });
+    kit.put($("tier-news"), share?.growing || [], list => list.map(g => el("p", { className: "hint warn" },
+      T("{t} is filling up: {d} of all blocks in the last 24 h, {w} on average over 7 days.", { t: g.tier, d: pct(g.day), w: pct(g.week) }))));
+    kit.put($("tier-reserve"), [!!share, share?.reserve], () => {
+      const r = share?.reserve;
+      if (!share || !r) return share ? [el("p", { className: "hint" }, T("The state of the tier reserve is not known right now. The table assumes the full bonus."))] : [];
+      const at = v => `${Math.min(v / r.max, 1) * 100}%`, full = r.fill >= 1;
+      return [el("div", { className: full ? "pot" : `pot low` }, el("h3", { className: "sub" }, T("Tier reserve (pays the bonus above 100 %)")),
+        el("span", { className: "share" }, el("span", { className: "track" }, el("i", { style: `width:${at(r.krx)}` }), el("u", { style: `left:${at(r.need)}` })), el("b", {}, T("{k} of at most {m} KRX", { k: num(r.krx), m: num(r.max) }))),
+        el("p", { className: full ? "hint" : "hint warn" }, full ? T("It pays the full bonus. That needs at least {n} KRX (white line).", { n: num(r.need) })
+          : T("It pays only {f} of the bonus, because the full bonus needs {n} KRX (white line). The table already counts with that.", { f: `${num(Math.floor(r.fill * 100))} %`, n: num(r.need) })))];
+    });
+    pastCharts();
+    $("tier-note").textContent = [
+      !share ? "" : !share.on ? T("The block shares are switched off in the settings (Privacy: Keryx network data).") : !now ? T("keryx-labs.com does not answer right now, so the block shares are missing.")
+        : period === "1h" ? T("The last hour swings a lot. Look at 24 h or 7 days before you change anything.") : "",
+      now && week && period !== "7d" ? T("The white line marks the average of 7 days.") : "",
+      share?.miners ? T("Miners: how many serve AI on this tier right now. A pool counts as one.") : "",
+      vram && own >= 0 && own < result.tiers.length - 1 ? T("Dimmed tiers need more VRAM than your biggest card has.") : ""].filter(Boolean).join(" ");
   }
 
   function contact(e, q) {      // before the network upgrade: the same rig with the new tables
@@ -204,6 +292,7 @@ export function createEarnings(kit) {
 
   return {
     build() {
+      shareRange(); pastRange();
       $("calc").oninput = changed;
       $("calc").onsubmit = e => e.preventDefault();
       $("ping").onclick = async () => {
@@ -219,7 +308,7 @@ export function createEarnings(kit) {
       live = data;
       if (!pools) { pools = undefined; loadPools(); }
       if (!data.details) return;
-      form(); ask(); show();
+      form(); ask(); loadShare(); show();
     },
   };
 }

@@ -1,5 +1,6 @@
 # Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Online and local data sources: price, explorer, live stream, node wRPC, GitHub releases, miner and pool APIs."""
+from sentinel import calc
 from sentinel.core import *  # noqa: F401,F403
 
 
@@ -71,6 +72,37 @@ def fetch_providers(on: bool = True):
         return {"daa": d.get("virtual_daa_score"), "window_daa": d.get("window_daa"),
                 "slots": len(cohort), "miners": len({e["identity"] for e in cohort}),
                 "tiers": {k: {"model": v["model"], "slots": v["slots"], "miners": len(v["ids"])} for k, v in tiers.items()}}
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+@cached(120)
+def fetch_tier_share(period: str, on: bool = True):
+    """Share of all blocks that each tier found in the last "1h", "24h" or "7d" (public endpoint, read-only, no address is
+    sent). {"T0": percent, …} or None."""
+    if not on:
+        return None
+    d = api_call(TIER_SHARE_URL.replace("{period}", period), timeout=5)
+    try:
+        blocks = {f"T{int(t['tier'])}": int(t["blocks"]) for t in d["tiers"]}
+        total = int(d["total_blocks"])
+        if total <= 0 or min(blocks.values()) < 0 or sum(blocks.values()) > total:
+            return None
+        return {t: n / total * 100 for t, n in blocks.items()}
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+@cached(60)
+def fetch_tier_reserve(on: bool = True):
+    """State of the tier reserve that pays the bonus of the tiers above 100 % (public endpoint, read-only), see
+    calc.reserve_state(). None if it is unknown."""
+    if not on:
+        return None
+    d = api_call(TIER_RESERVE_URL, timeout=5)
+    try:
+        krx, ask = int(d["reserve_sompi"]) / 1e8, int(d["ask_average_sompi"]) / 1e8
+        return calc.reserve_state(krx, ask) if d["active"] is True and krx >= 0 and ask >= 0 else None
     except (TypeError, KeyError, ValueError):
         return None
 

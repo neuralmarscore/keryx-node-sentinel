@@ -7,7 +7,7 @@ Keryx Node Sentinel runs entirely on your own computer. It has no account, no an
 | What | Where | Contents |
 | --- | --- | --- |
 | Settings | `sentinel_state.json` next to the program | Your settings, including the wallet address you enter (plain text) |
-| History | `keryx_data.db` next to the program | GPU, hashrate and network samples, wallet balance history (wallet stored only as a hash), the times of each AI request your miner answers (arrival, GPU start and end, delivery; short request ID and max_tokens, never its content) and of each request you send through the keryx-gateway (tier, answer time, cost, never the question or answer) |
+| History | `keryx_data.db` next to the program | GPU, hashrate and network samples, the block share of each tier and the state of the tier reserve (every 10 minutes, kept for 90 days), wallet balance history (wallet stored only as a hash), the times of each AI request your miner answers (arrival, GPU start and end, delivery; short request ID and max_tokens, never its content) and of each request you send through the keryx-gateway (tier, answer time, cost, never the question or answer) |
 | Log files it reads | your miner and node folders | Read only, never changed or uploaded |
 
 | Farm control | `control_key.json`, `control_rigs.json`, `control_auth.json`, `oc_profiles.json` next to the program | This PC's signing key (keep it private), the paired rigs with their certificate fingerprints, the control password as a salted hash (PBKDF2-SHA512), your overclock profiles |
@@ -26,7 +26,7 @@ You can switch each of these off in the SETTINGS & INFO tab under **Privacy: onl
 | Lookup | Server | What is sent | Default |
 | --- | --- | --- | --- |
 | KRX price and exchange rate | api.coinpaprika.com, api.nonkyc.io, api.frankfurter.dev | Nothing personal; a normal web request | on |
-| Keryx network data | keryx-labs.com (live block stream, AI provider list) | Nothing personal; your own blocks are recognized locally | on |
+| Keryx network data | keryx-labs.com (live block stream, AI provider list, block share per tier, state of the tier reserve) | Nothing personal; your own blocks are recognized locally | on |
 | Wallet balance, holder reward, inference service standing | keryx-labs.com | **Your wallet address** | on |
 | Wallet guard: transfers that left your wallet | keryx-labs.com | **Your wallet address** and other addresses you enter for the guard; same switch as the wallet balance | on |
 | Update check | api.github.com | Nothing personal; asks for the newest releases of node, miner and Sentinel | on |
