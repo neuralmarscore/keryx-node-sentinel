@@ -31,11 +31,12 @@ export function createCoin(kit) {
     try { data = await kit.get("/api/coin"); draw(); } catch { /* the banner says that the connection is lost */ }
     loading = false;
   }
-  async function post(url, body) {
+  function say(text, bad = false) { $("coin-say").textContent = text; $("coin-say").classList.toggle("bad", bad); }
+  async function post(url, body, meanwhile = "") {
     if (asking) return false;
-    asking = true; $("coin-go").disabled = true; $("coin-say").textContent = "";
+    asking = true; $("coin-go").disabled = true; say(meanwhile);
     let ok = true;
-    try { data = await kit.post(url, body); } catch (e) { $("coin-say").textContent = e.message; ok = false; }
+    try { data = await kit.post(url, body); say(""); } catch (e) { say(e.message, true); ok = false; }
     asking = false; $("coin-go").disabled = false;
     draw();
     return ok;
@@ -79,7 +80,7 @@ export function createCoin(kit) {
 
   return {
     build() {
-      $("coin-form").onsubmit = async e => { e.preventDefault(); if (await post("/api/coin", { repo: $("coin-repo").value })) $("coin-form").reset(); };
+      $("coin-form").onsubmit = async e => { e.preventDefault(); if (await post("/api/coin", { repo: $("coin-repo").value }, T("Spam protection: your PC is solving a small puzzle. This takes a few seconds."))) $("coin-form").reset(); };
       draw();
     },
     show: load,

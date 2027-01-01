@@ -66,6 +66,7 @@ If KRX leave your wallet, the Sentinel asks whether it was you. **Nothing is sen
 The COIN CHECK tab asks the Chain Review Guardian about the source code of a coin. **Nothing is sent unless you press "Check this coin".**
 
 - **What is sent:** the name of the project at GitHub, the time, a random number, and a random key and address for the answer. Never your wallet address, your name or anything about your PC.
+- **Spam protection:** before it sends the question, your PC solves a small puzzle for a few seconds. The time and the solution go along and can be read by the mailbox. They say nothing about you. No other service is involved.
 - **To whom:** the Chain Review Guardian, a program run by raran88. The question is encrypted (X25519, AES-256-GCM) so that only it can read the content. It travels over a small mailbox of raran88 at Cloudflare (Cloudflare, Inc., USA), which sees your IP address and cannot read the content. The mailbox deletes the question as soon as it is answered and the answer after 12 hours. For a short time it counts in its working memory how many questions come from one address, so that nobody floods it. Technical logs of Cloudflare can contain the IP address for up to seven days.
 - **What happens with it:** the Guardian reads the public source code at GitHub and sends facts back, encrypted for your PC. It does not learn who asked.
 - **How long:** the Guardian deletes the question as soon as it is answered, after 12 hours at the latest. The random number stays for two days, so that no question counts twice. The result for a project is kept for six hours for further questions.
@@ -84,4 +85,4 @@ The "Report a problem on GitHub" button only opens a link in your browser. The i
 
 Questions about privacy: open an issue at https://github.com/neuralmarscore/keryx-node-sentinel/issues or write to raran88 on Discord.
 
-_Last updated: 2026-12-29_
+_Last updated: 2027-01-01_
