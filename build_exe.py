@@ -63,10 +63,8 @@ PyInstaller.__main__.run(EXTRA + [
 system = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(platform.system(), platform.system().lower())
 out = os.path.join(HERE, "dist", "KeryxNodeSentinel")
 shutil.copy(os.path.join(HERE, "README.md"), out)
-for doc in ("PRIVACY.md", "CODE_SIGNING_POLICY.md"):
+for doc in ("PRIVACY.md", "CODE_SIGNING_POLICY.md", "LICENSE", "TRADEMARK.md"):   # the license must travel with copies
     shutil.copy(os.path.join(HERE, doc), out)
-if os.path.exists(os.path.join(HERE, "LICENSE")):   # MIT requires the notice to travel with copies
-    shutil.copy(os.path.join(HERE, "LICENSE"), out)
 # optional one-click setup for the local diagnosis AI (Ollama) – does not need Python
 ai_script = "setup-ai.bat" if system == "windows" else "setup-ai.sh"
 shutil.copy(os.path.join(HERE, ai_script), out)

@@ -12,6 +12,8 @@ Kein Python nötig.
 2. Entpacke das ZIP in einen eigenen Ordner, zum Beispiel `C:\KeryxSentinel` oder `~/keryx-sentinel`.
 3. Starte `KeryxNodeSentinel.exe` (Windows) oder `KeryxNodeSentinel` (Linux).
 
+Du bist nicht sicher, woher dein ZIP stammt? [Ist mein Sentinel echt?](Genuine.md)
+
 Das Dashboard öffnet sich in einem eigenen Fenster. **Lass das kleine Startfenster offen** – wenn du es schließt, stoppen der Sentinel, die Aufzeichnung und die Alarme.
 
 Deine Einstellungen (`sentinel_state.json`) und der Verlauf (`keryx_data.db`) liegen neben dem Programm. Behalte den Ordner bei Updates und gib diese beiden Dateien nicht weiter.

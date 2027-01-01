@@ -14,6 +14,7 @@ Keryx Node Sentinel ist ein kostenloses Dashboard für Keryx-Miner (KRX). Es zei
 | [Farm: mehrere Rigs](Farm.md) | 2, 10 oder 50 Rigs von einem PC aus beobachten |
 | [Alarme: Handy, E-Mail, Discord](Alerts.md) | Eine Nachricht, wenn Miner, Node, GPU oder Rig ein Problem haben |
 | [Diagnose-KI](Diagnosis-AI.md) | Probleme von einer lokalen KI erklären lassen (optional) |
+| [Ist mein Sentinel echt?](Genuine.md) | Fälschungen erkennen und den Download prüfen |
 | [Probleme & FAQ](Troubleshooting.md) | Häufige Probleme und wie du sie löst |
 
 ## Schnellstart
