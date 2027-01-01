@@ -43,8 +43,8 @@ ADDRESS, TX = re.compile(r"keryx:[a-z0-9]{61,63}"), re.compile(r"[0-9a-f]{64}")
 STOPS = ("", "named", "mixed", "far", "unseen")
 
 
-def _open(url: str, body: bytes | None = None, limit: int = 1_000_000) -> bytes:
-    req = urllib.request.Request(url, data=body, headers={"User-Agent": "KeryxSentinel", "Accept": "application/json", "Content-Type": "text/plain"})
+def _open(url: str, body: bytes | None = None, limit: int = 1_000_000, headers: dict | None = None) -> bytes:
+    req = urllib.request.Request(url, data=body, headers={"User-Agent": "KeryxSentinel", "Accept": "application/json", "Content-Type": "text/plain", **(headers or {})})
     with urllib.request.urlopen(req, timeout=10) as r:
         raw = r.read(limit + 1)
     if len(raw) > limit:

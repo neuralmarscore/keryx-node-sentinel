@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import unittest
 import zlib
 from unittest import mock
@@ -37,17 +38,22 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.now, self.sent, self.board, self.asked, self.down = NOW + .7, [], {}, 0, False
         self.guardian = Ed25519PrivateKey.generate()
-        for p in (mock.patch.object(coincheck, "FILE", os.path.join(tempfile.mkdtemp(), "coin_checks.json")), mock.patch.object(core, "_OFF", False), mock.patch.object(coincheck, "BOX", "https://box.example/"),
+        for p in (mock.patch.object(coincheck, "FILE", os.path.join(tempfile.mkdtemp(), "coin_checks.json")), mock.patch.object(core, "_OFF", False), mock.patch.object(coincheck, "BOX", "https://box.example/"), mock.patch.object(coincheck, "BITS", 4),
                   mock.patch.object(walletwatch, "GUARDIANS", (self.guardian.public_key().public_bytes_raw().hex(),))):
             p.start()
             self.addCleanup(p.stop)
         self.c = coincheck.Checks(self.fetch, lambda: self.now)
 
-    def fetch(self, url, body=None, limit=0):
+    def fetch(self, url, body=None, limit=0, headers=None):
         if self.down:
             raise OSError
         if body is not None:
             self.assertEqual(url, "https://box.example/questions")
+            at, *numbers = headers["X-Work"].split(".")
+            self.assertEqual((int(at), len(numbers)), (int(self.now), coincheck.PARTS))
+            for i, n in enumerate(numbers):                                      # the same check as in the mailbox
+                mark = hashlib.sha256(f"keryx-coin-work/v1\n{at}\n{hashlib.sha256(body).hexdigest()}\n{i}\n{n}".encode()).digest()
+                self.assertLess(mark[0], 2 ** (8 - coincheck.BITS))
             self.sent.append(json.loads(body))
             return b""
         self.asked += 1
@@ -140,6 +146,20 @@ class Coin(Case):
             self.c.ask("a/e")
         with mock.patch.object(coincheck, "BOX", ""), self.assertRaisesRegex(ValueError, "right now"):
             self.c.ask("a/e")
+
+    def test_the_page_goes_on_while_the_puzzle_is_solved(self):
+        seen = []
+        with mock.patch.object(coincheck, "work", lambda *_: seen.append(self.look()) or "1"), mock.patch.object(self.c, "fetch", lambda *_, **__: b""):
+            self.c.ask("a/b")
+        self.assertEqual((seen, len(self.c.view()["checks"])), ([{"checks": []}], 1))
+
+    def look(self):
+        """From another thread, as the page does it."""
+        out = []
+        t = threading.Thread(target=lambda: out.append(self.c.view()), daemon=True)
+        t.start()
+        t.join(3)
+        return out[0] if out else "blocked"
 
     def test_the_page(self):
         with mock.patch.object(service, "coins", self.c):
