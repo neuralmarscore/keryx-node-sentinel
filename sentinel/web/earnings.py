@@ -66,10 +66,11 @@ def calculate(q: Question, live: dict) -> dict:
 
     def block(tier_pct, holder_pct):
         return calc.block_parts(tier_pct, holder_pct, q.subsidy, q.fee if q.pool else 0.0, q.escrow)
-    tier_pct, t0 = core.TIER_INFO[q.tier][4], core.TIER_INFO["T0"][4]
-    fill = (sources.fetch_tier_reserve(core.ONLINE["keryx"]) or {}).get("fill", 1.0)
+    reserve, t0 = sources.fetch_tier_reserve(core.ONLINE["keryx"]), core.TIER_INFO["T0"][4]
+    fill = (reserve or {}).get("fill", 1.0)
+    tier_pct = calc.paid_tier(core.TIER_INFO[q.tier][4], fill)
     now, known = est(tier_pct, q.holder), _brackets(cfg)
-    out = {"now": now, "block": block(tier_pct, q.holder), "probation": calc.probation_loss(now["blocks"], tier_pct, q.holder, t0, q.subsidy) * (1 - (q.fee if q.pool else 0) / 100),
+    out = {"now": now, "paid": tier_pct, "reserve": reserve, "block": block(tier_pct, q.holder), "probation": calc.probation_loss(now["blocks"], tier_pct, q.holder, t0, q.subsidy) * (1 - (q.fee if q.pool else 0) / 100),
            "tiers": [{"tier": t[0], "model": t[2], "vram": t[3], "reward": t[4], **{k: est(calc.paid_tier(t[4], fill), q.holder)[k] for k in ("total", "fiat")}}
                      for t in core.INFERENCE_TIERS],
            "pools": {p["id"]: {"bracket": known.get(p["id"]), "krx_day": None if p["fee"] is None else
@@ -139,7 +140,7 @@ def tier_share() -> dict:
     with ThreadPoolExecutor(len(PERIODS)) as ex:
         share = dict(zip(PERIODS, ex.map(lambda p: sources.fetch_tier_share(p, on), PERIODS)))
     online = (sources.fetch_providers(on) or {}).get("tiers")
-    return {"on": on, "share": share, "miners": {f"T{k}": v["miners"] for k, v in online.items()} if online else None, "reserve": sources.fetch_tier_reserve(on), "growing": calc.growing_tiers(share["24h"] or {}, share["7d"] or {})}
+    return {"on": on, "share": share, "miners": {f"T{k}": v["miners"] for k, v in online.items()} if online else None, "growing": calc.growing_tiers(share["24h"] or {}, share["7d"] or {})}
 
 
 def _pool(pid: str) -> dict:

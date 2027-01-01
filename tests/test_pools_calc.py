@@ -89,10 +89,10 @@ class Calculator(unittest.TestCase):
         self.assertAlmostEqual(e["blocks"], blocks)
         self.assertAlmostEqual(e["miner"], blocks * 5.4 * 0.75 * 0.95)
         self.assertAlmostEqual(e["escrow"], blocks * 5.4 * 0.20)
-        self.assertAlmostEqual(e["burned"], blocks * 5.4 * 0.75 * 0.05)
+        self.assertAlmostEqual(e["reserve"], blocks * 5.4 * 0.75 * 0.05)
         self.assertAlmostEqual(e["total"], e["miner"] + e["escrow"])
-        # gross = kept + burned + dev
-        self.assertAlmostEqual(e["gross"], e["miner"] + e["escrow"] + e["burned"] + e["dev"])
+        # gross = kept + to the reserve + burned + dev
+        self.assertAlmostEqual(e["gross"], e["miner"] + e["escrow"] + e["reserve"] + e["burned"] + e["dev"])
 
     def test_subsidy_follows_the_schedule_of_the_node(self):
         month = calc.MONTH_DAA
@@ -174,6 +174,29 @@ class TierShare(unittest.TestCase):
         self.assertEqual([g["tier"] for g in calc.growing_tiers(day, week)], ["T4"])
         self.assertEqual(calc.growing_tiers({"T0": 46.0}, {"T0": 41.0}), [])      # a big tier that moves a little
         self.assertEqual(calc.growing_tiers({}, {}), [])
+
+
+class WhereItGoes(unittest.TestCase):
+    """The split of keryx-node coinbase.rs, in parts of the 75 % miner cut."""
+    def parts(self, tier, holder):
+        e = calc.estimate(2.0, 1000.0, tier, holder, 4.9)
+        return [round(e[k] / (e["gross"] * .75), 6) for k in ("miner", "reserve", "burned")]
+
+    def test_reserve_is_not_burned(self):
+        self.assertEqual(self.parts(40, 100), [.4, .6, 0])
+        self.assertEqual(self.parts(40, 50), [.2, .6, .2])
+        self.assertEqual(self.parts(1200, 50), [6, 0, .5])
+
+    def test_explorer_counts_both_as_burned(self):
+        from sentinel import core
+        core._ERA.update(active=None, seen=False)
+        core.set_era(core.FIRST_CONTACT_DAA)
+        d = {"is_miner": True, "bracket_bps": 5000, "income": {"base_sompi": 300e8, "paid_sompi": 65e8, "burned_sompi": 235e8, "tier_base_sompi": [200e8, 100e8, 0]}}
+        sources.fetch_holder_reward.clear()
+        self.addCleanup(sources.fetch_holder_reward.clear)
+        with mock.patch.object(sources, "api_call", return_value=d):
+            r = sources.fetch_holder_reward("keryx:x", True)
+        self.assertEqual((r["tier"], r["income"]["reserve"], r["income"]["burned"]), ("T0", 210.0, 25.0))      # 75 % of 200 and 60 % of 100
 
 
 class Why(unittest.TestCase):

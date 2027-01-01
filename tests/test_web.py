@@ -246,9 +246,9 @@ class Earnings(unittest.TestCase):
         online = {"tiers": {1: {"model": "x", "slots": 9, "miners": 4}}}
         with mock.patch.object(mining.sources, "fetch_tier_share", side_effect=lambda period, on: share[period] if on else None), \
              mock.patch.object(mining.sources, "fetch_providers", side_effect=lambda on: online if on else None):
-            self.assertEqual(self.client.get("/api/tier-share").json(), {"on": True, "share": share, "miners": {"T1": 4}, "reserve": None, "growing": [{"tier": "T4", "day": 41.0, "week": 30.0}]})
+            self.assertEqual(self.client.get("/api/tier-share").json(), {"on": True, "share": share, "miners": {"T1": 4}, "growing": [{"tier": "T4", "day": 41.0, "week": 30.0}]})
             with mock.patch.dict(mining.core.ONLINE, keryx=False):
-                self.assertEqual(self.client.get("/api/tier-share").json(), {"on": False, "share": dict.fromkeys(share), "miners": None, "reserve": None, "growing": []})
+                self.assertEqual(self.client.get("/api/tier-share").json(), {"on": False, "share": dict.fromkeys(share), "miners": None, "growing": []})
 
     def test_tier_history(self):
         from sentinel import monitor

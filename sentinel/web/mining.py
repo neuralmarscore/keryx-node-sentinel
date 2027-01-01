@@ -185,7 +185,8 @@ def details(live: dict) -> dict:
         holder_pct = 100 if cfg.pool else (holder.holder_reward(wallet or 0.0, gross_day) or {}).get("pct", 100)
     card_tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card
     tier = service.own_tier(reward, live["gpus"], cfg.pool) or card_tier
-    per_block = calc.per_block(core.TIER_INFO[tier or "T2"][4], holder_pct, subsidy, cfg.pool_fee)
+    fill = (sources.fetch_tier_reserve(on["keryx"]) or {}).get("fill", 1.0)
+    per_block = calc.per_block(calc.paid_tier(core.TIER_INFO[tier or "T2"][4], fill), holder_pct, subsidy, cfg.pool_fee)
     krx_day = blocks_day * per_block
 
     if service.recorder:

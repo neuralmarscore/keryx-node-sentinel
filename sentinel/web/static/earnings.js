@@ -95,17 +95,18 @@ export function createEarnings(kit) {
 
   function block(q) {         // one block step by step, before the network upgrade also with the new tables
     const b = result.block, f = result.first_contact, now = live.details.tiers.find(t => t.tier === q.tier);
-    const share = (tier, reward, holder) => `75 % × ${reward} % (${tier}) × ${holder} % (${T("Holder bracket")})`;
-    kit.put($("calc-block"), [b, f?.block, q.tier, q.holder, q.fee], () => {
+    const paid = +result.paid.toFixed(1), share = (tier, reward, holder) => `75 % × ${reward} % (${tier}) × ${holder} % (${T("Holder bracket")})`;
+    kit.put($("calc-block"), [b, f?.block, q.tier, q.holder, q.fee, paid], () => {
       const row = (name, how, key, sign = 1, me = false) => ({ me, cells: [el("span", {}, T(name), el("small", {}, how)), num(sign * b[key], 8), ...(f ? [num(sign * f.block[key], 8)] : [])] });
       const part = x => `${num(x.subsidy ? x.total / x.subsidy * 100 : 0, 1)} %`;
       return [kit.table(["", f ? "Now" : "KRX per block", ...(f ? ["From First Contact"] : [])], [
         row("Whole block (block subsidy)", `${100} %`, "subsidy"),
-        row("Arrives right away", el("span", {}, share(q.tier, now.reward, q.holder), ...(f ? [el("br"), `${T("From First Contact")}: ${share(f.tier, f.reward, f.holder)}`] : [])), "instant"),
+        row("Arrives right away", el("span", {}, share(q.tier, num(paid, paid % 1 ? 1 : 0), q.holder), ...(f ? [el("br"), `${T("From First Contact")}: ${share(f.tier, f.reward, f.holder)}`] : [])), "instant"),
         ...(q.escrow ? [row("Service bond, comes back after about 22 h", `${20} %`, "bond")] : []),
         ...(q.pool && q.fee ? [row("Pool fee", `${num(q.fee, q.fee % 1 ? 1 : 0)} %`, "fee", -1)] : []),
         row("You get per block", f ? `${part(b)} → ${part(f.block)}` : part(b), "total", 1, true)], 1),
-        ...(Math.max(now.reward, f ? f.reward : 0) > 100 ? [el("p", { className: "hint" }, T("Tiers above 100 % get their bonus from the tier reserve. This calculation assumes the full bonus; if the reserve runs short, you get less."))] : [])];
+        ...(Math.max(now.reward, f ? f.reward : 0) > 100 ? [el("p", { className: "hint" }, paid < now.reward ? T("The tier reserve is low: {t} now gets only about {p} % instead of {r} %. This calculation already counts with that.", { t: q.tier, p: num(paid), r: num(now.reward) })
+          : T("Tiers above 100 % get their bonus from the tier reserve. This calculation assumes the full bonus; if the reserve runs short, you get less."))] : [])];
     });
   }
 
@@ -113,8 +114,8 @@ export function createEarnings(kit) {
     const price = live.details.price.fiat;
     const parts = [   // name, value, colour of the bar
       ["Miner cut you keep (75 % × tier × bracket)", e.miner, "#3dff5f"], ["Service bond back (20 %)", e.escrow, "#38b6ff"],
-      ["Burned (tier and bracket below 100 %)", -e.burned, "#ff5f6d"], ["Research & development (5 %)", -e.dev, "#7c8f83"],
-      ...(q.pool ? [["Pool fee", -e.fee, "#ffc247"]] : []), ...(e.inference ? [["AI inference", e.inference, "#b26bff"]] : [])];
+      ["To the tier reserve (tier below 100 %)", -e.reserve, "#ffc247"], ["Burned (holder bracket below 100 %)", -e.burned, "#ff5f6d"], ["Research & development (5 %)", -e.dev, "#7c8f83"],
+      ...(q.pool ? [["Pool fee", -e.fee, "#ff8ad8"]] : []), ...(e.inference ? [["AI inference", e.inference, "#b26bff"]] : [])];
     const digits = !e.total || Math.abs(e.total * 30 * price) >= 1 ? 2 : 4;
     kit.put($("calc-split"), [parts, e.total, e.gross, price, live.details.currency], () => {
       const all = parts.reduce((s, p) => s + Math.abs(p[1]), 0);
@@ -249,8 +250,8 @@ export function createEarnings(kit) {
     });
     kit.put($("tier-news"), share?.growing || [], list => list.map(g => el("p", { className: "hint warn" },
       T("{t} is filling up: {d} of all blocks in the last 24 h, {w} on average over 7 days.", { t: g.tier, d: pct(g.day), w: pct(g.week) }))));
-    kit.put($("tier-reserve"), [!!share, share?.reserve], () => {
-      const r = share?.reserve;
+    kit.put($("tier-reserve"), [!!share, result.reserve], () => {
+      const r = result.reserve;        // from the same answer as the table, so both always fit
       if (!share || !r) return share ? [el("p", { className: "hint" }, T("The state of the tier reserve is not known right now. The table assumes the full bonus."))] : [];
       const at = v => `${Math.min(v / r.max, 1) * 100}%`, full = r.fill >= 1;
       return [el("div", { className: full ? "pot" : `pot low` }, el("h3", { className: "sub" }, T("Tier reserve (pays the bonus above 100 %)")),
