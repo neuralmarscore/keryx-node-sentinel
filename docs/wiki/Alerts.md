@@ -35,6 +35,7 @@ Treat this URL like a password: anyone who has it can post in that channel.
 | GPU very hot | 85 °C or more. With several cards the message names the card |
 | A card delivers no hashrate | With several cards, one card at 0 MH/s while the others run |
 | Hashrate dropped | Last 10 minutes lower than the 24 hours before (threshold adjustable, needs 3 h of history) |
+| News about your tier | Your tier holds clearly more blocks over 24 hours than on average over 7 days, or the tier reserve no longer pays your bonus in full (only tiers above 100 %), and when it does again. Told once, not every hour; can be switched off |
 | Rig not answering / 0 MH/s | For rigs in the [farm](Farm.md) |
 | Watchdog step | A [Mining OS rig](Farm.md#5-farm-control-keryx-mining-os-rigs) restarted its hanging miner, gave up after 3 restarts in an hour, or rebooted because the driver lost a GPU (sent once per step) |
 

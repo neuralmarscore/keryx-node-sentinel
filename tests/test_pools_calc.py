@@ -6,13 +6,14 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 HOME = tempfile.mkdtemp(prefix="sentinel-pool-test-")
 os.environ["KERYX_HOME"] = HOME
 os.environ["KERYX_DB"] = os.path.join(HOME, "test.db")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sentinel import calc, minerstart, pools  # noqa: E402
+from sentinel import calc, minerstart, pools, sources  # noqa: E402
 
 
 class PoolList(unittest.TestCase):
@@ -144,6 +145,107 @@ class Calculator(unittest.TestCase):
     def test_probation(self):
         self.assertEqual(calc.probation_loss(100, 45, 100, 45), 0)
         self.assertAlmostEqual(calc.probation_loss(24, 75, 100, 45, subsidy=1), 14 * 0.75 * 0.30)
+
+
+class TierShare(unittest.TestCase):
+    def fetch(self, answer, on=True):
+        sources.fetch_tier_share.clear()
+        self.addCleanup(sources.fetch_tier_share.clear)
+        with mock.patch.object(sources, "api_call", return_value=answer) as call:
+            return sources.fetch_tier_share("24h", on), call
+
+    def test_share_of_all_blocks(self):
+        got, call = self.fetch({"total_blocks": 200, "tiers": [{"tier": 0, "blocks": 50, "pct": 25}, {"tier": 4, "blocks": 100, "pct": 50}]})
+        self.assertEqual(got, {"T0": 25.0, "T4": 50.0})         # 50 blocks without a known tier
+        self.assertTrue(call.call_args[0][0].endswith("period=24h"))
+
+    def test_broken_answers(self):
+        for answer in (None, [], {}, {"total_blocks": 0, "tiers": []}, {"total_blocks": 5, "tiers": []}, {"total_blocks": 5, "tiers": [{"tier": 0, "blocks": 9}]},
+                       {"total_blocks": 5, "tiers": [{"tier": 0, "blocks": -1}]}, {"total_blocks": "x", "tiers": [{"tier": 0, "blocks": 1}]}):
+            self.assertIsNone(self.fetch(answer)[0], answer)
+
+    def test_switched_off_asks_nobody(self):
+        got, call = self.fetch({"total_blocks": 1, "tiers": [{"tier": 0, "blocks": 1}]}, on=False)
+        self.assertIsNone(got)
+        call.assert_not_called()
+
+    def test_growing_tier(self):
+        day, week = {"T0": 20.0, "T4": 41.0, "T5": 9.2, "T8": 3.0}, {"T0": 25.7, "T4": 30.4, "T5": 7.7, "T8": 1.0}
+        self.assertEqual([g["tier"] for g in calc.growing_tiers(day, week)], ["T4"])
+        self.assertEqual(calc.growing_tiers({"T0": 46.0}, {"T0": 41.0}), [])      # a big tier that moves a little
+        self.assertEqual(calc.growing_tiers({}, {}), [])
+
+
+class Why(unittest.TestCase):
+    """The reasons must add up to what the calculator itself would say."""
+    BEFORE = {"mhs": 2.0, "net": 1000.0, "price": .0007, "subsidy": 4.9, "fee": 0.0, "paid": 40.0, "holder": 95.0}
+
+    def money(self, x):
+        return calc.estimate(x["mhs"], x["net"], x["paid"], x["holder"], x["subsidy"], pool_fee=x["fee"])["total"] * x["price"]
+
+    def test_adds_up(self):
+        now = {"mhs": 1.9, "net": 1100.0, "price": .00068, "subsidy": 4.83, "fee": 1.0, "paid": 55.0, "holder": 50.0}
+        w = calc.why(self.BEFORE, now)
+        self.assertAlmostEqual(w["change"], (self.money(now) / self.money(self.BEFORE) - 1) * 100)
+        self.assertAlmostEqual(sum(p["points"] for p in w["parts"]), w["change"])
+        self.assertEqual({p["key"] for p in w["parts"] if p["points"] > 0}, {"paid"})
+        self.assertEqual(len(w["parts"]), 7)
+
+    def test_opposite_changes_and_unknown_values(self):
+        w = calc.why(self.BEFORE, {**self.BEFORE, "mhs": 4.0, "net": 2000.0, "price": None, "holder": None})
+        self.assertAlmostEqual(w["change"], 0)
+        self.assertAlmostEqual({p["key"]: p["points"] for p in w["parts"]}["mhs"], 69.3, 1)
+        self.assertEqual({p["key"] for p in w["parts"]}, {"mhs", "net", "subsidy", "fee", "paid"})
+        self.assertIsNone(calc.why(self.BEFORE, {**self.BEFORE, "mhs": 0.0}))      # the miner did not run at all
+
+
+class TierNews(unittest.TestCase):
+    def setUp(self):
+        from sentinel import core, monitor
+        core._ERA.update(active=None, seen=False)
+        core.set_era(core.FIRST_CONTACT_DAA)
+        self.news = monitor.tier_news
+
+    def test_reserve(self):
+        low, line, full = ({"krx": k, "need": 100.0, "fill": min(k / 100, 1)} for k in (40.0, 105.0, 130.0))
+        texts, told = self.news("T8", low, [], {})
+        self.assertIn("about 540 % instead of 1200 %", texts[0])
+        self.assertEqual(self.news("T8", low, [], told), ([], told))
+        self.assertEqual(self.news("T8", line, [], told), ([], told))         # just above the line: wait
+        self.assertEqual(self.news("T8", None, None, told), ([], told))       # no answer: nothing is known, nothing is told
+        texts, told = self.news("T8", full, [], told)
+        self.assertEqual((len(texts), told), (1, {}))
+        self.assertEqual(self.news("T1", low, [], {}), ([], {}))              # below 100 % the reserve does not matter
+
+    def test_only_the_own_tier(self):
+        growing = [{"tier": "T4", "day": 41.0, "week": 30.0}]
+        self.assertEqual(self.news("T1", None, growing, {}), ([], {}))
+        texts, told = self.news("T4", None, growing, {})
+        self.assertEqual((len(texts), told), (1, {"growing": "T4"}))
+        self.assertEqual(self.news("T4", None, growing, told), ([], told))
+        self.assertEqual(self.news("T4", None, [], told), ([], {}))
+
+
+class TierReserve(unittest.TestCase):
+    def fetch(self, **change):
+        sources.fetch_tier_reserve.clear()
+        self.addCleanup(sources.fetch_tier_reserve.clear)
+        with mock.patch.object(sources, "api_call", return_value={"active": True, "reserve_sompi": 5811200000000, "ask_average_sompi": 1412000000, **change}):
+            return sources.fetch_tier_reserve(True)
+
+    def test_same_rule_as_the_node(self):
+        r = self.fetch()
+        self.assertAlmostEqual(r["need"], 8472)
+        self.assertEqual((r["krx"], r["fill"]), (58112.0, 1.0))
+        self.assertAlmostEqual(self.fetch(reserve_sompi=423600000000)["fill"], .5)
+        self.assertEqual(self.fetch(ask_average_sompi=0)["fill"], 1.0)
+
+    def test_unknown(self):
+        for change in ({"active": False}, {"reserve_sompi": None}, {"reserve_sompi": -1}, {"ask_average_sompi": "x"}):
+            self.assertIsNone(self.fetch(**change), change)
+
+    def test_only_the_bonus_is_cut(self):
+        self.assertEqual([calc.paid_tier(p, .5) for p in (25, 100, 200, 1200)], [25, 100, 150, 650])
 
 
 if __name__ == "__main__":

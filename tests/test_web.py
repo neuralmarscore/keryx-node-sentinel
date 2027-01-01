@@ -215,11 +215,12 @@ class Earnings(unittest.TestCase):
     def setUp(self):
         Details.era()
         self.addCleanup(Details.era)
-        self.saved = {}
+        self.saved, self.reserve = {}, None
         self.state = {"address": WALLET, "kwh_price": 0.5, "pool_addrs": {"suprnova": WALLET}}
         for p in (mock.patch.object(mining.core, "load_state", side_effect=lambda: {**self.state, **self.saved}),
                   mock.patch.object(mining.core, "save_state", side_effect=lambda **kw: self.saved.update(kw)),
                   mock.patch.object(mining.sources, "fetch_holder_reward", return_value={"is_miner": True, "pct": 90.0}),
+                  mock.patch.object(mining.sources, "fetch_tier_reserve", side_effect=lambda on: self.reserve if on else None),
                   mock.patch.object(mining.history, "expected_krx", return_value=(100.0, 86400.0)),
                   mock.patch.object(mining.history, "wallet_stats", return_value={"received": 90.0})):
             p.start()
@@ -239,6 +240,93 @@ class Earnings(unittest.TestCase):
         self.assertEqual((a["first_contact"]["tier"], a["first_contact"]["holder"]), ("T3", 30))
         mining.core.set_era(mining.core.FIRST_CONTACT_DAA)
         self.assertIsNone(earnings.calculate(earnings.Question(**self.ASK), self.LIVE)["first_contact"])
+
+    def test_tier_share(self):
+        share = {"1h": {"T1": 47.0, "T4": 53.0}, "24h": {"T1": 59.0, "T4": 41.0}, "7d": {"T1": 70.0, "T4": 30.0}}
+        online = {"tiers": {1: {"model": "x", "slots": 9, "miners": 4}}}
+        with mock.patch.object(mining.sources, "fetch_tier_share", side_effect=lambda period, on: share[period] if on else None), \
+             mock.patch.object(mining.sources, "fetch_providers", side_effect=lambda on: online if on else None):
+            self.assertEqual(self.client.get("/api/tier-share").json(), {"on": True, "share": share, "miners": {"T1": 4}, "reserve": None, "growing": [{"tier": "T4", "day": 41.0, "week": 30.0}]})
+            with mock.patch.dict(mining.core.ONLINE, keryx=False):
+                self.assertEqual(self.client.get("/api/tier-share").json(), {"on": False, "share": dict.fromkeys(share), "miners": None, "reserve": None, "growing": []})
+
+    def test_tier_history(self):
+        from sentinel import monitor
+        r = monitor.Recorder.__new__(monitor.Recorder)
+        r.error = ""
+        with mock.patch.object(monitor, "DB_FILE", os.path.join(tempfile.mkdtemp(), "t.db")):
+            self.assertEqual(self.client.get("/api/tier-history/1").json()["t"], [])        # nothing recorded yet
+            r._init_db()
+            now = (time.time() // 3600) * 3600 - 7200
+            for ago, share, reserve in ((91 * 86400, {"T4": 1.0}, None), (1200, {"T4": 30.0}, {"krx": 9.0, "need": 5.0}), (600, None, {"krx": 8.0, "need": 5.0}), (0, {"T4": 41.0}, None), (0, None, None)):
+                with mock.patch.object(monitor.time, "time", return_value=now - ago):
+                    r.record_tiers(share, reserve)
+            self.assertEqual(r.error, "")
+            h = self.client.get("/api/tier-history/1").json()
+            self.assertEqual((h["share"], h["reserve"], h["need"]), ({"T4": [30.0, None, 41.0]}, [9.0, 8.0, None], [5.0, 5.0, None]))
+            with r._conn() as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM tiers").fetchone()[0], 3)      # older than 90 days is gone
+        self.assertEqual(self.client.get("/api/tier-history/3").status_code, 404)
+
+    def test_reasons_and_what_brings_more(self):
+        core = mining.core
+        core.set_era(core.FIRST_CONTACT_DAA)
+        day = {"n": 100, "mhs": 2.0, "net": 1000.0, "price": .001, "subsidy": 4.9, "fee": 0.0, "paid": 40.0, "holder": 95.0, "tier": "T1"}
+        with mock.patch.object(mining.history, "factors", side_effect=lambda secs, offset=0: day if offset else {**day, "net": 1100.0}):
+            w = earnings.why()
+        self.assertAlmostEqual(w["result"]["change"], (1 / 1.1 - 1) * 100)
+        self.assertEqual((w["result"]["parts"][0]["key"], w["tiers"], w["hours"]), ("net", ["T1", "T1"], [16.7, 16.7]))
+        with mock.patch.object(mining.history, "factors", side_effect=lambda secs, offset=0: None if offset else day):
+            self.assertEqual(earnings.why(), {"result": None, "tiers": None, "hours": [0.0, 16.7]})
+
+        live = {"mhs": 2.0, "net": {"mhs": 1000.0, "bpm": 600.0}, "gpus": [{"vram_gib": 15.9, "tier": "T2"}],
+                "details": {"tier": "T1", "pool": False, "pool_fee": 0.0, "price": {"fiat": .001}, "kwh": .5, "subsidy": 4.9, "earn": {"watts": 150.0},
+                            "holder": {"pct": 90, "next_pct": 95, "missing": 500.0, "ratio": 210.0, "production": 50.0, "probation": False}}}
+        b = earnings.better(live)
+        full = 864000 * .002 * 4.9
+        self.assertAlmostEqual(b["now"]["krx"], full * (.75 * .40 * .90 + .2))
+        self.assertEqual([(h["pct"], h["missing"]) for h in b["holder"]], [(95, 500.0), (100, 1500.0)])
+        self.assertAlmostEqual(b["holder"][1]["krx"], full * .75 * .40 * .10)
+        self.assertEqual([(t["tier"], t["tight"]) for t in b["tiers"]], [("T2", True)])        # 15.9 GiB for a 16 GB model
+        self.assertAlmostEqual(b["tiers"][0]["krx"], full * .75 * .15 * .90)
+        self.assertAlmostEqual(b["power"]["saves"], .18)
+        live["details"]["pool"], live["details"]["kwh"] = True, 0
+        b = earnings.better(live)
+        self.assertEqual((b["holder"], b["power"]), ([], None))
+        self.assertIsNone(earnings.better({"mhs": None, "net": {"mhs": 1.0}, "gpus": [], "details": {"tier": "T1"}}))
+        self.assertEqual(self.client.get("/api/insight").json()["better"], None)
+
+    def test_records_of_the_earnings_and_news_of_the_own_tier(self):
+        from sentinel import monitor
+        s, core = mining.service, mining.core
+        core.set_era(core.FIRST_CONTACT_DAA)
+        r = monitor.Recorder.__new__(monitor.Recorder)
+        r.error, r.averages = "", lambda secs: (2.0, 150.0, 100)
+        sent, self.reserve = [], {"krx": 50.0, "need": 100.0, "fill": .5, "max": 360000}
+        alerter = mock.Mock(**{"channels.return_value": ["push"], "send.side_effect": lambda text, urgent: sent.append(text) or ""})
+        net = {"daa": core.FIRST_CONTACT_DAA, "difficulty": 5e7, "bps": 10.0}
+        share = {"24h": {"T5": 20.0}, "7d": {"T5": 10.0}}
+        with mock.patch.object(monitor, "DB_FILE", os.path.join(tempfile.mkdtemp(), "t.db")), mock.patch.dict(core.ONLINE, keryx=True, wallet=True, price=True), \
+             mock.patch.multiple(s, recorder=r, alerter=alerter, connections=lambda: (net, {**net, "fresh": False, "balance": None})), \
+             mock.patch.object(s.hardware, "gpu_readings", return_value=[{"vram_gib": 96.0}]), \
+             mock.patch.multiple(s.sources, fetch_tier_share=lambda p, on: share[p], fetch_krx_quote=lambda on: (.001, "x", None),
+                                 fetch_holder_reward=lambda a, on: {"is_miner": True, "pct": 90.0, "tier": "T5"}):
+            r._init_db()
+            s._log_round()
+            s._log_round()
+            f = r.factors(60)
+        self.assertEqual(r.error, "")
+        self.assertEqual((f["n"], f["mhs"], f["net"], f["price"], f["paid"], f["holder"], f["tier"]), (2, 2.0, 1000.0, .001, 150.0, 90.0, "T5"))    # not T7, which the card could run
+        self.assertEqual([t.split()[2] for t in sent], ["📉", "📈"])                  # both once, not in the second round
+        self.assertEqual(self.saved["tier_told"], {"reserve": True, "growing": "T5"})
+
+    def test_short_reserve_cuts_only_the_bonus(self):
+        mining.core.set_era(mining.core.FIRST_CONTACT_DAA)
+        full = {t["tier"]: t["total"] for t in earnings.calculate(earnings.Question(**self.ASK), self.LIVE)["tiers"]}
+        self.reserve = {"krx": 50.0, "need": 100.0, "fill": .5, "max": 360000}
+        half = {t["tier"]: t["total"] for t in earnings.calculate(earnings.Question(**self.ASK), self.LIVE)["tiers"]}
+        self.assertEqual([t for t in full if half[t] != full[t]], ["T5", "T6", "T7", "T8"])
+        self.assertAlmostEqual(full["T5"] - half["T5"], 86.4 * 5.4 * .75 * .5 * .6 * .99)      # 200 % becomes 150 %
 
     def test_wrong_input(self):
         for change in ({"tier": "T99"}, {"mhs": -1}, {"holder": 101}, {"fee": "x"}):
@@ -468,7 +556,7 @@ class PageTexts(unittest.TestCase):
                       and not re.search(r"^\d+ (min|h)$|\$\{|MH/s$|^(facts|hint|val|btn|card|cards|form|panel|say|seg) |^(POST|Arrow\w+|K7M2Q-XP9RT|Enter|/egg off|Language / .*|Sentinel|QR|F:.*|Rig-2 = .*|ONLINE|OFFLINE|Rig-2|NVIDIA GeForce | bad|noopener noreferrer)$", t)}
         for part in (farm, earnings, ai, info, settings):       # what the server answers when something is wrong
             with open(part.__file__, encoding="utf-8") as f:
-                texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool")}
+                texts |= {t for t in re.findall(r'HTTPException\(\d+, "([^"]+)"', f.read()) if t not in ("unknown tier", "unknown pool", "unknown range")}
         texts |= {p["note"] for p in earnings.pools.POOLS if p.get("note")}
         with open(walletwatch.__file__, encoding="utf-8") as f:        # alerts of the wallet guard and what it answers
             guard = f.read()

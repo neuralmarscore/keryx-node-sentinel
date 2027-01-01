@@ -1,5 +1,6 @@
 # Keryx Node Sentinel – Copyright (c) 2026 raran88 – MIT License (see LICENSE)
 """Online and local data sources: price, explorer, live stream, node wRPC, GitHub releases, miner and pool APIs."""
+from sentinel import calc
 from sentinel.core import *  # noqa: F401,F403
 
 
@@ -75,6 +76,37 @@ def fetch_providers(on: bool = True):
         return None
 
 
+@cached(120)
+def fetch_tier_share(period: str, on: bool = True):
+    """Share of all blocks that each tier found in the last "1h", "24h" or "7d" (public endpoint, read-only, no address is
+    sent). {"T0": percent, …} or None."""
+    if not on:
+        return None
+    d = api_call(TIER_SHARE_URL.replace("{period}", period), timeout=5)
+    try:
+        blocks = {f"T{int(t['tier'])}": int(t["blocks"]) for t in d["tiers"]}
+        total = int(d["total_blocks"])
+        if total <= 0 or min(blocks.values()) < 0 or sum(blocks.values()) > total:
+            return None
+        return {t: n / total * 100 for t, n in blocks.items()}
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+@cached(60)
+def fetch_tier_reserve(on: bool = True):
+    """State of the tier reserve that pays the bonus of the tiers above 100 % (public endpoint, read-only), see
+    calc.reserve_state(). None if it is unknown."""
+    if not on:
+        return None
+    d = api_call(TIER_RESERVE_URL, timeout=5)
+    try:
+        krx, ask = int(d["reserve_sompi"]) / 1e8, int(d["ask_average_sompi"]) / 1e8
+        return calc.reserve_state(krx, ask) if d["active"] is True and krx >= 0 and ask >= 0 else None
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
 @cached(3600)
 def fetch_fx_rate(code: str, on: bool = True):
     """Units of `code` per 1 USD."""
@@ -143,6 +175,7 @@ def fetch_holder_reward(address: str, on: bool = True):
         except (TypeError, ValueError):
             return None
     inc = d.get("income") if isinstance(d.get("income"), dict) else {}
+    tiers = [krx(v) or 0.0 for v in inc.get("tier_base_sompi") or []] if isinstance(inc.get("tier_base_sompi") or [], list) else []
     nxt = d.get("next_bracket") if isinstance(d.get("next_bracket"), dict) else None
     try:
         return {
@@ -152,6 +185,7 @@ def fetch_holder_reward(address: str, on: bool = True):
             "probation": bool(d.get("ratio_probation")), "full_balance": krx(d.get("full_bracket_balance_sompi")),
             "next_pct": float(nxt["bps"]) / 100 if nxt and nxt.get("bps") is not None else None,
             "next_need": krx(nxt.get("need_sompi")) if nxt else None,
+            "tier": f"T{tiers.index(max(tiers))}" if any(tiers) else None,      # the tier most of the last 24 h was mined on
             "income": {"base": krx(inc.get("base_sompi")), "paid": krx(inc.get("paid_sompi")),
                        "escrow": krx(inc.get("escrow_sompi")), "burned": krx(inc.get("burned_sompi")),
                        "inference": krx(inc.get("inference_sompi")), "blocks": inc.get("chain_blocks")} if inc else None,

@@ -209,8 +209,15 @@ h1{font:800 clamp(21px,3vw,42px)/1.1 var(--head);letter-spacing:.04em;background
 .range{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .tbl th,.tbl td{text-align:right}.tbl .text,.tbl thead .text{text-align:left}
 .tbl em,.tile em{padding:1px 8px;font-style:normal;font-weight:700;font-size:13px;color:#021207;background:var(--neon);border-radius:4px}
+.share{display:flex;align-items:center;gap:10px}.tbl .share{min-width:210px}.tbl .share b{min-width:54px;text-align:right}
+.track{position:relative;flex:1;height:12px;border-radius:0 4px 4px 0;background:rgba(61,255,95,.08)}.track i{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0;background:linear-gradient(90deg,#12812f,var(--neon))}
+.track u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px #050f09}.tbl .far>*{opacity:.5}
+.pot{margin-top:14px}.tier-past{margin:22px 0 10px}.tier-past .sub{margin:0}.pot.low .track i{background:linear-gradient(90deg,#8a5f10,var(--gold))}
+@media(max-width:720px){.tbl .share{min-width:150px;gap:6px}.tbl .share b{min-width:46px}.pot .share{flex-wrap:wrap}.pot .track{flex:1 0 100%}#tier-days{width:100%}}
 .tbl .led{display:inline-block;margin-right:6px}
 .tbl .dot{display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:3px}
+#why-out small,#better-out small{display:block;font-weight:500;font-size:15px;color:var(--mute)}#better-out tbody th,#better-out td:nth-child(n+3){white-space:normal;text-align:left;min-width:190px}#better-out th:nth-child(n+3){text-align:left}
+@media(max-width:820px){#better-out thead{display:none}#better-out tbody tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid var(--line);padding:6px 0}#better-out tbody tr>*{border:0;min-width:0!important}#better-out td:nth-child(n+3){grid-column:1/-1}}
 #calc-split tbody th,#calc-block tbody th{white-space:normal;color:#d5eadb}#calc-block small{display:block;font-weight:500;font-size:15px;color:var(--mute)}#calc-split .me th,#calc-block .me th{color:var(--neon)}
 input:not([type=checkbox]),.panel select{width:100%;min-height:44px;padding:0 12px;font:600 17px var(--text);color:var(--ink);background:#04110a;border:1px solid var(--line);border-radius:8px}
 input:not([type=checkbox]):hover,.panel select:hover{border-color:rgba(61,255,95,.5)}
@@ -242,6 +249,7 @@ details{margin-top:12px;border:1px solid var(--line-soft);border-radius:8px;padd
 summary{padding:12px 0;font-weight:700;cursor:pointer;color:#d5eadb}summary:hover{color:var(--neon)}
 .oc .tbl input{width:110px;text-align:right}
 .stack{display:flex;gap:2px;height:22px;margin:4px 0 14px}.stack i{min-width:3px;border-radius:3px}
+.verdict{font:700 24px var(--head);margin:4px 0 10px}.plus{color:var(--neon)}.minus{color:var(--bad)}.risk{color:var(--gold)}
 .pair{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px}
 .pair>b{font:700 26px var(--head);color:var(--neon)}.pair>b.bad{color:var(--bad)}
 .versus{padding:14px 18px;border:1px solid var(--line-soft);background:rgba(61,255,95,.04);clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}

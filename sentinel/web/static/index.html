@@ -111,14 +111,20 @@
           <form class="form" id="calc"></form></div></section>
         <section class="panel"><div class="in"><h2 data-t="EARNINGS ESTIMATE">EARNINGS ESTIMATE</h2><div id="calc-out"></div></div></section>
       </div>
+      <section class="panel"><div class="in"><h2 data-t="WHY YOU EARN MORE OR LESS THAN THE DAY BEFORE">WHY YOU EARN MORE OR LESS THAN THE DAY BEFORE</h2><div id="why-out"></div></div></section>
+      <section class="panel"><div class="in"><h2 data-t="WHAT WOULD BRING YOU MORE">WHAT WOULD BRING YOU MORE</h2><div id="better-out"></div></div></section>
       <section class="panel"><div class="in"><h2 data-t="WHAT YOU GET PER BLOCK">WHAT YOU GET PER BLOCK</h2><div class="scroll" id="calc-block"></div>
         <p class="hint" data-t="When you mine solo, the amount that arrives right away is the one your wallet and the block explorer show for a block."></p></div></section>
       <section class="panel" id="fc" hidden><div class="in"><h2 data-t="AFTER FIRST CONTACT">AFTER FIRST CONTACT</h2><div id="fc-out"></div></div></section>
-      <div class="two">
-        <section class="panel"><div class="in"><h2 data-t="Where the KRX go">Where the KRX go</h2><div id="calc-split"></div></div></section>
-        <section class="panel"><div class="in"><h2 data-t="EVERY TIER AT YOUR HASHRATE">EVERY TIER AT YOUR HASHRATE</h2><div class="scroll" id="calc-tiers"></div>
-          <p class="hint" data-t="Same hashrate for every tier, so this only shows the effect of the tier reward. Bigger models can change the hashrate."></p></div></section>
-      </div>
+      <section class="panel"><div class="in"><h2 data-t="HOW FULL EACH TIER IS AND WHAT IT PAYS YOU">HOW FULL EACH TIER IS AND WHAT IT PAYS YOU</h2>
+        <div class="range" id="tier-range"></div><div id="tier-news"></div><div class="scroll" id="calc-tiers"></div><p class="hint" id="tier-note"></p><div id="tier-reserve"></div>
+        <div class="ranges tier-past"><h3 class="sub" data-t="How it changes over time">How it changes over time</h3><div class="range" id="tier-days"></div><div id="tier-pick"></div></div>
+        <p class="hint" id="tier-empty"></p>
+        <div class="two plain" id="tier-charts"><div><p class="legend"><span><i style="background:#3dff5f"></i><span id="tier-c1"></span></span></p><svg class="chart" id="c-tier" role="img"></svg></div>
+          <div><p class="legend"><span><i style="background:#38b6ff"></i><span data-t="Tier reserve (KRX)">Tier reserve (KRX)</span></span><span><i style="background:#ffc247"></i><span data-t="Needed for the full bonus">Needed for the full bonus</span></span></p><svg class="chart" id="c-reserve" role="img"></svg></div></div>
+        <p class="hint" data-t="All tiers compete for the same blocks. A full tier does not pay less per block, but new cards on any tier mean fewer blocks for everybody."></p>
+        <p class="hint" data-t="KRX / day uses your hashrate from the calculator for every tier. Bigger models can change the hashrate."></p></div></section>
+      <section class="panel"><div class="in"><h2 data-t="Where the KRX go">Where the KRX go</h2><div id="calc-split"></div></div></section>
       <section class="panel" id="luck" hidden><div class="in"><h2 data-t="EXPECTED VS. RECEIVED">EXPECTED VS. RECEIVED</h2><div id="luck-out"></div>
         <p class="hint" data-t="The service bond comes back about 22 h later, so the first day always looks low. Transfers into the wallet count as received."></p></div></section>
       <section class="panel"><div class="in"><h2 data-t="KRX POOLS">KRX POOLS</h2>

@@ -3,6 +3,7 @@
 
 It only sends numbers and English texts; the page formats and translates them. The history is read from keryx_data.db, which
 sentinel/service.py records."""
+import json
 import os
 import sqlite3
 import time
@@ -12,6 +13,7 @@ from sentinel import calc, core, holder, monitor, pools, service, sources, updat
 
 HISTORY = {900: 10, 3600: 15, 21600: 90, 86400: 360}     # selectable range -> seconds per point (recorded every 5 s)
 HISTORY_GPU = {900: 30, 3600: 60, 21600: 180, 86400: 600}       # recorded every 30 s
+HISTORY_TIERS = {1: 600, 7: 3600, 30: 4 * 3600}      # days -> seconds per point, recorded every 10 minutes
 HISTORY_FARM = {900: 90, 3600: 120, 21600: 240, 86400: 600}     # recorded every 60 to 75 s
 
 
@@ -51,6 +53,19 @@ class History(monitor.Recorder):
         for t, idx, mhs, temp in rows:
             out[str(idx)]["mhs"][at[t]], out[str(idx)]["temp"][at[t]] = mhs, temp
         return {"step": step, "t": times, "gpus": out}
+
+    def tiers(self, days: int) -> dict:
+        """Block share per tier, the tier reserve and what it needs for the full bonus, all lists on the same times."""
+        step = HISTORY_TIERS[days]
+        try:
+            with self._conn() as c:       # the newest record of each step
+                rows = c.execute("SELECT MAX(ts), share, reserve, need FROM tiers WHERE ts >= ? GROUP BY CAST(ts / ? AS INTEGER) ORDER BY 1",
+                                 (time.time() - days * 86400, step)).fetchall()
+        except sqlite3.Error:
+            rows = []
+        shares = [json.loads(r[1]) if r[1] else {} for r in rows]
+        return {"step": step, "t": [r[0] for r in rows], "reserve": [r[2] for r in rows], "need": [r[3] for r in rows],
+                "share": {t: [s.get(t) for s in shares] for t in sorted({t for s in shares for t in s})}}
 
     def farm(self, seconds: int) -> dict:
         """Hashrate of the whole farm; a rig that did not answer counts as 0."""
@@ -95,8 +110,7 @@ class Settings:
         self.miner_version = s.get("miner_version", "")
 
 
-def _net_mhs(difficulty, bps) -> float:
-    return difficulty * 2 * bps / 1e6 if difficulty and bps else 0.0
+_net_mhs = calc.net_mhs
 
 
 def network() -> dict:
@@ -169,7 +183,8 @@ def details(live: dict) -> dict:
         holder_pct = reward["pct"]
     else:
         holder_pct = 100 if cfg.pool else (holder.holder_reward(wallet or 0.0, gross_day) or {}).get("pct", 100)
-    tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card
+    card_tier = max((g["tier"] for g in live["gpus"] if g["tier"]), default=None)      # the biggest card
+    tier = service.own_tier(reward, live["gpus"], cfg.pool) or card_tier
     per_block = calc.per_block(core.TIER_INFO[tier or "T2"][4], holder_pct, subsidy, cfg.pool_fee)
     krx_day = blocks_day * per_block
 
@@ -207,7 +222,7 @@ def details(live: dict) -> dict:
         "node_log": {k: node_log[k] for k in ("out_peers", "out_max", "blocks_s", "tpb", "orphans")} if node_log["ok"] else None,
         "holder": _holder(cfg, reward, wallet, gross_day), "holder_address": bool(reward_addr),
         "service": standing if standing and standing["is_miner"] else None,
-        "tier": tier, "alerts": alerts,
+        "tier": tier, "card_tier": card_tier, "alerts": alerts,
         "updates": news, "self_update": updater.can_self_update(), "ladder": [list(x) for x in core.HOLDER_LADDER],
         "upgrade": None if era else {"daa": core.FIRST_CONTACT_DAA, "node": node_ver, "node_old": node_old, "own_node": cfg.own_node,
                                      "at": time.time() + (core.FIRST_CONTACT_DAA - daa) / calc.BPS_DEFAULT if daa else core.FIRST_CONTACT_ETA},

@@ -13,6 +13,7 @@ New payout addresses run about 14 h on probation at the T0 rate.
 
 In a pool the bracket of the pool's own mining address counts, not yours, and the pool takes its fee."""
 
+import math
 import time
 
 from sentinel import core
@@ -25,6 +26,8 @@ MINER_SHARE = 0.75
 ESCROW_SHARE = 0.20
 DEV_SHARE = 0.05
 PROBATION_HOURS = 14
+RESERVE_HORIZON = 600      # the tier reserve pays the full bonus while it covers this many chain blocks (keryx-node params.rs)
+RESERVE_MAX = 360_000      # KRX; what flows in above this is burned (keryx-node params.rs, until the Ignition upgrade)
 
 
 def block_subsidy(daa=None, now=None) -> float:
@@ -77,6 +80,58 @@ def block_parts(tier_pct: float, holder_pct: float, subsidy: float, pool_fee: fl
     bond = subsidy * ESCROW_SHARE if escrow_back else 0.0
     return {"subsidy": subsidy, "instant": instant, "bond": bond, "fee": (instant + bond) * pool_fee / 100,
             "total": per_block(tier_pct, holder_pct, subsidy, pool_fee, escrow_back)}
+
+
+def reserve_state(krx: float, ask: float) -> dict:
+    """What the tier reserve pays at the moment, as keryx-node counts it (coinbase.rs, tier_fill). ask: average bonus that one
+    chain block asks for, in KRX. Below the KRX needed for the full bonus every tier above 100 % gets the same smaller part."""
+    need = RESERVE_HORIZON * ask
+    return {"krx": krx, "need": need, "fill": min(krx / need, 1.0) if need > 0 else 1.0, "max": RESERVE_MAX}
+
+
+def paid_tier(tier_pct: float, fill: float) -> float:
+    """Tier reward that really arrives: only the part above 100 % comes from the reserve."""
+    return min(tier_pct, 100) + max(tier_pct - 100, 0) * fill
+
+
+def growing_tiers(day: dict, week: dict) -> list:
+    """Tiers that hold clearly more blocks in the last 24 h than on average over 7 days. The last hour is left out on purpose:
+    it swings so much that a short peak would look like a wave."""
+    return [{"tier": t, "day": day[t], "week": week[t]} for t in day
+            if t in week and day[t] - week[t] >= 5 and day[t] >= 1.2 * week[t]]
+
+
+def net_mhs(difficulty, bps) -> float:
+    """Hashrate of the whole network in MH/s."""
+    return difficulty * 2 * bps / 1e6 if difficulty and bps else 0.0
+
+
+def why(before: dict, now: dict):
+    """Splits the change of the expected earnings between two days into its reasons. Both are averages with mhs, net, price,
+    subsidy, fee, paid (tier reward that arrives, %) and holder (%); a value that is unknown on one side counts as unchanged.
+    Earnings are a product, so every reason gets its share of the logarithm and the points add up exactly to the change.
+    Returns {"change": %, "parts": [{"key", "before", "now", "points"}]}, the biggest reason first, or None."""
+    if not all(x.get(k) for x in (before, now) for k in ("mhs", "net")):
+        return None
+    logs = {"mhs": math.log(now["mhs"] / before["mhs"]), "net": -math.log(now["net"] / before["net"])}
+    for k in ("price", "subsidy"):
+        if before.get(k) and now.get(k):
+            logs[k] = math.log(now[k] / before[k])
+    if before.get("fee") is not None and now.get("fee") is not None and max(before["fee"], now["fee"]) < 100:
+        logs["fee"] = math.log((100 - now["fee"]) / (100 - before["fee"]))
+    both = lambda k: before.get(k) is not None and now.get(k) is not None  # noqa: E731
+    (p0, p1), (h0, h1) = ((before[k], now[k]) if both(k) else (100.0, 100.0) for k in ("paid", "holder"))
+    cut = lambda p, h: math.log(per_block(p, h, 1.0))  # noqa: E731
+    # tier and holder reward are multiplied with each other but not with the service bond: the mean of both orders is fair
+    if both("paid"):
+        logs["paid"] = (cut(p1, h0) - cut(p0, h0) + cut(p1, h1) - cut(p0, h1)) / 2
+    if both("holder"):
+        logs["holder"] = (cut(p0, h1) - cut(p0, h0) + cut(p1, h1) - cut(p1, h0)) / 2
+    total = sum(logs.values())
+    change = math.expm1(total) * 100
+    scale = change / total if abs(total) > 1e-9 else 100.0
+    return {"change": change, "parts": sorted(({"key": k, "before": before[k], "now": now[k], "points": v * scale} for k, v in logs.items()),
+                                              key=lambda p: -abs(p["points"]))}
 
 
 def probation_loss(blocks_day: float, tier_pct: float, holder_pct: float, t0_pct: float, subsidy: float = SUBSIDY_START) -> float:

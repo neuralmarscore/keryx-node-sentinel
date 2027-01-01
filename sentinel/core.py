@@ -47,6 +47,8 @@ WALLET_ADDRESS = os.getenv(
 )
 # Exchange ticker endpoint (adjust the symbol if needed)
 PAPRIKA_URL = os.getenv("KERYX_PAPRIKA_URL", "https://api.coinpaprika.com/v1/tickers/krx-keryx")  # Hauptquelle
+TIER_SHARE_URL = os.getenv("KERYX_TIER_SHARE_URL", "https://keryx-labs.com/api/v1/stats/tier-share?period={period}")  # public, read-only
+TIER_RESERVE_URL = os.getenv("KERYX_TIER_RESERVE_URL", "https://keryx-labs.com/api/v1/tier-reserve")  # public, read-only
 PROVIDERS_URL = os.getenv("KERYX_PROVIDERS_URL", "https://keryx-labs.com/api/v1/ai/providers")  # public, read-only
 PRICE_URL = os.getenv("KERYX_PRICE_URL", "https://api.nonkyc.io/api/v2/ticker/KRX_USDT")  # Reserve
 FX_URL = os.getenv("KERYX_FX_URL", "https://api.frankfurter.dev/v1/latest?base=USD&symbols={code}")
@@ -259,7 +261,7 @@ def tr_info(text: str) -> str:
 _OFF = os.getenv("KERYX_OFFLINE", "") == "1"
 ONLINE = {"price": not _OFF, "keryx": not _OFF, "wallet": not _OFF, "updates": not _OFF, "watch": not _OFF}
 
-APP_VERSION = "0.35.2"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
+APP_VERSION = "0.36.0"   # bump this with every release; the GitHub release tag (e.g. v0.9.1) must be higher to trigger the banner
 
 # Settings and history live next to app.py, or in KERYX_HOME (the packaged program sets it)
 HOME_DIR = os.getenv("KERYX_HOME") or APP_DIR
