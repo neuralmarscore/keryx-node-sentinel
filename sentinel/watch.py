@@ -125,7 +125,7 @@ class Node:
             self.reorgs.clear()
         try:
             if self.ws is None:
-                self.ws = websocket.create_connection(url, timeout=5)
+                self.ws = websocket.create_connection(url, timeout=5, skip_utf8_validation=True)   # recv() checks the text anyway, and much faster
             info = self.ask("getServerInfo")
             if info.get("isSynced") is not True or info.get("networkId") != "mainnet":
                 self.sink = None
