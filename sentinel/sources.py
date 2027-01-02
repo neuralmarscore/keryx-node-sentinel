@@ -470,7 +470,7 @@ class NodeRpc:
                 continue
             ws = None
             try:
-                ws = websocket.create_connection(url, timeout=5)
+                ws = websocket.create_connection(url, timeout=5, skip_utf8_validation=True)   # recv() checks the text anyway, and much faster
                 ws.settimeout(1)
                 with self.lock:
                     self.connected, self.error = True, ""

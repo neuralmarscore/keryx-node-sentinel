@@ -1,5 +1,8 @@
 # Keryx Node Sentinel – Copyright (c) 2026 raran88 – GPL-3.0-only (see LICENSE)
 """Log parsers, SQLite history (Recorder), webhook alerts (Alerter) and the farm poller."""
+import collections
+import functools
+
 from sentinel import sources
 from sentinel.core import *  # noqa: F401,F403
 from sentinel.sources import *  # noqa: F401,F403
@@ -30,6 +33,25 @@ def read_tail(path: str, nbytes: int):
     return lines[1:] if partial and lines else lines  # discard the truncated first line
 
 
+@functools.lru_cache(maxsize=8192)
+def _miner_line(line: str) -> tuple:
+    """What one line of the miner log says: (pending escrow, block found, block submitted, its time, hashrate, AI request answered, kind of share).
+    The end of the log is read every few seconds and hardly changes in between, so each line is only examined once."""
+    m = RE_ESCROW.search(line)
+    pending = float(m.group(1)) if m else None
+    found, submitted, when = "Found a block:" in line, "block submitted successfully!" in line, None
+    if found or submitted:
+        m = RE_TS.search(line)
+        if m:
+            try:
+                when = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
+            except ValueError:
+                pass
+    m = RE_HASH.search(line)
+    share = "shares_bad" if RE_SHARE_BAD.search(line) else "shares_ok" if RE_SHARE_OK.search(line) else ""
+    return pending, found, submitted, when, m.group(1) if m else "", bool(RE_COMPLETE.search(line)), share
+
+
 def get_miner_stats(log_path):
     stats = {"escrow": 0.0, "sec_per_block": 0.0, "blocks": 0,
              "hashrate": "–", "ai_requests": 0, "shares_ok": 0, "shares_bad": 0, "ok": False}
@@ -42,29 +64,16 @@ def get_miner_stats(log_path):
 
     escrow, block_ts, found, submitted = None, [], 0, 0
     for line in lines:
-        m = RE_ESCROW.search(line)
-        if m:
-            escrow = float(m.group(1))
-        if "Found a block:" in line:
-            found += 1
-        if "block submitted successfully!" in line:
-            submitted += 1
-        if "Found a block:" in line or "block submitted successfully!" in line:
-            tm = RE_TS.search(line)
-            if tm:
-                try:
-                    block_ts.append(datetime.strptime(tm.group(1), "%Y-%m-%d %H:%M:%S").timestamp())
-                except ValueError:
-                    pass
-        m = RE_HASH.search(line)
-        if m:
-            stats["hashrate"] = m.group(1)
-        if RE_COMPLETE.search(line):
-            stats["ai_requests"] += 1
-        if RE_SHARE_BAD.search(line):
-            stats["shares_bad"] += 1
-        elif RE_SHARE_OK.search(line):
-            stats["shares_ok"] += 1
+        pending, is_found, is_submitted, when, rate, answered, share = _miner_line(line)
+        escrow = escrow if pending is None else pending
+        found += is_found
+        submitted += is_submitted
+        if when is not None:
+            block_ts.append(when)
+        stats["hashrate"] = rate or stats["hashrate"]
+        stats["ai_requests"] += answered
+        if share:
+            stats[share] += 1
 
     # Both messages usually belong to the same block -> do not count twice
     stats["blocks"] = max(found, submitted)
@@ -189,6 +198,8 @@ def health_alerts(nd_fresh: bool, gpu_temp: float, have_gpu: bool, own_node: boo
 DB_FILE = os.getenv("KERYX_DB", os.path.join(HOME_DIR, "keryx_data.db"))
 DB_KEEP_DAYS = 7
 SAMPLE_SEK = 5
+WRITE_EVERY = 6          # samples that are written to the disk together: every 30 s instead of every 5 s
+UNSAVED_MAX = 720        # samples kept for later while the history file cannot be written (1 hour)
 
 
 def addr_key(address: str) -> str:
@@ -202,6 +213,7 @@ class Recorder:
         self.balance_fn = balance_fn   # returns (address, krx) or None
         self._last_bal = {}            # addr_key -> (ts, krx)
         self._lock = threading.Lock()
+        self._unsaved = collections.deque(maxlen=UNSAVED_MAX)
         self.error = ""
         self._ai_pos = None            # (path, byte offset) of the miner log already scanned for AI requests
         self.ai_track = InferenceTracker()   # timing of each AI request (fed once a second)
@@ -244,27 +256,34 @@ class Recorder:
         n = 0
         while True:
             try:
-                row = self.sampler()
-                with self._conn() as c:
-                    c.execute("INSERT OR REPLACE INTO metrics (ts,temp,vram,ram,bpm,mhs,power) VALUES (?,?,?,?,?,?,?)", (time.time(), *row))
-                    if self.gpu_sampler and n % 6 == 0:
-                        _t = time.time()
-                        c.executemany("INSERT INTO gpu (ts,idx,temp,power,mhs) VALUES (?,?,?,?,?)",
-                                      [(_t, *r) for r in self.gpu_sampler()])
-                    if n % 720 == 0:  # roughly hourly: delete old data
-                        _old = time.time() - DB_KEEP_DAYS * 86400
-                        c.execute("DELETE FROM metrics WHERE ts < ?", (_old,))
-                        c.execute("DELETE FROM gpu WHERE ts < ?", (_old,))
-                        c.execute("DELETE FROM farm WHERE ts < ?", (_old,))
-                self.error = ""
-                if self.balance_fn:
-                    b = self.balance_fn()
-                    if b:
-                        self.record_balance(*b)
+                self._sample_once(n)
             except Exception as e:
                 self.error = f"{type(e).__name__}: {e}"
             n += 1
             time.sleep(SAMPLE_SEK)
+
+    def _sample_once(self, n: int):
+        self._unsaved.append((time.time(), *self.sampler()))
+        if n % WRITE_EVERY == 0:
+            gpus, problem = [], ""
+            try:
+                gpus = [(time.time(), *r) for r in self.gpu_sampler()] if self.gpu_sampler else []
+            except Exception as e:             # a card that does not answer must not hold back the rest
+                problem = f"{type(e).__name__}: {e}"
+            with self._conn() as c:
+                c.executemany("INSERT OR REPLACE INTO metrics (ts,temp,vram,ram,bpm,mhs,power) VALUES (?,?,?,?,?,?,?)", self._unsaved)
+                c.executemany("INSERT INTO gpu (ts,idx,temp,power,mhs) VALUES (?,?,?,?,?)", gpus)
+                if n % 720 == 0:  # roughly hourly: delete old data
+                    _old = time.time() - DB_KEEP_DAYS * 86400
+                    c.execute("DELETE FROM metrics WHERE ts < ?", (_old,))
+                    c.execute("DELETE FROM gpu WHERE ts < ?", (_old,))
+                    c.execute("DELETE FROM farm WHERE ts < ?", (_old,))
+            self._unsaved.clear()
+            self.error = problem
+        if self.balance_fn:
+            b = self.balance_fn()
+            if b:
+                self.record_balance(*b)
 
     def _ai_loop(self):
         """Reads new miner log lines once a second, so every AI request is timed to about 1 s."""
